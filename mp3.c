@@ -44,6 +44,14 @@
 #include "version.h"
 #include "service.h"
 
+#ifdef HAVE_MUSIC_LIBRARY
+#include <memory>
+#include <fnmatch.h>
+#include <sys/vfs.h>
+#include "music-scanner.h"
+#include "music-worker.h"
+#endif
+
 #ifdef DEBUG
 #include <mad.h>
 #endif
@@ -1406,6 +1414,11 @@ static const char *MAINMENUENTRY  = "MP3";
 
 class cPluginMp3 : public cPlugin {
 private:
+#ifdef HAVE_MUSIC_LIBRARY
+  std::string libraryDb;
+  mp3library::Worker libraryWorker;
+  bool StartLibraryScan(void);
+#endif
   bool ExternalPlay(const char *path, bool test);
 public:
   cPluginMp3(void);
@@ -1415,6 +1428,9 @@ public:
   virtual const char *CommandLineHelp(void);
   virtual bool ProcessArgs(int argc, char *argv[]);
   virtual bool Initialize(void);
+#ifdef HAVE_MUSIC_LIBRARY
+  virtual void Stop(void);
+#endif
   virtual void Housekeeping(void);
   virtual const char *MainMenuEntry(void);
   virtual cOsdObject *MainMenuAction(void);
@@ -1434,6 +1450,9 @@ cPluginMp3::cPluginMp3(void)
 
 cPluginMp3::~cPluginMp3()
 {
+#ifdef HAVE_MUSIC_LIBRARY
+  libraryWorker.Stop();
+#endif
   InfoCache.Shutdown();
   delete mgr;
 }
@@ -1460,8 +1479,11 @@ const char *cPluginMp3::CommandLineHelp(void)
                      "  -c DIR,   --icache=DIR   cache converted images in DIR\n"
                      "                           (default: %s)\n"
                      "  -S SUB,   --sources=SUB  search sources config in SUB subdirectory\n"
-                     "                           (default: %s)\n",
-                     
+                     "                           (default: %s)\n"
+#ifdef HAVE_MUSIC_LIBRARY
+                     "      --library-db=FILE   enable manual music catalog scans (absolute local path)\n"
+#endif
+                     ,
                      mountscript,
                      netscript ? netscript:"none",
                      cachedir ? cachedir:"video dir",
@@ -1494,6 +1516,9 @@ bool cPluginMp3::ProcessArgs(int argc, char *argv[])
       { "iconv",    required_argument, NULL, 'i' },
       { "defimage", required_argument, NULL, 'I' },
       { "sources",  required_argument, NULL, 'S' },
+#ifdef HAVE_MUSIC_LIBRARY
+      { "library-db", required_argument, NULL, 1000 },
+#endif
       { NULL }
     };
 
@@ -1507,6 +1532,11 @@ bool cPluginMp3::ProcessArgs(int argc, char *argv[])
       case 'C': cachedir=optarg; break;
       case 'I': def_usr_img=optarg; break;
       case 'S': sourcesSub=optarg; break;
+#ifdef HAVE_MUSIC_LIBRARY
+      case 1000:
+        if(!optarg || optarg[0]!='/' || !optarg[1]) return false;
+        libraryDb=optarg; break;
+#endif
       case 'B':
 #ifdef HAVE_SNDFILE
                 cddbpath=optarg; break;
@@ -1557,6 +1587,97 @@ bool cPluginMp3::Initialize(void)
   d(printf("mp3: compiled with %s\n",MAD_VERSION))
   return true;
 }
+
+#ifdef HAVE_MUSIC_LIBRARY
+// Scan only configured, non-mountable sources. Source definitions are loaded
+// once at Initialize and outlive the worker. No cSong (source use count) or
+// playback manager access from this thread. Classic browsing is unchanged.
+static mp3library::ProbeResult LibraryProbe(cFileSource *source, const std::string &root,
+                                             const std::string &path, mp3library::Track &track)
+{
+  using mp3library::ProbeResult;
+  if(path.compare(0,root.size()+1,root+"/")!=0) return ProbeResult::Error;
+  std::string relative=path.substr(root.size()+1);
+  std::string::size_type slash=relative.rfind('/');
+  std::string dir=slash==std::string::npos ? "" : relative.substr(0,slash);
+  std::string name=slash==std::string::npos ? relative : relative.substr(slash+1);
+  if(name.empty() || name[0]=='.') return ProbeResult::Skip;
+  const char *ext=strrchr(name.c_str(),'.');
+  static const char *extensions[]={".mp3",".mp2",".ogg",".oga",".opus",".flac",".wav",".aif",".aiff",".au",0};
+  bool known=false;
+  for(const char **e=extensions; ext && *e; ++e)
+    if(!strcasecmp(ext,*e)) { known=true; break; }
+  if(!known) return ProbeResult::Skip;
+  const char * const *patterns=source->Include();
+  if(patterns) {
+    bool match=false;
+    for(; *patterns; ++patterns)
+      if(fnmatch(*patterns,name.c_str(),FNM_CASEFOLD)==0) { match=true; break; }
+    if(!match) return ProbeResult::Skip;
+  }
+  // CDDB lookups are not part of a local catalog scan.
+  struct statfs fs;
+  if(statfs(path.c_str(),&fs)!=0) return ProbeResult::Error;
+  if(fs.f_type==0xCDDA) return ProbeResult::Skip;
+  cFileObj item(source,dir.empty()?0:dir.c_str(),name.c_str(),otFile);
+  std::unique_ptr<cDecoder> decoder(cDecoders::FindDecoder(&item,true));
+  if(!decoder || decoder->IsStream()) return ProbeResult::Skip;
+  cSongInfo *info=decoder->SongInfo(true);
+  if(!info) return ProbeResult::Error;
+  if(info->Channels<1 || info->Channels>2 || info->Total<0) return ProbeResult::Skip;
+  track.title=info->Title ? info->Title : name;
+  track.artist=info->Artist ? info->Artist : "";
+  track.album=info->Album ? info->Album : "";
+  track.year=info->Year>0 ? info->Year : 0;
+  track.durationMs=(sqlite3_int64)info->Total*1000;
+  return ProbeResult::Track;
+}
+
+bool cPluginMp3::StartLibraryScan(void)
+{
+  using namespace mp3library;
+  if(libraryDb.empty() || cCharSetConv::SystemCharacterTable()) return false;
+  std::vector<cFileSource*> sources;
+  for(cFileSource *src=MP3Sources.First(); src; src=MP3Sources.Next(src))
+    if(!src->NeedsMount() && src->BaseDir() && src->BaseDir()[0]=='/' &&
+       src->BaseDir()[1]) sources.push_back(src);
+  if(sources.empty()) return false;
+  std::string db=libraryDb;
+  return libraryWorker.Start([db,sources](const std::atomic<bool> &cancel) {
+    Worker::Snapshot result;
+    Catalog catalog;
+    if(!catalog.Open(db)) {
+      result.state=Worker::State::Failed; result.detail=catalog.Error(); return result;
+    }
+    Scanner scanner(catalog);
+    sqlite3_int64 indexed=0;
+    unsigned failed=0;
+    for(cFileSource *src: sources) {
+      std::string root=src->BaseDir();
+      ScanResult status=scanner.Scan(root,root,
+        [src,root](const std::string &path,Track &track){return LibraryProbe(src,root,path,track);},
+        [&cancel]{return cancel.load();});
+      indexed+=scanner.Stats().indexed;
+      if(status==ScanResult::Cancelled || cancel.load()) {
+        result.state=Worker::State::Cancelled; result.detail="scan cancelled"; return result;
+      }
+      if(status!=ScanResult::Complete) {
+        ++failed;
+        esyslog("mp3: library scan incomplete for %s: %s",root.c_str(),scanner.Error().c_str());
+      }
+    }
+    result.state=failed ? Worker::State::Failed : Worker::State::Complete;
+    result.detail=std::to_string(indexed)+" indexed; "+std::to_string(failed)+" incomplete sources";
+    isyslog("mp3: library scan: %s",result.detail.c_str());
+    return result;
+  });
+}
+
+void cPluginMp3::Stop(void)
+{
+  libraryWorker.Stop();
+}
+#endif
 
 void cPluginMp3::Housekeeping(void)
 {
@@ -1677,6 +1798,14 @@ const char **cPluginMp3::SVDRPHelpPages(void)
     "    Tests is playback of file 'filename' is possible.",
     "CURR\n"
     "    Returns filename of song currently being replayed.",
+#ifdef HAVE_MUSIC_LIBRARY
+    "LIBSCAN\n"
+    "    Start a manual music catalog scan.",
+    "LIBSTATUS\n"
+    "    Show the current catalog scan state.",
+    "LIBCANCEL\n"
+    "    Request cancellation of the current catalog scan.",
+#endif
     NULL
     };
   return HelpPages;
@@ -1684,6 +1813,28 @@ const char **cPluginMp3::SVDRPHelpPages(void)
 
 cString cPluginMp3::SVDRPCommand(const char *Command, const char *Option, int &ReplyCode)
 {
+#ifdef HAVE_MUSIC_LIBRARY
+  if(!strcasecmp(Command,"LIBSCAN") || !strcasecmp(Command,"LIBSTATUS") || !strcasecmp(Command,"LIBCANCEL")) {
+    if(*Option) { ReplyCode=501; return "Unexpected arguments"; }
+    if(libraryDb.empty()) { ReplyCode=550; return "Music library not enabled"; }
+    if(!strcasecmp(Command,"LIBSCAN")) {
+      if(StartLibraryScan()) return "Music library scan started";
+      ReplyCode=550; return "Scan not started (busy, no eligible sources or non-UTF-8 locale)";
+    }
+    if(!strcasecmp(Command,"LIBCANCEL")) { libraryWorker.Cancel(); return "Cancellation requested"; }
+    mp3library::Worker::Snapshot status=libraryWorker.Status();
+    const char *state="unknown";
+    switch(status.state) {
+      case mp3library::Worker::State::Idle: state="idle"; break;
+      case mp3library::Worker::State::Running: state="running"; break;
+      case mp3library::Worker::State::Complete: state="complete"; break;
+      case mp3library::Worker::State::Cancelled: state="cancelled"; break;
+      case mp3library::Worker::State::Failed: state="failed"; break;
+    }
+    for(char &ch:status.detail) if(ch=='\r' || ch=='\n') ch=' ';
+    return cString::sprintf("%s: %s",state,status.detail.c_str());
+  }
+#endif
   if(!strcasecmp(Command,"PLAY")) {
     if(*Option) {
       if(ExternalPlay(Option,false)) return "Playback triggered";
