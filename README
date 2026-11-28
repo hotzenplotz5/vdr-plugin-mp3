@@ -15,6 +15,29 @@ See the file COPYING for license information.
 For the user manual see the MANUAL file.
 
 
+
+Development fork status:
+------------------------
+
+This fork modernizes the native VDR MP3 plugin with an optional music
+catalog inspired by Muggle. VDR-Suite is not required. The original MP3
+and MPlayer plugins remain independently usable by design.
+
+Current development is unreleased, based on upstream version 0.10.5.
+The catalog, scanner and worker have standalone test evidence; the full
+VDR build and native runtime integration are not yet verified. The catalog
+preview is opt-in. See the experimental catalog section below.
+
+Documentation:
+  CHANGELOG.md  chronological changes since the upstream baseline
+  ROADMAP.md    development status, architecture and validation evidence
+  HISTORY       original upstream release history
+  MANUAL        original user manual
+
+The historical upstream build instructions below are retained for reference;
+their modern VDR compatibility is not yet established.
+
+
 Installing:
 -----------
 
