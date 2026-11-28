@@ -41,6 +41,7 @@
 static mp3library::ReplayArtworkWorker replayArtwork;
 void StopReplayArtwork(void) { replayArtwork.Stop(); }
 #endif
+#include "music-resample.h"
 #include "common.h"
 #include "setup-mp3.h"
 #include "player-mp3.h"
@@ -91,77 +92,7 @@ void StopReplayArtwork(void) { replayArtwork.Stop(); }
 // The resample code has been adapted from the madplay project
 // (resample.c) found in the libmad distribution
    
-class cResample {
-private:
-  mad_fixed_t ratio;
-  mad_fixed_t step;
-  mad_fixed_t last;
-  mad_fixed_t resampled[MAX_NSAMPLES];
-public:
-  bool SetInputRate(unsigned int oldrate, unsigned int newrate);
-  unsigned int ResampleBlock(unsigned int nsamples, const mad_fixed_t *old);
-  const mad_fixed_t *Resampled(void) { return resampled; }
-  };
-
-bool cResample::SetInputRate(unsigned int oldrate, unsigned int newrate)
-{
-  if(oldrate<8000 || oldrate>newrate*6) { // out of range
-    esyslog("WARNING: samplerate %d out of range 8000-%d\n",oldrate,newrate*6);
-    return 0;
-    }
-  ratio=mad_f_tofixed((double)oldrate/(double)newrate);
-  step=0; last=0;
-#ifdef DEBUG
-  static mad_fixed_t oldratio=0;
-  if(oldratio!=ratio) {
-    printf("mad: new resample ratio %f (from %d kHz to %d kHz)\n",mad_f_todouble(ratio),oldrate,newrate);
-    oldratio=ratio;
-    }
-#endif
-  return ratio!=MAD_F_ONE;
-}
-
-unsigned int cResample::ResampleBlock(unsigned int nsamples, const mad_fixed_t *old)
-{
-  // This resampling algorithm is based on a linear interpolation, which is
-  // not at all the best sounding but is relatively fast and efficient.
-  //
-  // A better algorithm would be one that implements a bandlimited
-  // interpolation.
-
-  mad_fixed_t *nsam=resampled;
-  const mad_fixed_t *end=old+nsamples;
-  const mad_fixed_t *begin=nsam;
-
-  if(step < 0) {
-    step = mad_f_fracpart(-step);
-
-    while (step < MAD_F_ONE) {
-      *nsam++ = step ? last+mad_f_mul(*old-last,step) : last;
-      step += ratio;
-      if(((step + 0x00000080L) & 0x0fffff00L) == 0)
-	step = (step + 0x00000080L) & ~0x0fffffffL;
-      }
-    step -= MAD_F_ONE;
-    }
-
-  while (end - old > 1 + mad_f_intpart(step)) {
-    old += mad_f_intpart(step);
-    step = mad_f_fracpart(step);
-    *nsam++ = step ? *old + mad_f_mul(old[1] - old[0], step) : *old;
-    step += ratio;
-    if (((step + 0x00000080L) & 0x0fffff00L) == 0)
-      step = (step + 0x00000080L) & ~0x0fffffffL;
-    }
-
-  if (end - old == 1 + mad_f_intpart(step)) {
-    last = end[-1];
-    step = -step;
-    }
-  else step -= mad_f_fromint(end - old);
-
-  return nsam-begin;
-}
+using cResample = mp3audio::LinearResampler<mad_fixed_t,MAX_NSAMPLES>;
 
 // --- cLevel ----------------------------------------------------------------
 
@@ -1596,7 +1527,7 @@ cMP3Player::cMP3Player()
   ringBuffer=new cRingBufferFrame(MP3BUFSIZE);
   rframe=0; pframe=0; decoder=0; output=0;
   playMode=pmStartup; state=msStop;
-  playindex=total=0; dvbSampleRate=0;
+  playindex=total=0; dvbSampleRate=0; resetResample=false;
 }
 
 cMP3Player::~cMP3Player()
@@ -1689,6 +1620,7 @@ void cMP3Player::Action(void)
   cSong *playing=0;
   struct mad_pcm *pcm=0;
   cResample resample[2];
+  bool endAfterOutput=false, resampleStereo=false;
   unsigned int nsamples[2];
   const mad_fixed_t *data[2];
   cLevel level;
@@ -1747,6 +1679,10 @@ void cMP3Player::Action(void)
 
     Lock();
     ApplyCommands();
+    if(resetResample) {
+      resample[0].Reset(); resample[1].Reset();
+      endAfterOutput=false; resetResample=false;
+    }
     if(!runRequested) { Unlock(); break; }
 
     // Observe queue and control changes before sending another packet.
@@ -1826,7 +1762,9 @@ void cMP3Player::Action(void)
           d(printf("mp3: starting play\n"))
           mgr->Throttle(true);
           playindex=readindex=total=0;
+          resample[0].Reset(); resample[1].Reset(); endAfterOutput=false;
           {
+
           bool prepared=false;
           playing=mgr->Current(prepared);
           if(playing) {
@@ -1924,7 +1862,13 @@ void cMP3Player::Action(void)
                     }
                   }
                 }
-              state=msEof;
+              // Complete the final fractional input interval before EOF.
+              nsamples[0]=resample[0].Finish(); nsamples[1]=resample[1].Finish();
+              if(nsamples[0]) {
+                data[0]=resample[0].Resampled();
+                data[1]=resampleStereo && nsamples[1]==nsamples[0]?resample[1].Resampled():nullptr;
+                endAfterOutput=true; state=msOutput;
+              } else state=msEof;
               break;
             case dsOK:
             case dsError:
@@ -1966,21 +1910,23 @@ void cMP3Player::Action(void)
           data[1]=pcm->channels>1 ? pcm->samples[1]:0;
 
           dvbSampleRate=output->SampleRate(pcm->samplerate);
-          if(dvbSampleRate!=pcm->samplerate) {
-            if(resample[0].SetInputRate(pcm->samplerate,dvbSampleRate)) {
-              nsamples[0]=resample[0].ResampleBlock(nsamples[0],data[0]);
-              data[0]    =resample[0].Resampled();
-              }
-            if(data[1] && resample[1].SetInputRate(pcm->samplerate,dvbSampleRate)) {
-              nsamples[1]=resample[1].ResampleBlock(nsamples[1],data[1]);
-              data[1]    =resample[1].Resampled();
-              }
-            }
+          resampleStereo=data[1]!=nullptr;
+          if(resample[0].SetInputRate(pcm->samplerate,dvbSampleRate)) {
+            nsamples[0]=resample[0].ResampleBlock(nsamples[0],data[0]);
+            data[0]=resample[0].Resampled();
+          }
+          if(data[1] && resample[1].SetInputRate(pcm->samplerate,dvbSampleRate)) {
+            nsamples[1]=resample[1].ResampleBlock(nsamples[1],data[1]);
+            data[1]=nsamples[1]==nsamples[0]?resample[1].Resampled():nullptr;
+          } else if(!data[1]) resample[1].Reset();
           state=msOutput;
           break;
         case msOutput:
           if(nsamples[0]>0) rframe=output->MakeFrame(nsamples[0],data,readindex,dvbSampleRate);
-          else state=msDecode;
+          else {
+            state=endAfterOutput?msEof:msDecode;
+            endAfterOutput=false;
+          }
           break;
         case msError:
         case msEof:
@@ -2084,6 +2030,7 @@ void cMP3Player::Empty(void)
   Lock();
   delete rframe; rframe=0; pframe=0;
   ringBuffer->Clear();
+  resetResample=true;
   DeviceClear();
   Unlock();
 }

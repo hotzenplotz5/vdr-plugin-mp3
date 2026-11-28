@@ -139,7 +139,7 @@ private:
   std::atomic<ePlayMode> playMode;
   enum eState { msStart, msStop, msDecode, msNormalize, msResample, msOutput, msError, msEof, msWait, msRestart };
   eState state;
-  bool levelgood;
+  bool levelgood, resetResample;
   std::atomic<bool> isStream;
   unsigned int dvbSampleRate;
 //
