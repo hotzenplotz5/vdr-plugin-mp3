@@ -322,14 +322,15 @@ public:
     if(favoritesOnly && !SupportsFavorites()) return Fail("scan to upgrade catalog for favorites");
     const std::string sql=std::string("SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,")+
       (SupportsFavorites()?"EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id)":"0")+
-      " FROM tracks WHERE (?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
+      (playlistId?" FROM playlist_tracks AS entries JOIN tracks ON tracks.id=entries.track_id WHERE entries.playlist_id=?9 AND ":
+                  " FROM tracks WHERE ")+
+      "(?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
       "AND (?5='' OR instr(music_fold(title),?5)>0 OR instr(music_fold(artist),?5)>0 "
       "OR instr(music_fold(album),?5)>0 OR instr(music_fold(album_artist),?5)>0 "
       "OR instr(music_fold(genre),?5)>0) "
       "AND (?8 IS NULL OR COALESCE(NULLIF(album_artist,''),artist)=?8) "+
       (favoritesOnly?"AND EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id) ":"")+
-      (playlistId?"AND EXISTS(SELECT 1 FROM playlist_tracks WHERE playlist_id=?9 AND track_id=tracks.id) "
-                  "ORDER BY (SELECT position FROM playlist_tracks WHERE playlist_id=?9 AND track_id=tracks.id),id ":
+      (playlistId?"ORDER BY entries.position,id ":
                   "ORDER BY COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id ")+
       "LIMIT ?6 OFFSET ?7";
     sqlite3_stmt *s=nullptr;

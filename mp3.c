@@ -1574,7 +1574,7 @@ class cMenuMusicLibrary : public cOsdMenu {
   std::uint64_t request=0;
   bool home=true,hasNext=false,albumPlayback=false;
   char searchTerm[256]={0},playlistName[256]={0};
-  sqlite3_int64 editPlaylistId=0;
+  sqlite3_int64 editPlaylistId=0,restoreTrackId=0;
   mp3library::PlaylistEdit playlistAction=mp3library::PlaylistEdit::Create;
 
   void CancelQuery() {
@@ -1583,7 +1583,7 @@ class cMenuMusicLibrary : public cOsdMenu {
   }
   void Home(bool display=true) {
     CancelQuery();
-    home=true; hasNext=false; reloadFavorites=false; history.clear(); rows=Result();
+    home=true; hasNext=false; reloadFavorites=false; restoreTrackId=0; history.clear(); rows=Result();
     Clear(); SetTitle(tr("Music library"));
     Add(new cOsdItem(tr("Artists")));
     Add(new cOsdItem(tr("Albums")));
@@ -1715,8 +1715,9 @@ public:
         const auto &track=rows.tracks[i];
         std::string text=track.title.empty()?track.path:track.title;
         if(!track.artist.empty()) text+=" - "+track.artist;
-        Add(new cOsdItem(text.c_str()));
+        Add(new cOsdItem(text.c_str()),restoreTrackId>0 && restoreTrackId==track.id);
       }
+      restoreTrackId=0;
     } else {
       hasNext=rows.groups.size()>PageSize;
       for(std::size_t i=0;i<rows.groups.size() && i<PageSize;++i) {
@@ -1753,9 +1754,16 @@ public:
           if(Interface->Confirm(tr("Delete playlist?")))
             accepted=favoriteWorker.SubmitPlaylist(db,mp3library::PlaylistEdit::Delete,editPlaylistId,0,"");
           else return osContinue;
-        } else if(Current()>=0 && static_cast<std::size_t>(Current())<rows.tracks.size())
+        } else if(Current()>=0 && static_cast<std::size_t>(Current())<rows.tracks.size()) {
+          const int index=Current();
           accepted=favoriteWorker.SubmitPlaylist(db,state==osUser6?mp3library::PlaylistEdit::MoveUp:
-            mp3library::PlaylistEdit::MoveDown,view.query.playlistId,rows.tracks[Current()].id,"");
+            mp3library::PlaylistEdit::MoveDown,view.query.playlistId,rows.tracks[index].id,"");
+          if(accepted) {
+            restoreTrackId=rows.tracks[index].id;
+            if(state==osUser6 && index==0 && view.query.offset>0) view.query.offset-=PageSize;
+            if(state==osUser7 && index==PageSize-1 && hasNext) view.query.offset+=PageSize;
+          }
+        }
         SetStatus(accepted?tr("Saving playlist..."):tr("Playlist edit busy"));
         return osContinue;
       }
