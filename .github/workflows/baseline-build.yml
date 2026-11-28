@@ -57,6 +57,37 @@ jobs:
           if [[ "$VARIANT" != mp3-only && "$VARIANT" != music-library && "$VARIANT" != music-library-no-tags ]]; then test -s libvdr-mplayer.so; fi
           ls -l "$RUNNER_TEMP/plugin-lib"
 
+  skindesigner-api-build:
+    # Diagnostic build only; no required status check or production install.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install compiler and plugin build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config gettext curl libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev
+      - name: Build against pinned VDR and Skin Designer 1.3.1 API
+        run: |
+          set -euo pipefail
+          vdrdir="$RUNNER_TEMP/vdr-2.8.4"
+          git clone --depth 1 --branch 2.8.4 https://github.com/vdr-projects/vdr.git "$vdrdir"
+          test "$(git -C "$vdrdir" rev-parse HEAD)" = 241c3f24d5af215536032f30c0cdb745e2d832e7
+          make -C "$vdrdir" include-dir
+          archive="$RUNNER_TEMP/skindesigner-1.3.1.tar.gz"
+          curl --fail --location --retry 2 --max-time 90 "https://ppa.launchpadcontent.net/yavdr/experimental-vdr/ubuntu/pool/main/v/vdr-plugin-skindesigner/vdr-plugin-skindesigner_1.3.1.orig.tar.gz" -o "$archive"
+          echo "3fd479cf7f96bee8a7c874e42fc421bcda38a0b8cafc88cee5af8df07eaafc89  $archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/skindesigner"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/skindesigner"
+          api="$(find "$RUNNER_TEMP/skindesigner" -type d -name libskindesignerapi -print -quit)"
+          test -n "$api"
+          make -C "$api" all LCLBLD=1 VDRDIR="$vdrdir" CXXFLAGS="-std=c++17 -fPIC -O2 -I$vdrdir/include" INCDIR="$(dirname "$api")" LIBDIR="$api"
+          export PKG_CONFIG_PATH="$api"
+          pkg-config --modversion libskindesignerapi
+          mkdir -p "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/plugin-locale"
+          make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" WITH_MUSIC_LIBRARY=1 WITH_MUSIC_SKINDESIGNER=1 WITHOUT_MPLAYER=1
+          test -s libvdr-mp3.so
+          readelf -d libvdr-mp3.so | grep -i skindesignerapi
+
   catalog:
     runs-on: ubuntu-24.04
     steps:
