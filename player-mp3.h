@@ -24,6 +24,7 @@
 
 #include <atomic>
 #include <deque>
+#include <memory>
 #include <thread>
 #include <vdr/thread.h>
 #include <vdr/player.h>
@@ -41,6 +42,9 @@ class cDecoder;
 class cOutput;
 class cOutputDvb;
 class cShuffle;
+#ifdef HAVE_MUSIC_LIBRARY
+namespace mp3library { template<class T> class PrefetchWorker; }
+#endif
 
 // -------------------------------------------------------------------
 
@@ -67,6 +71,10 @@ private:
   // Playback owns a separate song/decoder; playEntry only identifies the queue row.
   cSong *play, *playEntry;
   bool playNew, eol;
+#ifdef HAVE_MUSIC_LIBRARY
+  std::unique_ptr<mp3library::PrefetchWorker<cSong>> prefetch;
+  void PrefetchNext(void); // listMutex held
+#endif
   //
   cShuffle *shuffle;
   bool shuffleMode, loopMode;
@@ -96,7 +104,7 @@ public:
   bool Info(int num, cMP3PlayInfo *info);
   void Halt(void);
   // Player interface (to be called from player thread only!)
-  cSong *Current(void);
+  cSong *Current(bool &prepared);
   bool NewCurrent(void);
   bool NextCurrent(void);
   void Release(void);

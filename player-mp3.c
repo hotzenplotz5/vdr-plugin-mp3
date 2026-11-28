@@ -37,6 +37,7 @@
 
 #ifdef HAVE_MUSIC_LIBRARY
 #include "music-replay-artwork.h"
+#include "music-prefetch.h"
 static mp3library::ReplayArtworkWorker replayArtwork;
 void StopReplayArtwork(void) { replayArtwork.Stop(); }
 #endif
@@ -803,6 +804,14 @@ cPlayManager::cPlayManager(void)
   shuffle=new cShuffle;
   loopMode=(MP3Setup.InitLoopMode>0);
   shuffleMode=(MP3Setup.InitShuffleMode>0);
+#ifdef HAVE_MUSIC_LIBRARY
+  prefetch.reset(new mp3library::PrefetchWorker<cSong>([](cSong &song) {
+    cDecoder *decoder=song.Decoder();
+    if(!decoder || decoder->IsStream() || !decoder->Start()) return false;
+    song.PublishInfo(song.Info(true));
+    return true;
+  }));
+#endif
 }
 
 cPlayManager::~cPlayManager()
@@ -815,6 +824,9 @@ cPlayManager::~cPlayManager()
   // Do not force-cancel a thread that still owns a decoder or source.
   // An uninterruptible filesystem call can still delay plugin shutdown.
   if(worker.joinable()) worker.join();
+#ifdef HAVE_MUSIC_LIBRARY
+  prefetch->Stop();
+#endif
   Release();
   list.Clear();
   delete shuffle;
@@ -938,6 +950,9 @@ void cPlayManager::ToggleShuffle(void)
 {
   cMutexLock guard(&listMutex);
   shuffleMode=!shuffleMode;
+#ifdef HAVE_MUSIC_LIBRARY
+  prefetch->Cancel();
+#endif
   d(printf("mgr: shuffle mode toggled : %d\n",shuffleMode))
   if(shuffleMode && !eol) {
     curr=0; currIndex=-1;
@@ -950,6 +965,9 @@ void cPlayManager::ToggleLoop(void)
 {
   cMutexLock guard(&listMutex);
   loopMode=!loopMode;
+#ifdef HAVE_MUSIC_LIBRARY
+  prefetch->Cancel();
+#endif
   d(printf("mgr: loop mode toggled : %d\n",loopMode))
 }
 
@@ -1038,6 +1056,9 @@ void cPlayManager::Halt(void)
   cMutexLock guard(&listMutex);
   curr=0; currIndex=-1;
   playNew=true; eol=false;
+#ifdef HAVE_MUSIC_LIBRARY
+  prefetch->Cancel();
+#endif
   stopscan=true; release=true; scanRequested=false;
   bgCond.Broadcast();
 }
@@ -1129,13 +1150,51 @@ void cPlayManager::Goto(int num)
     }
 }
 
-cSong *cPlayManager::Current(void)
+#ifdef HAVE_MUSIC_LIBRARY
+void cPlayManager::PrefetchNext(void)
+{
+  // Peek only: do not advance the visible queue, reshuffle, or mutate EOL.
+  // A shuffle wrap chooses a new order later, so it has no known candidate.
+  cSong *next=nullptr;
+  if(curr && curr->IsCatalogTrack() && !eol) {
+    if(shuffleMode) {
+      const int index=shuffle->Next(currIndex);
+      if(index>=0) next=list.Get(index);
+    } else {
+      next=list.cList<cSong>::Next(curr);
+      if(!next && loopMode) next=list.First();
+    }
+  }
+  if(next && next->IsCatalogTrack() && next!=curr) {
+    try {
+      if(prefetch->Submit(queueRevision,next->Index(),std::unique_ptr<cSong>(new cSong(next)))) return;
+    } catch(...) {}
+  }
+  prefetch->Cancel();
+}
+#endif
+
+cSong *cPlayManager::Current(bool &prepared)
 {
   cMutexLock lock(&listMutex);
+  prepared=false;
   if(!play) {
     playEntry=curr;
-    play=curr ? new cSong(curr) : 0;
+#ifdef HAVE_MUSIC_LIBRARY
+    if(curr && curr->IsCatalogTrack()) {
+      auto ready=prefetch->Take(queueRevision,currIndex);
+      if(ready) {
+        play=ready.release();
+        prepared=true;
+        d(printf("mp3: using prefetched catalog decoder\n"))
+      }
+    }
+#endif
+    if(!play) play=curr ? new cSong(curr) : 0;
     playNew=false;
+#ifdef HAVE_MUSIC_LIBRARY
+    PrefetchNext();
+#endif
     RequestScan();
     if(play) d(printf("mgr: playing %s\n",play->Name()))
     else d(printf("mgr: nothing to play\n"))
@@ -1767,9 +1826,11 @@ void cMP3Player::Action(void)
           d(printf("mp3: starting play\n"))
           mgr->Throttle(true);
           playindex=readindex=total=0;
-          playing=mgr->Current();
+          {
+          bool prepared=false;
+          playing=mgr->Current(prepared);
           if(playing) {
-            if((decoder=playing->Decoder()) && decoder->Start()) {
+            if((decoder=playing->Decoder()) && (prepared || decoder->Start())) {
               isStream=decoder->IsStream(); levelgood=!isStream; haslevel=false;
               cSongInfo *si=playing->Info(true);
               playing->PublishInfo(si);
@@ -1829,6 +1890,7 @@ void cMP3Player::Action(void)
             d(printf("mp3: no current on start play\n"))
           state=msEof;
           break;
+          }
         case msDecode:
           {
 #ifdef DEBUG_DELAY
