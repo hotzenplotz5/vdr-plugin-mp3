@@ -216,7 +216,7 @@ void cSndDecoder::Action(void)
 struct Decode *cSndDecoder::Done(eDecodeStatus status)
 {
   ds.status=status;
-  ds.index=index*1000/info.SampleFreq;
+  ds.index=info.SampleFreq>0 ? index*1000/info.SampleFreq : 0;
   ds.pcm=pcm;
   cDecoder::Unlock(); // release the lock from Decode()
   return &ds;
@@ -391,7 +391,7 @@ cCDDBSong::~cCDDBSong()
 const char *sampler[] = { // some artist names to identify sampler discs
   "various",
   "varios",
-  "variété",
+  "variÃ©tÃ©",
   "compilation",
   "sampler",
   "mixed",
@@ -890,6 +890,10 @@ bool cSndFile::Open(bool log)
   if(FileInfo(log)) {
     sf=sf_open(Filename,SFM_READ,&sfi);
     if(!sf && log) Error("open");
+    if(sf && (sfi.samplerate<=0 || sfi.channels<=0)) {
+      if(log) esyslog("ERROR: invalid audio parameters in %s",Filename);
+      Close();
+      }
     }
   return (sf!=0);
 }
@@ -910,7 +914,7 @@ sf_count_t cSndFile::Seek(sf_count_t frames, bool relativ)
 {
   int dir=SEEK_CUR;
   if(!relativ) dir=SEEK_SET;
-  int n=sf_seek(sf,frames,dir);
+  sf_count_t n=sf_seek(sf,frames,dir);
   if(n<0) Error("seek");
   return n;
 }
