@@ -28,6 +28,11 @@
 #ifdef HAVE_MUSIC_TAGLIB
 #include "music-tags.h"
 #endif
+// Standalone catalog query types also precede the legacy debug macros.
+#ifdef HAVE_MUSIC_LIBRARY
+#include <climits>
+#include "music-query.h"
+#endif
 #include "common.h"
 
 #include <vdr/menuitems.h>
@@ -1411,6 +1416,224 @@ void PropagateImage(const char *image)
   if(graphtft) graphtft->SetupParse("CoverImage",image ? image:"");
 }
 
+#ifdef HAVE_MUSIC_LIBRARY
+// Native catalog preview. All database reads are submitted to the plugin-owned
+// worker. Only VDR's main thread creates or changes OSD objects.
+class cMenuMusicTrack : public cOsdMenu {
+  void Field(const char *label,const std::string &value) {
+    if(!value.empty()) Add(new cOsdItem((std::string(label)+": "+value).c_str(),osUnknown,false));
+  }
+public:
+  explicit cMenuMusicTrack(const mp3library::Track &track)
+    :cOsdMenu(tr("Track details")) {
+    Field(tr("Title"),track.title);
+    Field(tr("Artist"),track.artist);
+    Field(tr("Album"),track.album);
+    Field(tr("Album artist"),track.albumArtist);
+    Field(tr("Genre"),track.genre);
+    if(track.disc>0) Field(tr("Disc"),std::to_string(track.disc));
+    if(track.number>0) Field(tr("Track"),std::to_string(track.number));
+    if(track.year>0) Field(tr("Year"),std::to_string(track.year));
+    if(track.durationMs>0) {
+      const sqlite3_int64 seconds=track.durationMs/1000;
+      Field(tr("Duration"),std::to_string(seconds/60)+":"+
+            (seconds%60<10?"0":"")+std::to_string(seconds%60));
+    }
+    Field(tr("Source"),track.source);
+    Field(tr("File"),track.path);
+  }
+};
+
+class cMenuMusicLibrary : public cOsdMenu {
+  typedef mp3library::Query Query;
+  typedef mp3library::QueryResult Result;
+  typedef mp3library::Worker ScanWorker;
+  enum { PageSize=100 };
+  struct View { Query query; std::string title; };
+  const std::string db;
+  mp3library::QueryWorker &worker;
+  cMenuMusicLibrary *&active;
+  std::function<bool(bool)> startScan;
+  ScanWorker &scanWorker;
+  std::vector<View> history;
+  View view;
+  Result rows;
+  std::uint64_t request=0;
+  bool home=true,hasNext=false;
+
+  void CancelQuery() {
+    worker.Cancel(request);
+    request=0;
+  }
+  void Home(bool display=true) {
+    CancelQuery();
+    home=true; hasNext=false; history.clear(); rows=Result();
+    Clear(); SetTitle(tr("Music library"));
+    Add(new cOsdItem(tr("Artists")));
+    Add(new cOsdItem(tr("Albums")));
+    Add(new cOsdItem(tr("Genres")));
+    Add(new cOsdItem(tr("All tracks")));
+    SetHelp(tr("Scan"),tr("Full scan"),tr("Cancel scan"),tr("Scan status"));
+    if(display) Display();
+  }
+  void Load() {
+    CancelQuery();
+    home=false; hasNext=false; rows=Result();
+    view.query.limit=PageSize+1;
+    Clear(); SetTitle(view.title.c_str());
+    request=worker.Submit(db,view.query);
+    Add(new cOsdItem(request?tr("Loading music library..."):tr("Cannot start library query"),osUnknown,false));
+    SetHelp(0,0,tr("Refresh"),0);
+    Display();
+  }
+  void Open(Query::Kind kind,const char *title) {
+    view=View(); view.query.kind=kind; view.title=title; Load();
+  }
+  void OpenGroup(const mp3library::Group &group) {
+    Query next;
+    switch(view.query.kind) {
+      case Query::Kind::Artists: next.artist=group.name; break;
+      case Query::Kind::Genres: next.genre=group.name; break;
+      case Query::Kind::Albums:
+        next.source=group.source; next.album=group.name;
+        next.albumArtist=group.artist; next.exactAlbumArtist=true; break;
+      default: return;
+    }
+    history.push_back(view);
+    view=View(); view.query=next; view.title=group.name; Load();
+  }
+  void ShowScanStatus() {
+    const ScanWorker::Snapshot state=scanWorker.Status();
+    const char *label=tr("Scan idle");
+    switch(state.state) {
+      case ScanWorker::State::Idle: break;
+      case ScanWorker::State::Running: label=tr("Scan running"); break;
+      case ScanWorker::State::Complete: label=tr("Scan complete"); break;
+      case ScanWorker::State::Cancelled: label=tr("Scan cancelled"); break;
+      case ScanWorker::State::Failed: label=tr("Scan incomplete"); break;
+    }
+    std::string message=label;
+    if(!state.detail.empty()) message+=": "+state.detail;
+    SetStatus(message.c_str());
+  }
+public:
+  cMenuMusicLibrary(const std::string &path,mp3library::QueryWorker &reader,
+                    cMenuMusicLibrary *&menu,std::function<bool(bool)> scan,ScanWorker &scanner)
+    :cOsdMenu(tr("Music library")),db(path),worker(reader),active(menu),startScan(scan),scanWorker(scanner) {
+    active=this;
+    Home(false);
+  }
+  virtual ~cMenuMusicLibrary() {
+    CancelQuery();
+    if(active==this) active=nullptr;
+  }
+  // Called on the VDR main thread for a completed worker event only.
+  void Deliver() {
+    if(!request || !worker.Take(request,rows)) return;
+    request=0;
+    Clear();
+    if(!rows.ok) {
+      Add(new cOsdItem(tr("Music library unavailable; scan first"),osUnknown,false));
+      if(!rows.error.empty()) Add(new cOsdItem(rows.error.c_str(),osUnknown,false));
+    } else if(view.query.kind==Query::Kind::Tracks) {
+      hasNext=rows.tracks.size()>PageSize;
+      for(std::size_t i=0;i<rows.tracks.size() && i<PageSize;++i) {
+        const auto &track=rows.tracks[i];
+        std::string text=track.title.empty()?track.path:track.title;
+        if(!track.artist.empty()) text+=" - "+track.artist;
+        Add(new cOsdItem(text.c_str()));
+      }
+    } else {
+      hasNext=rows.groups.size()>PageSize;
+      for(std::size_t i=0;i<rows.groups.size() && i<PageSize;++i) {
+        const auto &group=rows.groups[i];
+        std::string text=group.name;
+        if(!group.artist.empty()) text+=" - "+group.artist;
+        text+=" ("+std::to_string(group.count)+")";
+        Add(new cOsdItem(text.c_str()));
+      }
+    }
+    if(!Count()) Add(new cOsdItem(tr("No entries"),osUnknown,false));
+    SetHelp(view.query.offset>0?tr("Previous page"):0,hasNext?tr("Next page"):0,tr("Refresh"),0);
+    Display();
+  }
+  virtual eOSState ProcessKey(eKeys Key) {
+    if(HasSubMenu()) return cOsdMenu::ProcessKey(Key);
+    if(Key==kBack && !home) {
+      if(history.empty()) Home();
+      else { view=history.back(); history.pop_back(); Load(); }
+      return osContinue;
+    }
+    eOSState state=cOsdMenu::ProcessKey(Key);
+    if(state!=osUnknown) return state;
+    if(home) {
+      switch(Key) {
+        case kOk:
+          switch(Current()) {
+            case 0: Open(Query::Kind::Artists,tr("Artists")); break;
+            case 1: Open(Query::Kind::Albums,tr("Albums")); break;
+            case 2: Open(Query::Kind::Genres,tr("Genres")); break;
+            case 3: Open(Query::Kind::Tracks,tr("All tracks")); break;
+            default: break;
+          }
+          return osContinue;
+        case kRed:
+        case kGreen:
+          if(startScan(Key==kGreen)) SetStatus(tr("Scan started"));
+          else SetStatus(tr("Scan not started"));
+          return osContinue;
+        case kYellow: scanWorker.Cancel(); SetStatus(tr("Cancellation requested")); return osContinue;
+        case kBlue: ShowScanStatus(); return osContinue;
+        default: return state;
+      }
+    }
+    switch(Key) {
+      case kRed:
+        if(view.query.offset>0) { view.query.offset-=PageSize; Load(); }
+        return osContinue;
+      case kGreen:
+        if(hasNext && view.query.offset<=INT_MAX-PageSize) { view.query.offset+=PageSize; Load(); }
+        return osContinue;
+      case kYellow: Load(); return osContinue;
+      case kOk:
+        if(rows.ok && Current()>=0 && Current()<PageSize) {
+          const std::size_t i=static_cast<std::size_t>(Current());
+          if(view.query.kind==Query::Kind::Tracks && i<rows.tracks.size())
+            return AddSubMenu(new cMenuMusicTrack(rows.tracks[i]));
+          if(view.query.kind!=Query::Kind::Tracks && i<rows.groups.size())
+            OpenGroup(rows.groups[i]);
+        }
+        return osContinue;
+      default: return state;
+    }
+  }
+};
+
+class cMenuMP3Root : public cOsdMenu {
+  const std::string db;
+  mp3library::QueryWorker &reader;
+  cMenuMusicLibrary *&active;
+  std::function<bool(bool)> startScan;
+  mp3library::Worker &scanner;
+public:
+  cMenuMP3Root(const std::string &path,mp3library::QueryWorker &query,
+               cMenuMusicLibrary *&menu,std::function<bool(bool)> scan,mp3library::Worker &worker)
+    :cOsdMenu(tr("MP3")),db(path),reader(query),active(menu),startScan(scan),scanner(worker) {
+    Add(new cOsdItem(tr("Music library")));
+    Add(new cOsdItem(tr("Classic browser and playlists")));
+  }
+  virtual eOSState ProcessKey(eKeys Key) {
+    if(HasSubMenu()) return cOsdMenu::ProcessKey(Key);
+    eOSState state=cOsdMenu::ProcessKey(Key);
+    if(state==osUnknown && Key==kOk) {
+      if(Current()==0) return AddSubMenu(new cMenuMusicLibrary(db,reader,active,startScan,scanner));
+      if(Current()==1) return AddSubMenu(new cMenuMP3);
+    }
+    return state;
+  }
+};
+#endif // HAVE_MUSIC_LIBRARY
+
 // --- cPluginMP3 --------------------------------------------------------------
 
 static const char *DESCRIPTION    = trNOOP("A versatile audio player");
@@ -1421,6 +1644,8 @@ private:
 #ifdef HAVE_MUSIC_LIBRARY
   std::string libraryDb;
   mp3library::Worker libraryWorker;
+  mp3library::QueryWorker libraryQuery;
+  cMenuMusicLibrary *libraryMenu=nullptr; // owner-thread only
   bool StartLibraryScan(bool force);
 #endif
   bool ExternalPlay(const char *path, bool test);
@@ -1434,6 +1659,7 @@ public:
   virtual bool Initialize(void);
 #ifdef HAVE_MUSIC_LIBRARY
   virtual void Stop(void);
+  virtual void MainThreadHook(void);
 #endif
   virtual void Housekeeping(void);
   virtual const char *MainMenuEntry(void);
@@ -1455,6 +1681,7 @@ cPluginMp3::cPluginMp3(void)
 cPluginMp3::~cPluginMp3()
 {
 #ifdef HAVE_MUSIC_LIBRARY
+  libraryQuery.Stop();
   libraryWorker.Stop();
 #endif
   InfoCache.Shutdown();
@@ -1697,7 +1924,15 @@ bool cPluginMp3::StartLibraryScan(bool force)
 
 void cPluginMp3::Stop(void)
 {
+  libraryQuery.Stop();
   libraryWorker.Stop();
+}
+
+void cPluginMp3::MainThreadHook(void)
+{
+  // VDR supplies the owner-thread dispatch point. No timer, scanner or SQL
+  // polling here: only consume a worker completion event when present.
+  if(libraryMenu && libraryQuery.HasCompletion()) libraryMenu->Deliver();
 }
 #endif
 
@@ -1713,6 +1948,11 @@ const char *cPluginMp3::MainMenuEntry(void)
 
 cOsdObject *cPluginMp3::MainMenuAction(void)
 {
+#ifdef HAVE_MUSIC_LIBRARY
+  if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable())
+    return new cMenuMP3Root(libraryDb,libraryQuery,libraryMenu,
+      [this](bool force){return StartLibraryScan(force);},libraryWorker);
+#endif
   return new cMenuMP3;
 }
 
