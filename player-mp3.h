@@ -104,6 +104,9 @@ public:
   };
 
 extern cPlayManager *mgr;
+#ifdef HAVE_MUSIC_LIBRARY
+void StopReplayArtwork(void);
+#endif
 
 // -------------------------------------------------------------------
 

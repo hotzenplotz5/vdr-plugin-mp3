@@ -25,6 +25,7 @@
 #include <vdr/thread.h>
 #include <mutex>
 #include <memory>
+#include <string>
 #include <vdr/tools.h>
 #include "data.h"
 
@@ -73,6 +74,8 @@ public:
   bool CopyDisplayInfo(cSongInfo &info);
   cDecoder *Decoder(void);
   bool Image(unsigned char * &mem, int &len);
+  static void DefaultImage(unsigned char * &mem,int &len);
+  bool CatalogArtwork(std::string &root,std::string &relative) const;
   inline const char *Name(void) const { return obj->Name(); }
   inline const char *FullPath(void) const { return obj->FullPath(); }
   };

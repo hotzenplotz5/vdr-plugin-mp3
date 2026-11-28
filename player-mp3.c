@@ -35,6 +35,11 @@
 #include <vdr/thread.h>
 #include <vdr/tools.h>
 
+#ifdef HAVE_MUSIC_LIBRARY
+#include "music-replay-artwork.h"
+static mp3library::ReplayArtworkWorker replayArtwork;
+void StopReplayArtwork(void) { replayArtwork.Stop(); }
+#endif
 #include "common.h"
 #include "setup-mp3.h"
 #include "player-mp3.h"
@@ -1634,6 +1639,10 @@ void cMP3Player::Action(void)
   int pc=0, readindex=0;
   bool imageValid=true;
   cTimeMs imageCheck;
+#ifdef HAVE_MUSIC_LIBRARY
+  std::uint64_t artworkRequest=0;
+  bool catalogArtwork=false;
+#endif
 #ifdef DEBUG
   int beat=0;
 #endif
@@ -1684,6 +1693,24 @@ void cMP3Player::Action(void)
       d(printf("mp3: stale song change, restart.\n"))
     }
 
+#ifdef HAVE_MUSIC_LIBRARY
+    // A completed image is consumed at a safe packet boundary. No file or
+    // conversion work on this thread. Ignore a superseded track's result.
+    if(!pframe && playing && catalogArtwork && !imageValid &&
+       state!=msRestart && replayArtwork.HasCompletion()) {
+      mp3library::ReplayArtworkResult art;
+      if(replayArtwork.Take(artworkRequest,art)) {
+        artworkRequest=0; imageValid=true;
+        if(!art.mpeg.empty()) DeviceStillPicture(art.mpeg.data(),static_cast<int>(art.mpeg.size()));
+        else {
+          unsigned char *mem=nullptr; int len=0;
+          cSong::DefaultImage(mem,len);
+          if(mem) { DeviceStillPicture(mem,len); free(mem); }
+        }
+      }
+    }
+    if(!catalogArtwork)
+#endif
     if(!pframe && playing && !imageValid && imageCheck.Elapsed()) {
       unsigned char *mem;
       int len;
@@ -1755,7 +1782,22 @@ void cMP3Player::Action(void)
               d(printf("mp3: isStream=%d levelgood=%d haslevel=%d\n",(int)isStream.load(),levelgood,haslevel))
               output->Init();
               level.Init();
-              if(MP3Setup.BackgrMode==2) imageValid=false;
+              if(MP3Setup.BackgrMode==2) {
+                imageValid=false;
+#ifdef HAVE_MUSIC_LIBRARY
+                std::string root,relative;
+                catalogArtwork=playing->CatalogArtwork(root,relative);
+                if(catalogArtwork) {
+                  artworkRequest=replayArtwork.Submit(root,relative,def_usr_img?def_usr_img:"");
+                  if(!artworkRequest) {
+                    imageValid=true;
+                    unsigned char *mem=nullptr; int len=0;
+                    cSong::DefaultImage(mem,len);
+                    if(mem) { DeviceStillPicture(mem,len); free(mem); }
+                  }
+                }
+#endif
+              }
               state=msDecode;
               break;
               }
@@ -1854,6 +1896,9 @@ void cMP3Player::Action(void)
           d(printf("mp3: stopping play\n"))
           if(decoder) { decoder->Stop(); decoder=0; }
           mgr->Release(); playing=0; imageValid=true;
+#ifdef HAVE_MUSIC_LIBRARY
+          replayArtwork.Cancel(artworkRequest); artworkRequest=0; catalogArtwork=false;
+#endif
           levelgood=false;
 #ifdef DEBUG
           output->Stats(); if(haslevel) norm.Stats();
@@ -1887,7 +1932,11 @@ void cMP3Player::Action(void)
 
     if(playMode!=pmPlay) {
       mgr->Throttle(false);
-      if(!imageValid)
+      if(!imageValid
+#ifdef HAVE_MUSIC_LIBRARY
+         && !catalogArtwork
+#endif
+         )
         cCondWait::SleepMs(100);
       else {
         playModeMutex.Lock();
@@ -1909,6 +1958,9 @@ void cMP3Player::Action(void)
     }
 
 abort:
+#ifdef HAVE_MUSIC_LIBRARY
+  replayArtwork.Cancel(artworkRequest);
+#endif
   Lock();
   // All decoder and output teardown is owned by this thread.
   delete rframe; rframe=0; pframe=0;

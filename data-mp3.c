@@ -329,6 +329,21 @@ const char *cSong::CheckImage(const char *base) const
 #include "data-mp3-image.c"
 extern void PropagateImage(const char *image);
 
+void cSong::DefaultImage(unsigned char * &mem,int &len)
+{
+  len=sizeof(defaultImage);
+  mem=MALLOC(unsigned char,len);
+  if(mem) memcpy(mem,defaultImage,len);
+}
+
+bool cSong::CatalogArtwork(std::string &root,std::string &relative) const
+{
+  if(!localOnly) return false;
+  root=obj->Source()->RealBaseDir();
+  relative=obj->Path();
+  return true;
+}
+
 bool cSong::Image(unsigned char * &mem, int &len)
 {
   mem=0;
@@ -385,11 +400,7 @@ bool cSong::Image(unsigned char * &mem, int &len)
 
   if(res<=0) {
     di(printf("image: using static default image\n"))
-    len=sizeof(defaultImage);
-    mem=MALLOC(unsigned char,len);
-    if(mem) {
-      memcpy(mem,defaultImage,len);
-      }
+    DefaultImage(mem,len);
     }
   return res>=0;
 }

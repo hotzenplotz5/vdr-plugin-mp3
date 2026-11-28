@@ -1946,6 +1946,7 @@ cPluginMp3::~cPluginMp3()
   libraryQuery.Stop();
   libraryWorker.Stop();
   libraryFavorites.Stop();
+  StopReplayArtwork();
 #endif
   delete mgr;
   mgr=0;
@@ -2191,6 +2192,7 @@ void cPluginMp3::Stop(void)
   libraryQuery.Stop();
   libraryWorker.Stop();
   libraryFavorites.Stop();
+  StopReplayArtwork();
 }
 
 void cPluginMp3::MainThreadHook(void)
