@@ -92,6 +92,19 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - bf93ae00e50ab1d4088d76c3722e1a3fb6b88ab5: extend reused-cache native test with BgrScan=2, test-only delayed sink, real VDR Pause/Play keys and queue replacement while paused. [46161160659](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161160659) not yet verified at documentation time.
 - Remaining: verify latest regressions and fix failures; seek/shuffle/repeat, stop/detach under blocked NAS or output device, decoder priority, physical WARPy tests, artwork/search/playlists/events. A forced thread cancellation is not a safe guarantee of bounded shutdown. No phase marked complete.
 
+## Progress: pause regression, native search and favorites (2026-11-28)
+- cbcdf1c test batch [46161069469](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161069469) completed 14/14; actual job 141028281840 confirms cache restart/decoder identity roundtrip, default libsndfile selection for all five fixtures, dedicated MP3 and OGG decoders without sndfile (428544 and 422400 PCM bytes), dedicated album 850944 PCM bytes. No decoder priority change made.
+- bf93ae0 / efcb82b runs [46161160659](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161160659) and [46161231969](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161231969) failed native paused replacement; actual job 141028556244 timed out waiting for device resume. Source inspection showed EnqueueSongs was saved but not parsed, leaving the default append mode active.
+- 597b9b00fb8036aa9ba101dda930a196b7402df5: restore EnqueueSongs setup parsing and perform Flush/Add atomically under one manager mutex. [46161409280](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161409280) 14/14; actual job 141029331711 confirms native pause/resume and paused queue replacement with background scan enabled, cache restart and both decoder variants.
+- 7d34c6bbac92506d7cd5959a05d50cbdaa9265fc: native asynchronous search editor and playable track results; literal bound SQL substring across title, artist, album, album artist, genre. [46161480010](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161480010) 14/14; actual native playback regression job 141029555076 passed. ASCII folding only for now; no full Unicode search or index.
+- 4fce11c7f09f7355dc5de02aa08698b1fa9f3fb3: SQLite progress callback interrupts superseded SQL VM work (not blocked filesystem calls), standalone cancellation test and actual native OSD search input/playback test. [46161542254](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161542254) 14/14.
+- 88b24c04432be7a3fee52054ff601d2e396923ee: check commands and queue before output; no PCM output when paused, no bypass of command processing when draining packets; reset decoder state after successful seek. [46161621081](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161621081) 14/14. Actual job 141029981014 confirms OSD search/result playback on all three native runs, paused replacement with exact PCM assertion, cache restart and full album. Native seek, shuffle/repeat and real output/NAS tests still open.
+- 09a4f6811ef2a9a2a13534ffe9b3250a020ea384: German library/search labels, UTF-8 PO header; [46161687150](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161687150) 14/14. No physical German OSD test yet.
+- d065d027a70f20a6ea1f35ae2b716dc8c5a12b35: schema v3 adds favorites keyed by stable track ID, explicit transactional migration, v2 read-only browsing remains supported and v2 edits require explicit scan. No separate database, no scan overwrites favorites. [46161772998](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161772998) actual standalone job 141030452284 confirms catalog and query tests passed. Full native job still in progress at documentation time.
+- 6284d8d2eea756703c5475e1ff5ba7f61e1d7939: native Favorites entry and green add/remove in track details; plugin-owned single-write FavoriteWorker, accepted edits not cancelled by browsing, acknowledgement via completion event, drained shutdown. [46161847535](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161847535) pending verification.
+- 5ff42b53dec84811146d78c8dcaeea6e04d20cef: add native favorites edit/play/restart/remove test and preserve favorite across rescan, refresh outdated query results. [46161902651](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46161902651) pending verification.
+- Remaining: verify favorites native tests and fix issues, named playlists, artwork, full Unicode and large-library search, native seek/shuffle/repeat, missing NAS/physical WARPy acceptance, generic events/services. No new mandatory dependencies, branches or CI gates; no production installation. No phase complete.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
@@ -102,10 +115,10 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 | MP3-4 | Cancellable incremental scanner, source identity, tags, missing/removable source handling | In progress |
 | MP3-5 | Native OSD artist, album, genre and track navigation, track/album playback | In progress |
 | MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | Pending |
-| MP3-7 | Library search, global playlists/favorites; preserve classic playlists | Pending |
+| MP3-7 | Library search, global playlists/favorites; preserve classic playlists | In progress |
 | MP3-8 | Gapless and ReplayGain after baseline audio regression tests | Pending |
 | MP3-9 | Generic versioned catalog/playback services and visibility-independent events | Pending |
-| MP3-10 | Native OSD responsiveness and skin/output-plugin compatibility | Pending |
+| MP3-10 | Native OSD responsiveness and skin/output-plugin compatibility | In progress |
 | MP3-11 | Standalone packaging and regression acceptance (Ubuntu/yaVDR, MLD) | Pending |
 | MP3-12 | Optional Suite integration, Public API v1, remote backend transport and SSE | Pending |
 

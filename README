@@ -259,7 +259,10 @@ Rebuild cleanly when switching compile-time options. No VDR-Suite required.
 Enable catalog scanning by passing --library-db=/absolute/local/path/music.db
 to the MP3 plugin. Use a dedicated, VDR-writable local directory, not a network
 filesystem. A database is created or migrated only by an explicit scan.
-Browsing opens an existing schema-v2 catalog read-only.
+Browsing opens an existing schema-v2 or schema-v3 catalog read-only.
+The first explicit scan upgrades v1/v2 catalogs to v3 transactionally.
+Back up the local database before upgrading if you need to return to a
+previous catalog-enabled plugin version that only understands schema v2.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan
@@ -279,8 +282,10 @@ missing. The decoder still decides whether a file can be played. TagLib
 support is format- and version-dependent; no new playback formats are
 claimed. UTF-8 VDR locale is required for this preview.
 Scans update catalog entries in batches and never remove old entries.
-The catalog migrates schema v1 to v2 transactionally, preserving track IDs.
-The first scan after migration revisits old entries. Later scans skip tracks
+Schema migrations preserve track IDs and existing fingerprints. The v1-to-v2
+migration introduced fingerprints; tracks without a fingerprint are revisited.
+The v2-to-v3 migration adds favorites without reindexing unchanged files.
+Later scans skip tracks
 with matching file identity, size, nanosecond modification/change timestamps
 and probe revision. Use LIBSCAN FULL to bypass this catalog-level check.
 This is not a content hash or a forced reset of the legacy decoder cache.
@@ -306,11 +311,30 @@ or drills into a group. Album playback is prepared asynchronously, includes
 tracks across all pages (ordered by disc and track), and is bounded to 4096
 tracks; oversized albums are rejected rather than silently truncated.
 Album playback leaves the menu open; individual tracks follow KeepSelect.
-Playback uses the native queue and existing EnqueueSongs setting. Catalog
+Playback uses the native queue and persisted EnqueueSongs setting (now
+restored correctly when VDR loads the plugin configuration). Catalog
 rows must refer to an exact configured non-mountable source and a relative
 path; the decoder worker checks canonical path identity and uses local
 decoders only. A vanished source or changed path can prevent playback.
 The existing classic browser remains available.
+
+Search music opens a native VDR text editor. Enter a search term, confirm
+the edit, select Start search and press OK. Results match literal substrings
+of title, artist, album, album artist or genre; percent signs and other SQL
+wildcards have no special meaning. Case-insensitive matching currently uses
+SQLite's ASCII case folding, not full Unicode folding. Browse results and
+play them in the same way as other track lists. Obsolete queries are
+interrupted via SQLite's VM progress callback.
+
+Favorites is a global native library list stored in the same local database.
+Open track details and use green to add or remove a favorite; blue plays
+the track. Edits run on a separate single-write worker and are acknowledged
+after commit; another edit is rejected while the previous one is pending.
+Accepted edits survive menu navigation and are drained at plugin shutdown.
+Favorites are not reset by a rescan. Schema-v2 catalogs can still be browsed,
+but require an explicit scan before editing favorites. Named playlists and
+full Unicode search are not implemented yet. These menus have German labels
+when the VDR locale and translations are configured accordingly.
 
 In the library home menu, red starts an incremental scan, green a full
 scan, yellow cancels and blue shows the current status. No automatic
@@ -337,7 +361,12 @@ PCM sink and shuts down. Native OSD integration tests also passed for
 track details playback and complete album playback via remote keys (the
 album delivered exactly the sum of the five individually played tracks).
 Replay end reporting works even while the library menu is open.
-Additional cache-restart, dedicated libmad/Vorbis and pause/replacement
-regressions have been added; see ROADMAP.md for exact verification status.
+Cache restart, dedicated libmad/Vorbis decoder playback, pause/resume,
+paused queue replacement with background scan enabled, and native OSD
+search/result playback have passed. The pause regression also asserts
+that no PCM is sent while paused and that replacement sends only the new
+track's PCM. Standalone favorite persistence and migration tests have
+passed; new native favorites regressions are being verified. See
+ROADMAP.md for exact revisions and verification status.
 Physical output, WARPy, unavailable NAS and broader playback-control
 regressions remain open.

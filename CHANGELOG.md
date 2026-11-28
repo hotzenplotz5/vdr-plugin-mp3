@@ -4,6 +4,18 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Native search, favorites and playback control (MP3-7/10)
+
+- Add native favorites creation, result playback, restart persistence and removal test, preserve favorites across metadata upserts, and refresh stale query snapshots on edit ([5ff42b5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5ff42b53dec84811146d78c8dcaeea6e04d20cef)); CI pending at documentation time.
+- Add Favorites home entry, green add/remove action in track details and separate acknowledged asynchronous write worker; accepted edits are drained on shutdown, not replaced by read queries ([6284d8d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6284d8d2eea756703c5475e1ff5ba7f61e1d7939)); CI pending at documentation time.
+- Add schema v3 with favorites keyed by stable track ID, transactional explicit scan migration, v2 read compatibility and no implicit edit migration. Standalone catalog/query tests pass ([d065d02](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d065d027a70f20a6ea1f35ae2b716dc8c5a12b35)).
+- Translate the new library menus and search into German; normalize German PO header/content to UTF-8 ([09a4f68](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/09a4f6811ef2a9a2a13534ffe9b3250a020ea384)); CI 14/14 passed.
+- Respect pause and queue changes before sending PCM; clear stale decoder state after successful seek; assert pause sends no PCM and replacement plays only the new track ([88b24c0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/88b24c04432be7a3fee52054ff601d2e396923ee)); 14/14 jobs passed, native logs checked.
+- Interrupt superseded SQLite VM queries through a progress callback and test search via actual native OSD remote keys ([4fce11c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4fce11c7f09f7355dc5de02aa08698b1fa9f3fb3)); CI 14/14 passed.
+- Add asynchronous native search across title, artist, album, album artist and genre, with playable results ([7d34c6b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/7d34c6bbac92506d7cd5959a05d50cbdaa9265fc)); 14/14 jobs passed. Full Unicode case folding remains open.
+- Restore persisted EnqueueSongs parsing, replace a queue atomically under manager lock ([597b9b0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/597b9b00fb8036aa9ba101dda930a196b7402df5)); 14/14 jobs passed, native pause/resume/paused replacement with background scan enabled verified.
+
+
 ### 2026-11-28 — Native runtime, queue ownership and library playback (MP3-1/5/10)
 
 - Extend native regression with pause/resume, replacement of a paused queue and enabled background scanner ([bf93ae0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/bf93ae00e50ab1d4088d76c3722e1a3fb6b88ab5)); CI pending.
