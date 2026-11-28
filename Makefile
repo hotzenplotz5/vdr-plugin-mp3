@@ -119,6 +119,12 @@ ifeq ($(WITH_MUSIC_LIBRARY),1)
     DEFINES += -DHAVE_MUSIC_LIBRARY
     LIBS    += -lsqlite3 -pthread
     CXXFLAGS += -pthread
+    # Optional native skin extension. Explicit opt-in until hardware tested.
+    ifeq ($(WITH_MUSIC_SKINDESIGNER),1)
+      DEFINES += -DHAVE_MUSIC_SKINDESIGNER -DLIBSKINDESIGNERAPIVERSION='"$(shell pkg-config --modversion libskindesignerapi)"'
+      INCLUDES += $(shell pkg-config --cflags libskindesignerapi)
+      LIBS += $(shell pkg-config --libs libskindesignerapi)
+    endif
     # Preserve SQLite-only builds; enable richer tags when TagLib is available.
     WITH_MUSIC_TAGLIB ?= $(shell pkg-config --exists taglib && echo 1)
     ifeq ($(WITH_MUSIC_TAGLIB),1)

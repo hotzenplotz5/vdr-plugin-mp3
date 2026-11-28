@@ -34,6 +34,11 @@
 #include "music-query.h"
 #include "music-favorites.h"
 #include "music-path.h"
+#include "music-replay-artwork.h"
+#ifdef HAVE_MUSIC_SKINDESIGNER
+#include <libskindesignerapi/skindesignerapi.h>
+#include <libskindesignerapi/skindesignerosdbase.h>
+#endif
 #endif
 #include "common.h"
 
@@ -1458,6 +1463,138 @@ static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks)
   return true;
 }
 
+// One plugin-owned worker, independent of the decoder and query workers.
+// It survives closing a menu, so no OSD destructor ever joins a worker.
+static mp3library::ReplayArtworkWorker libraryPreview;
+#ifdef HAVE_MUSIC_SKINDESIGNER
+static skindesignerapi::cPluginStructure musicSkin;
+static bool musicSkinRegistered=false;
+enum MusicSkinMenu { skinAlbums=0,skinTrackDetails=1 };
+enum MusicSkinToken { tokenText=0,tokenCover=1,tokenTitle=2,tokenArtist=3 };
+static void RegisterMusicSkin() {
+  if(musicSkinRegistered) return;
+  musicSkin.name="mp3";
+  musicSkin.libskindesignerAPIVersion=LIBSKINDESIGNERAPIVERSION;
+  for(int menu:{skinAlbums,skinTrackDetails}) {
+    auto *tk=new skindesignerapi::cTokenContainer();
+    tk->DefineStringToken("{menuitemtext}",tokenText);
+    tk->DefineStringToken("{coverpath}",tokenCover);
+    tk->DefineStringToken("{title}",tokenTitle);
+    tk->DefineStringToken("{artist}",tokenArtist);
+    musicSkin.RegisterMenu(menu,skindesignerapi::mtList,
+      menu==skinAlbums?"albums.xml":"trackdetails.xml",tk);
+  }
+  musicSkinRegistered=skindesignerapi::SkindesignerAPI::RegisterPlugin(&musicSkin);
+}
+class cMusicSkinItem : public cOsdItem {
+  skindesignerapi::cTokenContainer tokens;
+  std::string title,artist,cover;
+public:
+  cMusicSkinItem(int menu,const std::string &text,const std::string &title,
+                 const std::string &artist,bool selectable)
+    :cOsdItem(text.c_str(),osUnknown,selectable),
+     tokens(*musicSkin.GetMenuTokenContainer(menu)),title(title),artist(artist) {
+    tokens.CreateContainers();
+  }
+  void SetCover(const std::string &path) { cover=path; }
+  virtual void SetMenuItem(cSkinDisplayMenu *display,int index,bool current,bool selectable) {
+    auto *skin=dynamic_cast<skindesignerapi::ISDDisplayMenu*>(display);
+    if(skin) {
+      tokens.Clear();
+      tokens.AddStringToken(tokenText,Text());
+      tokens.AddStringToken(tokenTitle,title.c_str());
+      tokens.AddStringToken(tokenArtist,artist.c_str());
+      tokens.AddStringToken(tokenCover,cover.c_str());
+      if(skin->SetItemPlugin(&tokens,index,current,selectable)) return;
+    }
+    cOsdItem::SetMenuItem(display,index,current,selectable);
+  }
+};
+#endif
+class cMusicArtworkMenu : public cOsdMenu {
+  int skinMenu=-1;
+  int previewIndex=-1;
+  std::uint64_t previewRequest=0;
+  std::string previewSource,previewTrack;
+protected:
+  explicit cMusicArtworkMenu(const char *title):cOsdMenu(title) {}
+  void UseArtworkSkin(int menu) {
+    skinMenu=menu;
+#ifdef HAVE_MUSIC_SKINDESIGNER
+    SetMenuCategory(musicSkinRegistered && menu>=0?mcPlugin:mcUnknown);
+#endif
+  }
+  bool ArtworkSkinAvailable() {
+#ifdef HAVE_MUSIC_SKINDESIGNER
+    return musicSkinRegistered && skinMenu>=0 &&
+      dynamic_cast<skindesignerapi::ISDDisplayMenu*>(DisplayMenu());
+#else
+    return false;
+#endif
+  }
+  cOsdItem *ArtworkItem(const std::string &text,const std::string &title,
+                        const std::string &artist,bool selectable=true) {
+#ifdef HAVE_MUSIC_SKINDESIGNER
+    if(musicSkinRegistered && skinMenu>=0)
+      return new cMusicSkinItem(skinMenu,text,title,artist,selectable);
+#else
+    (void)title; (void)artist;
+#endif
+    return new cOsdItem(text.c_str(),osUnknown,selectable);
+  }
+  void ClearPreview() {
+    libraryPreview.Cancel(previewRequest);
+#ifdef HAVE_MUSIC_SKINDESIGNER
+    if(previewIndex>=0)
+      if(auto *item=dynamic_cast<cMusicSkinItem*>(Get(previewIndex))) item->SetCover("");
+#endif
+    previewRequest=0; previewIndex=-1; previewSource.clear(); previewTrack.clear();
+  }
+  void RequestPreview(int index,const std::string &source,const std::string &relative) {
+    if(!ArtworkSkinAvailable() || index<0 || source.empty() || relative.empty()) {
+      ClearPreview(); return;
+    }
+    if(previewIndex==index && previewSource==source && previewTrack==relative) return;
+    ClearPreview();
+    // Match an existing configured local source without performing filesystem I/O.
+    for(cFileSource *src=MP3Sources.First();src;src=MP3Sources.Next(src)) {
+      if(!src->NeedsMount() && source==src->BaseDir()) {
+        std::string dir,name;
+        if(!mp3library::SplitTrackPath(relative,dir,name)) return;
+        previewIndex=index; previewSource=source; previewTrack=relative;
+        previewRequest=libraryPreview.SubmitPreview(source,relative,"",true);
+        return;
+      }
+    }
+  }
+public:
+  virtual ~cMusicArtworkMenu() { libraryPreview.Cancel(previewRequest); }
+  void DeliverPreview() {
+    if(!previewRequest) return;
+    mp3library::ReplayArtworkResult result;
+    if(!libraryPreview.Take(previewRequest,result)) return;
+    previewRequest=0;
+#ifdef HAVE_MUSIC_SKINDESIGNER
+    if(!HasSubMenu() && previewIndex>=0 && ArtworkSkinAvailable()) {
+      if(auto *item=dynamic_cast<cMusicSkinItem*>(Get(previewIndex))) {
+        item->SetCover(result.previewPath);
+        Display();
+      }
+    }
+#endif
+  }
+  virtual void Display() {
+#ifdef HAVE_MUSIC_SKINDESIGNER
+    if(!HasSubMenu() && ArtworkSkinAvailable()) {
+      auto *skin=dynamic_cast<skindesignerapi::ISDDisplayMenu*>(DisplayMenu());
+      skin->SetMenuCategory(mcPlugin);
+      skin->SetPluginMenu(musicSkin.id,skinMenu,skindesignerapi::mtList,true);
+    }
+#endif
+    cOsdMenu::Display();
+  }
+};
+
 class cMenuPlaylistName : public cOsdMenu {
 public:
   cMenuPlaylistName(char (&name)[256],const char *title,const char *button)
@@ -1467,7 +1604,7 @@ public:
   }
 };
 
-class cMenuMusicTrack : public cOsdMenu {
+class cMenuMusicTrack : public cMusicArtworkMenu {
   mp3library::Track track;
   const bool favoritesSupported,playlistsSupported;
   const sqlite3_int64 playlistId;
@@ -1479,14 +1616,15 @@ class cMenuMusicTrack : public cOsdMenu {
             playlistId?tr("Remove from playlist"):0,tr("Play"));
   }
   void Field(const char *label,const std::string &value) {
-    if(!value.empty()) Add(new cOsdItem((std::string(label)+": "+value).c_str(),osUnknown,false));
+    if(!value.empty()) Add(ArtworkItem(std::string(label)+": "+value,track.title,track.artist,false));
   }
 public:
   cMenuMusicTrack(const mp3library::Track &track,bool supports,bool playlists,sqlite3_int64 pid,
                    std::function<bool(sqlite3_int64,bool)> edit,
                    std::function<bool(mp3library::PlaylistEdit,sqlite3_int64,sqlite3_int64,const std::string&)> editList)
-    :cOsdMenu(tr("Track details")),track(track),favoritesSupported(supports),playlistsSupported(playlists),
+    :cMusicArtworkMenu(tr("Track details")),track(track),favoritesSupported(supports),playlistsSupported(playlists),
      playlistId(pid),editPlaylist(editList),editFavorite(edit) {
+    UseArtworkSkin(1);
     Field(tr("Title"),track.title);
     Field(tr("Artist"),track.artist);
     Field(tr("Album"),track.album);
@@ -1503,6 +1641,10 @@ public:
     Field(tr("Source"),track.source);
     Field(tr("File"),track.path);
     Buttons();
+  }
+  virtual void Display() {
+    if(!HasSubMenu() && Count()) RequestPreview(0,track.source,track.path);
+    cMusicArtworkMenu::Display();
   }
   bool ApplyFavorite(const mp3library::FavoriteResult &result) {
     if(result.id!=track.id) return false;
@@ -1562,7 +1704,7 @@ public:
   }
 };
 
-class cMenuMusicLibrary : public cOsdMenu {
+class cMenuMusicLibrary : public cMusicArtworkMenu {
   typedef mp3library::Query Query;
   typedef mp3library::QueryResult Result;
   typedef mp3library::Worker ScanWorker;
@@ -1589,7 +1731,7 @@ class cMenuMusicLibrary : public cOsdMenu {
     request=0; albumPlayback=false;
   }
   void Home(bool display=true) {
-    CancelQuery();
+    CancelQuery(); ClearPreview(); UseArtworkSkin(-1);
     home=true; hasNext=false; reloadFavorites=false; restoreTrackId=0; history.clear(); rows=Result();
     Clear(); SetTitle(tr("Music library"));
     Add(new cOsdItem(tr("Artists")));
@@ -1603,7 +1745,7 @@ class cMenuMusicLibrary : public cOsdMenu {
     if(display) Display();
   }
   void Load() {
-    CancelQuery();
+    CancelQuery(); ClearPreview(); UseArtworkSkin(-1);
     home=false; hasNext=false; reloadFavorites=false; rows=Result();
     view.query.limit=PageSize+1;
     Clear(); SetTitle(view.title.c_str());
@@ -1670,7 +1812,7 @@ public:
   cMenuMusicLibrary(const std::string &path,mp3library::QueryWorker &reader,
                     cMenuMusicLibrary *&menu,std::function<bool(bool)> scan,ScanWorker &scanner,
                     mp3library::FavoriteWorker &favorites)
-    :cOsdMenu(tr("Music library")),db(path),worker(reader),active(menu),startScan(scan),scanWorker(scanner),favoriteWorker(favorites) {
+    :cMusicArtworkMenu(tr("Music library")),db(path),worker(reader),active(menu),startScan(scan),scanWorker(scanner),favoriteWorker(favorites) {
     active=this;
     Home(false);
   }
@@ -1712,6 +1854,8 @@ public:
     }
     if(!worker.Take(request,rows)) return;
     request=0;
+    ClearPreview();
+    UseArtworkSkin(rows.ok && view.query.kind==Query::Kind::Albums?0:-1);
     Clear();
     if(!rows.ok) {
       Add(new cOsdItem(tr("Music library unavailable; scan first"),osUnknown,false));
@@ -1732,7 +1876,7 @@ public:
         std::string text=group.name;
         if(!group.artist.empty()) text+=" - "+group.artist;
         text+=" ("+std::to_string(group.count)+")";
-        Add(new cOsdItem(text.c_str()));
+        Add(ArtworkItem(text,group.name,group.artist));
       }
     }
     if(!Count()) Add(new cOsdItem(tr("No entries"),osUnknown,false));
@@ -1744,6 +1888,22 @@ public:
     if(rows.ok && view.query.playlistId) SetStatus(tr("0: Track options"));
     SetHelp(view.query.offset>0?tr("Previous page"):0,hasNext?tr("Next page"):0,tr("Refresh"),play);
     Display();
+  }
+  void UpdateAlbumPreview() {
+    if(!home && rows.ok && view.query.kind==Query::Kind::Albums && Current()>=0 &&
+       Current()<PageSize && static_cast<std::size_t>(Current())<rows.groups.size()) {
+      const auto &album=rows.groups[Current()];
+      RequestPreview(Current(),album.source,album.artworkTrack);
+    } else ClearPreview();
+  }
+  virtual void Display() {
+    cMusicArtworkMenu::Display();
+    if(!HasSubMenu()) UpdateAlbumPreview();
+  }
+  void DeliverArtwork() {
+    if(HasSubMenu()) {
+      if(auto *detail=dynamic_cast<cMenuMusicTrack*>(SubMenu())) detail->DeliverPreview();
+    } else DeliverPreview();
   }
   virtual eOSState ProcessKey(eKeys Key) {
     if(HasSubMenu()) {
@@ -1792,7 +1952,9 @@ public:
       else { view=history.back(); history.pop_back(); Load(); }
       return osContinue;
     }
+    const int previous=Current();
     eOSState state=cOsdMenu::ProcessKey(Key);
+    if(Current()!=previous) UpdateAlbumPreview();
     if(state!=osUnknown) return state;
     if(home) {
       switch(Key) {
@@ -1860,12 +2022,14 @@ public:
       case kOk:
         if(rows.ok && Current()>=0 && Current()<PageSize) {
           const std::size_t i=static_cast<std::size_t>(Current());
-          if(view.query.kind==Query::Kind::Tracks && i<rows.tracks.size())
+          if(view.query.kind==Query::Kind::Tracks && i<rows.tracks.size()) {
+            ClearPreview();
             return AddSubMenu(new cMenuMusicTrack(rows.tracks[i],rows.supportsFavorites,rows.supportsPlaylists,view.query.playlistId,
               [this](sqlite3_int64 id,bool favorite){return favoriteWorker.Submit(db,id,favorite);},
               [this](mp3library::PlaylistEdit action,sqlite3_int64 pid,sqlite3_int64 tid,const std::string &name){
                 return favoriteWorker.SubmitPlaylist(db,action,pid,tid,name);
               }));
+          }
           if(view.query.kind!=Query::Kind::Tracks && i<rows.groups.size())
             OpenGroup(rows.groups[i]);
         }
@@ -1927,6 +2091,7 @@ public:
   virtual bool ProcessArgs(int argc, char *argv[]);
   virtual bool Initialize(void);
 #ifdef HAVE_MUSIC_LIBRARY
+  virtual bool Start(void);
   virtual void Stop(void);
   virtual void MainThreadHook(void);
 #endif
@@ -1953,6 +2118,7 @@ cPluginMp3::~cPluginMp3()
   libraryQuery.Stop();
   libraryWorker.Stop();
   libraryFavorites.Stop();
+  libraryPreview.Stop();
   StopReplayArtwork();
 #endif
   delete mgr;
@@ -2194,11 +2360,20 @@ bool cPluginMp3::StartLibraryScan(bool force)
   });
 }
 
+bool cPluginMp3::Start(void)
+{
+#ifdef HAVE_MUSIC_SKINDESIGNER
+  if(!libraryDb.empty()) RegisterMusicSkin();
+#endif
+  return true;
+}
+
 void cPluginMp3::Stop(void)
 {
   libraryQuery.Stop();
   libraryWorker.Stop();
   libraryFavorites.Stop();
+  libraryPreview.Stop();
   StopReplayArtwork();
 }
 
@@ -2214,6 +2389,7 @@ void cPluginMp3::MainThreadHook(void)
     }
   }
   if(libraryMenu && libraryQuery.HasCompletion()) libraryMenu->Deliver();
+  if(libraryMenu && libraryPreview.HasCompletion()) libraryMenu->DeliverArtwork();
 }
 #endif
 
