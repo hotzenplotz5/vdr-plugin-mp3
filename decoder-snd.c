@@ -36,6 +36,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <math.h>
+#include <limits.h>
 
 #include "common.h"
 #include "setup-mp3.h"
@@ -864,11 +865,13 @@ bool cSndInfo::DoScan(bool KeepOpen)
     FakeTitle(file->Filename);
     }
 
-  Frames=file->sfi.frames;
+  // cSongInfo stores frame counts as int; retain full precision for duration.
+  Frames=file->sfi.frames>INT_MAX ? INT_MAX : (int)file->sfi.frames;
   SampleFreq=file->sfi.samplerate;
   Channels=file->sfi.channels;
   ChMode=Channels>1 ? 3:0;
-  Total=Frames/SampleFreq;
+  sf_count_t seconds=file->sfi.frames/SampleFreq;
+  Total=seconds>INT_MAX ? INT_MAX : (int)seconds;
   Bitrate=Total ? file->Filesize*8/Total : 0; //XXX SampleFreq*Channels*file->sfi.pcmbitwidth;
   DecoderID=DEC_SND;
 
