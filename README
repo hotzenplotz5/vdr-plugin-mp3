@@ -26,8 +26,8 @@ and MPlayer plugins remain independently usable by design.
 Current development is unreleased, based on upstream version 0.10.5.
 The catalog, scanner and worker have standalone CI test evidence. Both
 plugins have compiled against VDR 2.6.0 and 2.8.4 (API 14), including the
-opt-in catalog build. Native runtime and output-plugin integration are not
-yet verified. See ROADMAP.md for exact build evidence and the experimental
+opt-in catalog build. Native VDR 2.8.4 scan and classic audio playback
+have been exercised in CI using a test-only PCM sink, not WARPy. See ROADMAP.md for exact build evidence and the experimental
 catalog section below.
 
 Documentation:
@@ -297,17 +297,41 @@ With the catalog configured and a UTF-8 locale, the MP3 main menu offers
 Music library and Classic browser and playlists. The classic menu is
 unchanged when the catalog is disabled. Library navigation includes artists,
 albums, genres, all tracks and track metadata details; lists use 100-item
-pages. Red/green navigate pages and yellow refreshes. In the library home
-menu, red starts an incremental scan, green a full scan, yellow cancels and
-blue shows the current status. No automatic scanning or remote catalog API.
-Database queries run on a separate worker; the VDR main-thread hook consumes
-completed results without performing SQL or network calls. No periodic
-database queries are scheduled. Library playback is not enabled yet;
-use the classic browser/playlists for playback.
+pages. Red/green navigate pages and yellow refreshes. Blue plays a selected
+track or the selected complete album. OK opens track details (OK/blue plays)
+or drills into a group. Album playback is prepared asynchronously, includes
+tracks across all pages (ordered by disc and track), and is bounded to 4096
+tracks; oversized albums are rejected rather than silently truncated.
+Album playback leaves the menu open; individual tracks follow KeepSelect.
+Playback uses the native queue and existing EnqueueSongs setting. Catalog
+rows must refer to an exact configured non-mountable source and a relative
+path; the decoder worker checks canonical path identity and uses local
+decoders only. A vanished source or changed path can prevent playback.
+The existing classic browser remains available.
+
+In the library home menu, red starts an incremental scan, green a full
+scan, yellow cancels and blue shows the current status. No automatic
+scanning or remote catalog API. Database queries run on a separate worker;
+the VDR main-thread hook consumes completed results without SQL or network
+calls. No periodic database queries are scheduled.
+
+Playback and background metadata/normalization scanning now own independent
+song and decoder objects. Queue replacement does not wait for either
+decoder. The replay display reads metadata snapshots. Play, pause, restart
+and seek are dispatched to the player thread, with a bounded command queue
+that coalesces repeated seeks/play commands. When that queue is full, the
+oldest pending command is discarded. Device detach and plugin shutdown
+still require their decoder workers to exit; a blocked NAS or output-driver
+operation can delay these lifecycle operations.
 
 CI verified the VDR 2.6.0 and 2.8.4 plugin builds with and without TagLib,
 standalone C++ catalog/scanner/query/worker tests, and generated MP3, FLAC,
 Vorbis and Opus tag fixtures. The complete VDR 2.8.4 executable was built
-and loaded both plugins using --version. See ROADMAP.md for exact revisions
-and job logs. Native scan/playback, OSD runtime acceptance and bounded shutdown
-on unavailable NAS sources remain unverified.
+and loaded both plugins using --version. Native CI also starts VDR, scans
+five real audio files (then skips them on an incremental rescan), decodes
+MP3, FLAC, Vorbis, Opus and WAV through the VDR audio API into a test-only
+PCM sink and shuts down. New OSD integration tests exercise native track
+and album selection via remote keys; their results are not yet verified at
+documentation time. See ROADMAP.md for exact revisions and job logs.
+Physical output, WARPy, unavailable NAS and broader playback-control
+regressions remain open.

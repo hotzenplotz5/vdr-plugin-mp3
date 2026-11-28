@@ -4,6 +4,17 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Native runtime, queue ownership and library playback (MP3-1/5/10)
+
+- Exercise native library menus, track details and complete album playback through VDR remote keys and a test-only status observer ([298d7d5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/298d7d538a4c9065ed498068f70091118af92511)); CI pending at documentation time.
+- Add native catalog track and whole-album playback, exact source/relative path validation, local-only decoder selection and bounded album query. Fix atomic debug argument compilation regression ([504b764](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/504b764b6d53bd471c0884dc3d9c19dd8aa19b25)); 14/14 jobs passed, real classic playback and standalone path/album query logs checked.
+- Dispatch play/pause/restart/seek to decoder owner thread; asynchronous startup, join instead of unsafe forced cancellation, bounded/coalesced command queue ([8b9f1c7](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8b9f1c7d40f92f9f8927b661aa4577cc81fe0667)). Initial CI failed on legacy printf calls with atomic arguments; corrected in 504b764.
+- Separate playback/background scan decoder ownership from the queue; remove synchronous manager release waits; join scanner before cache shutdown; atomic source references ([5dcf817](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5dcf8170c829a0d0c1946fd11c9bd0f692140e64)). 14/14 jobs passed, real native classic playback logs checked.
+- Start a complete VDR 2.8.4 process in isolated CI directories with a test-only PCM sink, actual generated MP3/FLAC/Vorbis/Opus/WAV, scan and incremental rescan, native playback and shutdown ([f24cd89](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f24cd8929ca861c90c9771d3617864b7b0e237f1)). 14/14 jobs passed, native runtime output checked.
+- Read replay metadata snapshots instead of calling decoders from the OSD; retain stream metadata refresh and avoid decoder probes for filename-only playlist display ([d95e50e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d95e50ee9388dbe9ae4a3827c6e86ec9957ac7c2)). 14/14 jobs passed.
+
+The native sink verifies nonzero PCM delivery through VDR, not physical sound or WARPy. A blocked decoder can still delay detach/shutdown; physical output and unavailable NAS tests are open.
+
 ### 2026-11-28 — Cache concurrency hardening (MP3-1/2/10)
 
 - Copy converted tag text while holding the charset converter lock; correct unsigned cache size formatting/parsing and filesystem ID format arguments ([3b357fd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3b357fdd78f7d880a9d2cdc0bb7f611eb0c16fc8)).
