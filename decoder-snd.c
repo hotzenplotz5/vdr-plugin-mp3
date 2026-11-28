@@ -852,7 +852,7 @@ bool cSndInfo::DoScan(bool KeepOpen)
     if(tag) {
       char *end=0;
       long year=strtol(tag,&end,10);
-      if(end==tag+4 && (!*end || *end=='-' || *end=='/') && year>=1800 && year<=2100)
+      if(end-tag==4 && (!*end || *end=='-' || *end=='/') && year>=1800 && year<=2100)
         Year=(int)year;
       }
     // The existing cache is line-based. Keep embedded line breaks out of it.
