@@ -85,3 +85,35 @@ jobs:
             ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 0.2 -c:a "$codec" "${tags[@]}" "$RUNNER_TEMP/tags.$ext"
             "$RUNNER_TEMP/music-tags-test" "$RUNNER_TEMP/tags.$ext"
           done
+
+  vdr-2-8-4-load:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install VDR and plugin build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev
+      - name: Build pinned VDR executable and both plugins
+        run: |
+          set -euo pipefail
+          vdrdir="$RUNNER_TEMP/vdr-2.8.4"
+          git clone --depth 1 --branch 2.8.4 https://github.com/vdr-projects/vdr.git "$vdrdir"
+          test "$(git -C "$vdrdir" rev-parse HEAD)" = 241c3f24d5af215536032f30c0cdb745e2d832e7
+          make -C "$vdrdir" -j2 vdr include-dir
+          mkdir -p "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/plugin-locale"
+          make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1
+          test -s "$RUNNER_TEMP/plugin-lib/libvdr-mp3.so.14"
+          test -s "$RUNNER_TEMP/plugin-lib/libvdr-mplayer.so.14"
+      - name: Verify native dynamic plugin loading without starting VDR
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/vdr-2.8.4/vdr" -L "$RUNNER_TEMP/plugin-lib" -P mp3 -P mplayer --version | tee "$RUNNER_TEMP/vdr-versions.txt"
+          grep -F 'vdr (2.8.4/14)' "$RUNNER_TEMP/vdr-versions.txt"
+          grep -E '^mp3 \(' "$RUNNER_TEMP/vdr-versions.txt"
+          grep -E '^mplayer \(' "$RUNNER_TEMP/vdr-versions.txt"
+          readelf -d "$RUNNER_TEMP/plugin-lib/libvdr-mp3.so.14" | tee "$RUNNER_TEMP/mp3-needed.txt"
+          readelf -d "$RUNNER_TEMP/plugin-lib/libvdr-mplayer.so.14" | tee "$RUNNER_TEMP/mplayer-needed.txt"
+          grep -E 'NEEDED.*libsqlite3' "$RUNNER_TEMP/mp3-needed.txt"
+          grep -E 'NEEDED.*libtag\.so' "$RUNNER_TEMP/mp3-needed.txt"
+          if grep -E 'NEEDED.*(libsqlite3|libtag\.so)' "$RUNNER_TEMP/mplayer-needed.txt"; then exit 1; fi
