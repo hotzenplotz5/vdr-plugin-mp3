@@ -44,6 +44,15 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - Environment checked again: g++ and SQLite 3.46.1 available; /usr/include/vdr/config.h missing; sndfile pkg-config not available; git ls-remote cannot resolve github.com. No full VDR build, native scan execution or CI job logs verified in this step.
 - Next: native compile/scan validation, synchronization/lifetime review (including slow or unavailable sources), reliable file identity and incremental change detection, richer tag extraction, read-only query path and native OSD navigation. No phase marked complete.
  
+## Progress: incremental catalog scans (2026-11-28)
+- 299fe6d3923ea1c860d3b64c07951a48e5b128a0: transactional catalog schema migration v1 -> v2 adds a fingerprint field. Unknown fingerprints are rechecked; existing IDs and metadata remain intact.
+- 8b7bf1f288f97aa38da17ea0795dd91215a005cb / 9633185225640972f6aab21ecc31485dee358a0a: skip unchanged tracks using device/inode, size, nanosecond mtime/ctime and metadata probe revision; optional full scan bypass. This is not a content hash, a mount identity guarantee or a destructive reconciliation mechanism.
+- b4a82a11f1cf14125cdaaa64a68eea54c19f9605: native LIBSCAN is incremental by default; LIBSCAN FULL bypasses the catalog fingerprint check (the original decoder cache may still be reused). Probe revision includes configured include patterns and compiled decoder options. Future changes to metadata extraction must bump its revision. Status counts indexed and unchanged tracks separately.
+- 9ef379482442480836e4647425108800060a7d9f / 3b6fae5a10ba3178b4c19ad3949cbbd2edd47e51: C++ regression tests added for unchanged tracks, forced scan, same-size edits with subsecond timestamp change, probe revision changes and v1 migration/stable IDs. New C++ tests are not verified in this step.
+- Actual local SQL-only check (Python sqlite3, SQLite 3.46.1): applied the v1 schema and v2 ALTER TABLE in a transaction, queried the new fingerprint, executed the new upsert and verified that original track ID 42 survived. Result PASS. This does not exercise the C++ scanner or native plugin. Local g++ and SQLite are available; VDR headers are absent and git ls-remote fails DNS. No current CI job results verified.
+- 1151f5d5f5872fd06166e6d3594ae89d23a9b8c0: README updated for migration and scan commands.
+- Next: compile and run exact C++ regression tests, verify full native build and scanner execution, richer metadata tags, read-only query path and OSD integration. All phases remain open.
+ 
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
