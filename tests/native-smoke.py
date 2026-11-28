@@ -1,5 +1,6 @@
 """Native VDR 2.8.4 integration smoke test, isolated temporary directories."""
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -91,9 +92,9 @@ if args.artwork:
                     cover_filter,
                     "-frames:v", "1", "-c:v", "mpeg2video", "-q:v", "2", "-pix_fmt", "yuv420p", "-r", "25",
                     "-threads", "1", "-f", "mpeg2video", str(expected)], check=True)
-    dimensions = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
-                    "-show_entries", "stream=width,height", "-of", "csv=p=0", str(expected)], text=True).strip()
-    assert dimensions == f"{width},{height}", dimensions
+    streams = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=width,height", "-of", "json", str(expected)], text=True))["streams"]
+    assert len(streams) == 1 and (streams[0]["width"], streams[0]["height"]) == (width, height), streams
     # Independently decode the still and check the uncropped foreground
     # and dimmed colored background, rather than just comparing hashes.
     if args.cover_mode:

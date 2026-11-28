@@ -136,6 +136,10 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - df8e02f0c7da48be90299364d859c31ee548381a: one worker-owned exact-byte/mode conversion cache, independently decoded non-square cover foreground/ambient pixel tests, cache reuse test. CI pending.
 - Intentional choices: HD layout centered above lower native OSD, no title metadata baked into image, no remote lookup, optional ffmpeg; classic path unchanged. WARPy source could not be uniquely identified and physical output has not been tested. Device rejection needs manual SD setting; actual driver behavior is not proven by CI sink. No production install, new branch, mandatory dependencies or gates. Library menu thumbnails, graphTFT propagation and broader phase acceptance remain open.
 
+- 5811224 CI 13/14: native test still expected legacy SD hash, timed out awaiting embedded cover (job 141043669398). df8e02f native job 141043950196 failed before native replay because ffprobe CSV emitted a trailing side-data column (1920,1080,); dimensions were correct. Corrected test to parse structured ffprobe JSON instead. Native full-HD device verification still pending.
+- 9f9fdeb61e771633cd741785adc64b22894141a5: standalone tests for forced HD converter failure retrying SD and missing optional executable yielding empty result, [46166252007](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46166252007) pending.
+- Actual standalone job 141043787367 confirms full HD, HD and SD dimensions and cancellation passed.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
