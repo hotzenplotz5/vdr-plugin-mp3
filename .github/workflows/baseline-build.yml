@@ -13,14 +13,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        options: [default, minimal, mp3-only, mplayer-only]
+        options: [default, minimal, mp3-only, mplayer-only, music-library]
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev
-          dpkg-query -W vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev
+          sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev
+          dpkg-query -W vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev
           grep -E 'define (VDRVERSION|APIVERSION)' /usr/include/vdr/config.h
       - name: Build without installation
         shell: bash
@@ -34,11 +34,12 @@ jobs:
             minimal) args+=(WITHOUT_LIBSNDFILE=1 WITHOUT_LIBVORBISFILE=1) ;;
             mp3-only) args+=(WITHOUT_MPLAYER=1) ;;
             mplayer-only) args+=(WITHOUT_MP3=1) ;;
+            music-library) args+=(WITH_MUSIC_LIBRARY=1 WITHOUT_MPLAYER=1) ;;
           esac
           mkdir -p "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/plugin-locale"
           make -j2 all VDRDIR=/usr LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" "${args[@]}"
           if [[ "$VARIANT" != mplayer-only ]]; then test -s libvdr-mp3.so; fi
-          if [[ "$VARIANT" != mp3-only ]]; then test -s libvdr-mplayer.so; fi
+          if [[ "$VARIANT" != mp3-only && "$VARIANT" != music-library ]]; then test -s libvdr-mplayer.so; fi
           ls -l "$RUNNER_TEMP/plugin-lib"
 
   catalog:
@@ -56,3 +57,5 @@ jobs:
           "$RUNNER_TEMP/music-library-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-scanner-test.c -lsqlite3 -o "$RUNNER_TEMP/music-scanner-test"
           "$RUNNER_TEMP/music-scanner-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-worker-test.c -o "$RUNNER_TEMP/music-worker-test"
+          "$RUNNER_TEMP/music-worker-test"
