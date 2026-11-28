@@ -1,0 +1,71 @@
+# Changelog
+
+Chronological development history of this fork, newest changes first. Times are UTC. Entries describe committed changes, not necessarily released or fully runtime-tested features. See [ROADMAP.md](ROADMAP.md) for validation evidence and open tasks, [README](README) for usage, and [HISTORY](HISTORY) for the original upstream release history.
+
+## Unreleased — since upstream 0.10.5
+
+### 2026-11-28 — Documentation
+
+- Maintain this changelog, the README and the roadmap alongside development. The original upstream HISTORY remains intact.
+
+### 2026-11-28 — Native catalog integration and scan controls (MP3-4)
+
+- 14:05:24 — MP3-4: record native integration and exact worker validation evidence ([2b5c3d3](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/2b5c3d3c338be05321ec6887726c15b9626f065d))
+- 14:05:09 — MP3-4: document experimental native library activation and scan controls ([1a9ff29](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1a9ff2907e2ad253862410ab21aba4cd02d13be6))
+- 14:04:57 — MP3-4: test opt-in library build and standalone worker in CI ([b8c83a8](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b8c83a81e3a4b1fd3506be025976032265c84c76))
+- 14:04:43 — MP3-4: opt-in SQLite linkage without changing default or MPlayer dependencies ([714b3e0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/714b3e03becfe23f0366470b4e75f6dbe8040528))
+- 14:04:33 — MP3-4: integrate opt-in native catalog worker and SVDRP scan commands ([f9ad70f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f9ad70fc0740b04df1508a2a186c3f4eae49a8d8))
+- 14:04:01 — MP3-4: prevent stream decoder selection in library scans ([5846ed4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5846ed441427e81441fde7f90a4d339301d1fd4d))
+- 14:03:58 — MP3-4: declare local-only decoder selection for catalog scans ([6a165f6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6a165f6b6b9a23593e3ae134f28bde840d120b2e))
+- 14:03:40 — MP3-4: test worker cancellation restart and failure handling ([c5fefeb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c5fefeb180fafc24971f421044003fda03fafecd))
+- 14:03:24 — MP3-4: add single-job cancellable worker lifecycle ([a6e721b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a6e721b2481d9a23824220bac8a199706301e386))
+
+### 2026-11-28 — Catalog navigation and source traversal (MP3-3/4)
+
+- 13:59:18 — MP3-3/4: record verified navigation and traversal tests, integration limitations ([6ea5757](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6ea57575453c8c9e3c3d3c6aa4473fa5fd34f900))
+- 13:59:02 — MP3-4: add scanner smoke test to standalone CI job ([cd8eea5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/cd8eea559125121e072b882912240f9a610dd08c))
+- 13:58:39 — MP3-4: test source traversal cancellation and unavailable source retention ([2a566f4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/2a566f45e8b7ee22da1623df270b87d201e7bc11))
+- 13:58:29 — MP3-4: add cancellable non-destructive local source traversal ([14c4de3](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/14c4de36f7498d877448f9dc54da1dc2f4d94da9))
+- 13:57:55 — MP3-3: test grouped navigation and exact compilation album drilldown ([9529176](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9529176d01fc4deb201bceb3ded1f4eaa7b72300))
+- 13:57:48 — MP3-3: disambiguate exact album artist filters including untagged artists ([c46749c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c46749c409e7802a73c392b8b03a85ecaafb441f))
+- 13:57:40 — MP3-3: add grouped artist album and genre navigation ([1a486a3](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1a486a3994d104696b97cfaef2eca7acb946270b))
+- 13:57:05 — MP3-3: cover pagination, literal search, rollback and offline source preservation ([8e8eb92](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8e8eb921bd8561acfbfff80e199c445d33f48f3e))
+- 13:56:56 — MP3-3: add bounded catalog queries and atomic non-destructive scan batches ([942ee58](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/942ee58d39556f553091117f4ae7e90fc6e07845))
+
+### 2026-11-28 — Seek synchronization and SQLite core (MP3-1/3)
+
+- 13:54:32 — MP3-3: document verified catalog tests and remaining integration work ([37694d3](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/37694d352ae1c87af01d9df12b05c00880e7e296))
+- 13:54:19 — MP3-3: run independent catalog smoke test in CI ([9b94be0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9b94be057e00c85e68158cef8fcf59e5e00035b2))
+- 13:54:13 — MP3-3: verify Unicode roundtrip and reject unrelated databases ([39e5f70](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/39e5f7081d775eb54930784c00a268ae904d3e88))
+- 13:53:40 — MP3-3: add standalone catalog smoke test ([9ec3d9d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9ec3d9d01b7b4051c5ed088acdd6a94bd134d764))
+- 13:53:33 — MP3-3: add independent SQLite catalog core with schema identity and upsert ([f1c671d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f1c671de374fb5e977c4c272686f8e96ad308457))
+- 13:52:44 — MP3-1: serialize sndfile seek with outstanding background read ([ed0ea10](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ed0ea102a81becdf3f7c1761b158a2d547eb55db))
+- 13:52:34 — MP3-1: track in-flight sndfile reads ([c5ec2e9](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c5ec2e9151162ceb7db022ec2a7b5176fa31d8cb))
+
+### 2026-11-28 — Audio metadata and decoder fixes (MP3-0/1/2)
+
+- 13:47:13 — MP3-0: record decoder changes, actual library probe and outstanding validation ([d71177d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d71177d97dc64c12981f157455f26b38037f9eee))
+- 13:47:01 — MP3-1: compute sndfile duration from full-width frame count ([a476052](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a476052ff73b54e1543afe7be4bd0329a3e1d56f))
+- 13:46:37 — MP3-2: activate selective upgrade to metadata cache version 9 ([633063a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/633063a03e898afb680fcc15b7324d52036e91a2))
+- 13:46:34 — MP3-2: bound date parsing to the actual string length ([2e325af](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/2e325af98ecb029399f79472407a489857751c8d))
+- 13:46:28 — MP3-2: prepare selective metadata cache refresh and preserve equals signs ([169065c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/169065cf3efc71c9b1c75d0dec658de98f49848d))
+- 13:46:06 — MP3-2: read embedded sndfile title artist album and year tags ([9b472a8](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9b472a87829e540ecb7163e41d5a907c2eeccb60))
+- 13:45:56 — MP3-2: expose existing sndfile tag reader to metadata scanner ([6cdd609](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6cdd60989b962fe234ad442153efd8223aa2d787))
+- 13:45:29 — MP3-1: preserve 64-bit sndfile seek offsets and guard invalid audio parameters ([1b94e8e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1b94e8e1e83c184adc3bbbc00923a834ab13d7b6))
+
+### 2026-11-28 — Project foundation (MP3-0/1)
+
+- 13:39:15 — MP3-0: add non-blocking standalone build matrix ([7e3df4a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/7e3df4ae2e019f5712f14b98a89ac95ac81eb8a1))
+- 13:38:54 — MP3-1: use the declared MP3 service payload type ([b67e528](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b67e5289180bd241573f6830e9d173583e21b73d))
+- 13:38:47 — MP3-0: document baseline findings and incremental roadmap ([8cf075b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8cf075b0aaa45a1d11c07898a1049eab6fde057d))
+- 13:38:34 — MP3-0: establish standalone plugin development rules ([bdc21c6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/bdc21c685db7450f2d9f6bdd8ec867fe6a3210c9))
+
+### Validation and limitations
+
+- The catalog, scanner and worker have standalone smoke-test evidence recorded in ROADMAP.md. The libsndfile format probe is a library-level test, not a VDR playback test.
+- Full VDR compilation and CI job logs have not been verified; native catalog integration is experimental and opt-in. Native OSD library navigation, incremental skipping, richer metadata and full runtime acceptance are pending.
+- No release version bump has been made by the fork.
+
+## Upstream baseline
+
+- 2025-01-03 — Version 0.10.5 ([e48c800](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/e48c8008e63bc8c5cb8d1edef78fdc5b11442eac)). Earlier upstream versions and attribution remain in [HISTORY](HISTORY).
