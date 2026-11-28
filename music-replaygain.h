@@ -37,6 +37,24 @@ inline GainValue ParseGain(const std::string &text,bool peak) {
   }
   return GainNumber(value,peak);
 }
+// RFC 7845 section 5.2.1: signed Q7.8 dB relative to OpusHead gain.
+// Keep the R128 reference (-23 LUFS), without a hidden +5 dB boost.
+// The decoder applies OpusHead gain itself; never add it again here.
+inline GainValue ParseR128Gain(const std::string &text) {
+  if(text.empty() || text.size()>6) return GainValue();
+  std::size_t pos=0;
+  const bool negative=text[0]=='-';
+  if(negative || text[0]=='+') ++pos;
+  if(pos==text.size()) return GainValue();
+  int value=0;
+  for(;pos<text.size();++pos) {
+    if(text[pos]<'0' || text[pos]>'9') return GainValue();
+    value=value*10+text[pos]-'0';
+    if(value>32768) return GainValue();
+  }
+  if(!negative && value>32767) return GainValue();
+  return GainNumber((negative?-value:value)/256.0,false);
+}
 enum class GainMode { Legacy=0, Track=1, Album=2, Off=3 };
 // Missing album gain falls back to track gain. Never mix an album gain
 // with a track peak: preserve the album's relative levels where possible.

@@ -127,7 +127,9 @@ jobs:
           for pair in mp3:libmp3lame flac:flac ogg:libvorbis opus:libopus; do
             ext=${pair%:*}
             codec=${pair#*:}
-            ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 0.2 -c:a "$codec" "${tags[@]}" -metadata REPLAYGAIN_TRACK_GAIN="-6 dB" -metadata REPLAYGAIN_TRACK_PEAK="0.8" -metadata REPLAYGAIN_ALBUM_GAIN="-3 dB" -metadata REPLAYGAIN_ALBUM_PEAK="0.9" "$RUNNER_TEMP/tags.$ext"
+            gains=(-metadata REPLAYGAIN_TRACK_GAIN="-6 dB" -metadata REPLAYGAIN_TRACK_PEAK="0.8" -metadata REPLAYGAIN_ALBUM_GAIN="-3 dB" -metadata REPLAYGAIN_ALBUM_PEAK="0.9")
+            if [[ "$ext" == opus ]]; then gains=(-metadata R128_TRACK_GAIN=-1536 -metadata R128_ALBUM_GAIN=-3072); fi
+            ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 0.2 -c:a "$codec" "${tags[@]}" "${gains[@]}" "$RUNNER_TEMP/tags.$ext"
             "$RUNNER_TEMP/music-tags-test" "$RUNNER_TEMP/tags.$ext"
             "$RUNNER_TEMP/music-artwork-test" "$RUNNER_TEMP" "tags.$ext" "$RUNNER_TEMP/artwork-fixture.png"
           done

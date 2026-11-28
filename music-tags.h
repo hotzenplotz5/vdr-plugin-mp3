@@ -3,6 +3,7 @@
 #define VDR_MP3_MUSIC_TAGS_H
 
 #include <climits>
+#include <opusfile.h>
 #include <string>
 #include <fileref.h>
 #include <tfile.h>
@@ -53,7 +54,7 @@ inline int MusicTagYear(const std::string &text)
   return year>=1800 && year<=2100 ? year : 0;
 }
 
-inline void ApplyMusicTags(const TagLib::PropertyMap &properties, Track &track)
+inline void ApplyMusicTags(const TagLib::PropertyMap &properties, Track &track,bool opus=false)
 {
   struct Field { const char *key; std::string Track::*member; };
   const Field fields[]={
@@ -78,13 +79,27 @@ inline void ApplyMusicTags(const TagLib::PropertyMap &properties, Track &track)
   track.replayGain.trackPeak=ParseGain(MusicTag(properties,"REPLAYGAIN_TRACK_PEAK"),true);
   track.replayGain.albumGain=ParseGain(MusicTag(properties,"REPLAYGAIN_ALBUM_GAIN"),false);
   track.replayGain.albumPeak=ParseGain(MusicTag(properties,"REPLAYGAIN_ALBUM_PEAK"),true);
+  if(opus) {
+    // R128 tags must be unique and must not be combined with conventional
+    // ReplayGain peaks, which may use a different reference or decoder.
+    auto r128=[&](const char *key) {
+      const auto values=properties.value(key);
+      return values.size()==1?ParseR128Gain(values.front().to8Bit(true)):GainValue();
+    };
+    const GainValue tg=r128("R128_TRACK_GAIN"), ag=r128("R128_ALBUM_GAIN");
+    if(tg.valid || ag.valid) {
+      track.replayGain=ReplayGain();
+      track.replayGain.trackGain=tg;
+      track.replayGain.albumGain=ag;
+    }
+  }
 }
 
 inline bool ReadMusicTags(const std::string &path, Track &track)
 {
   TagLib::FileRef ref(path.c_str(),false);
   if(ref.isNull() || !ref.file() || !ref.file()->isValid()) return false;
-  ApplyMusicTags(ref.file()->properties(),track);
+  ApplyMusicTags(ref.file()->properties(),track,dynamic_cast<TagLib::Ogg::Opus::File*>(ref.file())!=nullptr);
   return true;
 }
 } // namespace mp3library

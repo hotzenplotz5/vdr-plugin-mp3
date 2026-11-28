@@ -2333,7 +2333,7 @@ bool cPluginMp3::StartLibraryScan(bool force)
     for(cFileSource *src: sources) {
       std::string root=src->BaseDir();
       // Bump this revision when the metadata extraction contract changes.
-      std::string revision="native-probe-4";
+      std::string revision="native-probe-5";
 #ifdef HAVE_MUSIC_TAGLIB
       revision+=";taglib";
 #endif
