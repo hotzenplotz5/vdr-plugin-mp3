@@ -12,12 +12,20 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - mp3.c already exports MP3-Play-v1 and MP3-Test-v1 and SVDRP PLAY/TEST/CURR. Extend, do not replace these contracts. Replay notifications in ShowProgress are not sufficient for a visibility-independent event contract.
 - README build instructions are historical; actual VDR 2.8.4 compatibility not verified. Initial inspection is partial; no build or runtime tests executed yet.
 
+## Progress: sndfile and metadata (2026-11-28)
+- Baseline CI definition: 7e3df4ae2e019f5712f14b98a89ac95ac81eb8a1; no verified job logs. Connector exposes PR workflow runs only; combined commit status empty. Local VDR and sndfile development headers missing, and git ls-remote fails DNS. Full plugin build and VDR runtime acceptance remain open.
+- 1b94e8e1e83c184adc3bbbc00923a834ab13d7b6: full-width sndfile seek return value and invalid parameter guards. a476052ff73b54e1543afe7be4bd0329a3e1d56f: duration derived from full-width frame count, legacy int fields bounded.
+- 6cdd60989b962fe234ad442153efd8223aa2d787, 9b472a87829e540ecb7163e41d5a907c2eeccb60, 2e325af98ecb029399f79472407a489857751c8d: embedded title, artist, album and date/year read from sndfile; preserve filename/CDDB fallbacks and handle both legacy and UTF-8 sampler spellings.
+- 169065cf3efc71c9b1c75d0dec658de98f49848d, 633063a03e898afb680fcc15b7324d52036e91a2: cache v9 refreshes local old SND entries on demand; removable caches remain intact, values with '=' preserved. Refreshed entries may need normalization analysis again.
+- Local library-only probe (Python soundfile 0.13.1, libsndfile 1.2.2, ffmpeg-generated 0.15-second stereo 48 kHz fixtures): FLAC, WAV, Ogg Vorbis, Ogg Opus and MP3 each returned 128 int32 frames, sought to frame 10, and returned UTF-8 title "Grüße = Test", artist "Künstler", album "Album", date "2024-03-01". AAC in M4A was not recognized. This is not a VDR playback test or a build of the changed C++ plugin. Library behavior is version/build-dependent.
+- Next: obtain actual build logs; verify decoder selection on modern libsndfile (now also accepts MP3/Ogg), preserve specialized decoder behavior, investigate seek/read synchronization, validate metadata/cache migration in VDR, then implement optional SQLite catalog.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
 | MP3-0 | Rules, full source/upstream comparison, reproducible baseline builds | In progress |
-| MP3-1 | Verified modern VDR build, compatibility fixes, both plugin targets | Pending |
-| MP3-2 | Audio format matrix; extend only missing decoder/metadata capabilities | Pending |
+| MP3-1 | Verified modern VDR build, compatibility fixes, both plugin targets | In progress |
+| MP3-2 | Audio format matrix; extend only missing decoder/metadata capabilities | In progress |
 | MP3-3 | Optional local SQLite catalog, schema migrations, legacy fallback | Pending |
 | MP3-4 | Cancellable incremental scanner, source identity, tags, missing/removable source handling | Pending |
 | MP3-5 | Native OSD artist, album, genre and track navigation | Pending |
