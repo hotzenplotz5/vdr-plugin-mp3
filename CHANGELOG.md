@@ -4,6 +4,16 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — ReplayGain and next-track preparation (MP3-8)
+
+- [881736d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/881736debe9f1eaf2dabbe5668cb187f94044b4a): native split-FLAC transition test compares complete sample bytes via hash and observes packet interval; CI pending, physical gaplessness not established.
+- [ae7b46d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ae7b46dada6ec41fa7644e1272a12c7de06ea8e1): prepare the next known local catalog decoder on a separate worker; nonblocking conditional transfer, original start path as fallback.
+- [3df8282](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3df8282726a4efc0892a37e7ad4e1b2381d2f): bounded prefetch worker and ownership/cancellation regression.
+- [9be3c13](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9be3c132f71ec1ffd7a175fd2117ac69c10e572b): real MP3/FLAC/Vorbis tag fixtures, v4-to-v5 migration regression and native track/album PCM amplitude assertions.
+- [89f605a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/89f605a17d63af684ec16a2f69b945fe3739a5be): exclusive catalog ReplayGain track/album/off modes; preserve classic normalization, pass metadata in immutable queue clones. CI 15/15.
+- [036ef8e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/036ef8e33ad3eaca8a47a00df261b567f33d25d0): schema v5 migration, nullable validated gain/peak metadata, locale-independent parsing and peak-limited multiplier. CI 15/15.
+- Previous Skin Designer batch f2a06f0: all 15 jobs passed; actual optional API link and standalone private preview file lifecycle verified. Physical rendering open.
+
 ### 2026-11-28 — Optional native Skin Designer previews (MP3-6)
 
 - [c810982](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c81098275f17d905780dfbd4cc192da4c804b819): diagnostic optional API build against SHA-256-pinned Skin Designer 1.3.1 source and VDR 2.8.4, no required gate.

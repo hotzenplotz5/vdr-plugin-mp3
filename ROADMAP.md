@@ -160,6 +160,14 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - c81098275f17d905780dfbd4cc192da4c804b819: added independent diagnostic CI build with pinned VDR 2.8.4 and actual SHA-256-pinned Skin Designer 1.3.1 upstream source tarball from yaVDR archive. CI pending; no required status gate. Local DNS unavailable, so no local real VDR/skin build claimed.
 - Remaining: optional skin build and native skin tests, real WARPy display, fast navigation acceptance, broader gapless/ReplayGain, services and packaging.
 
+## Progress: ReplayGain and next-track preparation (2026-11-28)
+- f2a06f08e69af7ebaaef9bcb28c08ab6dcbf2a03 [run 46170026679](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46170026679) 15/15. Actual job 141056111655 shows -DHAVE_MUSIC_SKINDESIGNER, API 0.1.2, real Skin Designer 1.3.1 headers and linked libskindesignerapi.so.0. Catalog job 141056111854 confirms private preview file lifecycle and bounded PNG cache. This verifies compilation/linkage only, not native skin rendering.
+- 036ef8e33ad3eaca8a47a00df261b567f33d25d0: transactional schema v5, four nullable validated gain/peak values, v2/v3/v4 read compatibility, locale-independent parse and capped peak-aware multiplier; TagLib worker extraction. [run 46170612769](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46170612769) 15/15.
+- 89f605a17d63af684ec16a2f69b945fe3739a5be: pass gain tags to independent queue clones, scan revision 4, persistent catalog-only Legacy/Track/Album/Off mode, exclusive fixed-point PCM processing, no additional database/tag lookup. [run 46170660486](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46170660486) 15/15; targeted native amplitude test added separately.
+- 9be3c132f71ec1ffd7a175fd2117ac69c10e572b: native FLAC ReplayGain amplitude regression, real MP3/FLAC/Vorbis tag fixtures, explicit v4-to-v5 test retaining playlists. [run 46170718195](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46170718195) pending complete verification. No Opus R128 processing or loudness scan yet.
+- 3df8282726a4efc0892a37e7ad4e1b2381d2f and ae7b46dada6ec41fa7644e1272a12c7de06ea8e1: independent next-catalog-track decoder preparation, one speculative resource, nonblocking take keyed by queue generation and index, cancellation and cleanup outside locks. No speculative reshuffle at wrap. Existing ring drain and fallback start remain; blocked I/O can delay shutdown. [run 46170878437](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46170878437) pending.
+- 881736debe9f1eaf2dabbe5668cb187f94044b4a: split-FLAC test with non-period-aligned stereo sample sequence, actual PCM byte hash and transition packet timing; [run 46170967364](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46170967364) pending. Test sink timing is not acoustic device validation. True gapless across differing rates/codec padding, seek/shuffle/repeat regressions, actual WARPy/Skin Designer display, generic services/events and package acceptance remain open.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
@@ -171,7 +179,7 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 | MP3-5 | Native OSD artist, album, genre and track navigation, track/album playback | In progress |
 | MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | In progress |
 | MP3-7 | Library search, global playlists/favorites; preserve classic playlists | In progress |
-| MP3-8 | Gapless and ReplayGain after baseline audio regression tests | Pending |
+| MP3-8 | Gapless and ReplayGain after baseline audio regression tests | In progress |
 | MP3-9 | Generic versioned catalog/playback services and visibility-independent events | Pending |
 | MP3-10 | Native OSD responsiveness and skin/output-plugin compatibility | In progress |
 | MP3-11 | Standalone packaging and regression acceptance (Ubuntu/yaVDR, MLD) | Pending |

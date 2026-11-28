@@ -259,10 +259,10 @@ Rebuild cleanly when switching compile-time options. No VDR-Suite required.
 Enable catalog scanning by passing --library-db=/absolute/local/path/music.db
 to the MP3 plugin. Use a dedicated, VDR-writable local directory, not a network
 filesystem. A database is created or migrated only by an explicit scan.
-Browsing opens an existing schema-v2, v3 or v4 catalog read-only.
-The first explicit scan upgrades v1/v2/v3 catalogs to v4 transactionally.
+Browsing opens an existing schema-v2, v3, v4 or v5 catalog read-only.
+The first explicit scan upgrades v1/v2/v3/v4 catalogs to v5 transactionally.
 Back up the local database before upgrading if you need to return to a
-previous catalog-enabled plugin version that does not understand schema v4.
+previous catalog-enabled plugin version that does not understand schema v5.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan
@@ -444,4 +444,28 @@ string tokens are menuitemtext, coverpath, title and artist. A missing skin,
 template or preview uses native text/empty-image fallback. Only focused
 artwork is requested, not an entire page of covers. The skin itself controls
 image loading, sizing and caching; physical Skin Designer/WARPy output and
-reference XML rendering are not yet validated. CI optional API compile pending.
+reference XML rendering are not yet validated. CI compiled and linked the
+optional API against Skin Designer 1.3.1 (API 0.1.2) and VDR 2.8.4.
+
+Catalog ReplayGain and track transition groundwork:
+--------------------------------------------------
+The Catalog volume adjustment setup option selects the legacy normalizer
+(default, value 0), ReplayGain track (1), ReplayGain album (2), or disabled
+(3). Classic browser/SVDRP playback retains its original normalization.
+Catalog modes are exclusive: ReplayGain is never combined with the legacy
+normalizer. Album mode falls back to track gain if the album gain is absent;
+missing/invalid gain leaves the PCM unamplified. Positive gain is limited by
+matching peak metadata, and is not applied when that peak is unknown.
+Samples are bounded to the PCM full-scale range. TagLib reads conventional
+REPLAYGAIN_TRACK/ALBUM_GAIN/PEAK tags during the scan; no database or tag
+lookup is added to the playback hot path. Schema v5 stores nullable values;
+rescan after upgrade to extract them. Opus R128-specific handling is not
+implemented. This is not a loudness-analysis engine.
+The next known local catalog track's decoder is prepared by a separate
+single-slot worker, with generation/position validation before ownership
+transfer. It does not wait for the worker on a playback transition; if the
+next decoder is not ready it follows the existing start path. Classic playback
+is unchanged. This is groundwork for gapless playback; the existing output
+ring drain, resampling and codec padding behavior still require acceptance.
+A blocked filesystem operation can delay shutdown. Native amplitude and
+split-FLAC sample/transition regressions have been added; results pending.
