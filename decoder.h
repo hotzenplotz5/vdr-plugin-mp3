@@ -125,7 +125,7 @@ public:
 
 class cDecoders {
 public:
-  static cDecoder *FindDecoder(cFileObj *Obj);
+  static cDecoder *FindDecoder(cFileObj *Obj, bool LocalOnly=false);
   static const char *ID2Str(int id);
   static int Str2ID(const char *str);
   };
