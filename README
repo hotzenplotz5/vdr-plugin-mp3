@@ -252,7 +252,8 @@ to the MP3 plugin. Use a dedicated, VDR-writable local directory, not a network
 filesystem. No database is opened until an explicit scan is requested.
 
 Native SVDRP commands (when compiled with catalog support):
-  PLUG mp3 LIBSCAN       start a scan
+  PLUG mp3 LIBSCAN       start an incremental scan
+  PLUG mp3 LIBSCAN FULL  recheck all eligible files (legacy decoder cache may be reused)
   PLUG mp3 LIBSTATUS     inspect current scan state
   PLUG mp3 LIBCANCEL     request cooperative cancellation
 
@@ -262,6 +263,12 @@ skips stream files, CDFS and symbolic links. It does not mount or eject media.
 Only title, artist, album, year and duration are populated by this adapter;
 additional tags will follow. UTF-8 VDR locale is required for this preview.
 Scans update catalog entries in batches and never remove old entries.
+The catalog migrates schema v1 to v2 transactionally, preserving track IDs.
+The first scan after migration revisits old entries. Later scans skip tracks
+with matching file identity, size, nanosecond modification/change timestamps
+and probe revision. Use LIBSCAN FULL to bypass this catalog-level check.
+This is not a content hash or a forced reset of the legacy decoder cache.
+Status reports indexed and unchanged tracks separately.
 A cancellation preserves completed batches. The worker may wait for a
 blocking filesystem or decoder operation before it can exit, including at
 VDR shutdown. Use responsive local test sources for now.
