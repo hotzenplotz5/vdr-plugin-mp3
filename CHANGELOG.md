@@ -4,6 +4,17 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Named music playlists and Unicode search (MP3-7)
+
+- Extend native tests to two-track playlist creation, reorder via remote keys, exact PCM total, restart order and removal ([ac025b1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ac025b108f6f8a3858b9d94f9e989716705d11d9)); CI pending.
+- Query playlists via their ordered membership index, retain selected track during reorder ([3221c8f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3221c8f91c6aa5d9310c5f0eb81bdb30dd08f263)); CI pending.
+- Optional utf8proc Unicode normalization and case folding for literal search; ASCII fallback remains, no new mandatory dependency ([d377ffd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d377ffda13f5ede8517ac679756c4d11c25e9f4f)); standalone ASCII/Unicode catalog CI passed, native build verification pending.
+- Native playlist creation, playback, restart and removal test plus ordered query tests ([fa75cbb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fa75cbb65236882493eb095d3ad9c684de6465e7)); standalone tests passed, native pending.
+- Native named playlist menu, asynchronous create/append/remove/rename/delete/move edits via shared write worker, complete-list playback, German translations ([1409c30](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1409c30264d7138299c3d172b7442a347cf30ee7)); CI 14/14 passed, targeted playlist test added separately.
+- Schema v4 migration for global named playlists and stable ordered unique track membership; v2/v3 read compatibility; transaction/rollback/reorder/rename/delete tests ([345060b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/345060b306ddbe3e3d8da65e3f3aca53bf60fe4c)); CI 14/14 passed.
+- Verified previous favorites commits on 53040a1: 14/14 jobs, actual native favorites storage/playback/restart/removal across decoder variants.
+
+
 ### 2026-11-28 — Native search, favorites and playback control (MP3-7/10)
 
 - Add native favorites creation, result playback, restart persistence and removal test, preserve favorites across metadata upserts, and refresh stale query snapshots on edit ([5ff42b5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5ff42b53dec84811146d78c8dcaeea6e04d20cef)); CI pending at documentation time.
