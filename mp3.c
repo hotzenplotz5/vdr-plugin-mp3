@@ -1633,7 +1633,8 @@ public:
   void FavoriteChanged(const mp3library::FavoriteResult &result) {
     if(result.ok) {
       for(auto &track:rows.tracks) if(track.id==result.id) track.favorite=result.favorite;
-      if(!home && view.query.favoritesOnly) reloadFavorites=true;
+      if(!home && (view.query.favoritesOnly || (request && !albumPlayback)))
+        reloadFavorites=true;
     }
     if(HasSubMenu()) {
       auto *detail=dynamic_cast<cMenuMusicTrack*>(SubMenu());

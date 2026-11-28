@@ -129,6 +129,12 @@ with log_path.open("w") as log:
         assert code == 900, value
         return tuple(map(int, value.split(" ", 1)[1].split()))
 
+    def read_favorites():
+        with sqlite3.connect(db) as connection:
+            return connection.execute(
+                "SELECT tracks.path FROM favorites JOIN tracks ON tracks.id=favorites.track_id ORDER BY tracks.path"
+            ).fetchall()
+
     def osd_contains(title, current=""):
         code, result = command("PLUG mp3testoutput OSD")
         assert code == 900, result
@@ -163,6 +169,8 @@ with log_path.open("w") as log:
         assert {Path(row[0]).suffix[1:] for row in rows} == set(formats), rows
         assert all(row[2] >= 1000 for row in rows), rows
         print("native catalog rows:", rows, flush=True)
+        expected_favorites = [("fixture.mp3",)] if args.reuse_cache else []
+        assert read_favorites() == expected_favorites
         second = scan()
         print(second, flush=True)
         assert f"{len(formats)} unchanged" in second and "0 indexed" in second, second
@@ -253,6 +261,50 @@ with log_path.open("w") as log:
         wait_for("search result end", lambda: command("PLUG mp3 CURR")[0] == 550)
         assert bytes_received()[0]-before[0] == complete_pcm["mp3"]
         print("native OSD search and result playback passed", flush=True)
+
+        def open_favorites():
+            open_library()
+            for _ in range(5):
+                key("Down")
+            wait_for("favorites selection", lambda: osd_contains("Music library", "Favorites"))
+            key("Ok")
+            wait_for("favorites view", lambda: osd_contains("Favorites"))
+
+        if args.reuse_cache:
+            open_favorites()
+            wait_for("persisted favorite", lambda: osd_contains("Favorites", "Native mp3"))
+            key("Ok")
+            wait_for("favorite track details", lambda: osd_contains("Track details"))
+            key("Green")
+            wait_for("favorite removal persisted", lambda: not read_favorites())
+            key("Back")
+            wait_for("empty favorites view", lambda: osd_contains("Favorites") and not osd_contains("Favorites", "Native mp3"))
+            print("native favorites persisted across restart and removal passed", flush=True)
+        else:
+            open_library()
+            key("Down"); key("Down"); key("Down")
+            wait_for("track selection for favorite", lambda: osd_contains("Music library", "All tracks"))
+            key("Ok")
+            wait_for("track for favorite", lambda: osd_contains("All tracks", "Native mp3"))
+            key("Ok")
+            wait_for("favorite details", lambda: osd_contains("Track details"))
+            key("Green")
+            wait_for("favorite stored", lambda: read_favorites() == [("fixture.mp3",)])
+            key("Back")
+            wait_for("return to all tracks", lambda: osd_contains("All tracks"))
+            key("Back")
+            wait_for("return to library home", lambda: osd_contains("Music library"))
+            for _ in range(5):
+                key("Down")
+            wait_for("favorites entry", lambda: osd_contains("Music library", "Favorites"))
+            key("Ok")
+            wait_for("favorite displayed", lambda: osd_contains("Favorites", "Native mp3"))
+            before = bytes_received()
+            key("Blue")
+            wait_for("favorite playback", lambda: bytes_received()[0]-before[0] > 50000)
+            wait_for("favorite replay end", lambda: command("PLUG mp3 CURR")[0] == 550)
+            assert bytes_received()[0]-before[0] == complete_pcm["mp3"]
+            print("native OSD favorite storage and playback passed", flush=True)
     finally:
         if process.poll() is None:
             process.terminate()
