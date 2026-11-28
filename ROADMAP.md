@@ -36,6 +36,14 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - cd8eea559125121e072b882912240f9a610dd08c: scanner test added to standalone CI job. CI logs not available via current connector, full VDR build still unverified.
 - Next: optional build linkage, worker lifecycle and actual decoder/metadata adapter with source identity checks, incremental change detection and read-only OSD access; verify native VDR builds and playback before claiming integration.
  
+## Progress: experimental native scan lifecycle (2026-11-28)
+- a6e721b2481d9a23824220bac8a199706301e386 / c5fefeb180fafc24971f421044003fda03fafecd: single-job C++11 worker with cooperative cancel, join, state snapshot, restart and exception handling. Local command `g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-worker-test.c -o test && ./test` returned `music worker smoke test passed`. Local git hash-object matches remote blobs 8abadc808491452d961d9605419163bf66e16731 and 2dc5397bb7b8b805609464e0cbf588d98909ed11.
+- 6a165f6b6b9a23593e3ae134f28bde840d120b2e / 5846ed441427e81441fde7f90a4d339301d1fd4d: local-only decoder selection for catalog probes, including rejection of cached stream decoder types. The normal playback selection order is unchanged.
+- f9ad70fc0740b04df1508a2a186c3f4eae49a8d8 / 714b3e03becfe23f0366470b4e75f6dbe8040528: experimental opt-in native integration via WITH_MUSIC_LIBRARY=1 and --library-db=FILE. Manual SVDRP LIBSCAN/LIBSTATUS/LIBCANCEL; no automatic scan or periodic client polling. Worker stops before InfoCache teardown. Reads configured non-mountable sources and source include patterns; local decoders supply title, artist, album, year, duration. Additional tags, incremental skip and OSD are still pending. No CDFS/stream probing or mount operations intended. Source pointers refer to definitions loaded once and retained until shutdown. UTF-8 VDR locale required. Worker cancellation is cooperative and Stop joins, so blocked NAS calls may delay shutdown. Do not enable on production until tested. Classic mode remains default with no SQLite link dependency.
+- b8c83a81e3a4b1fd3506be025976032265c84c76: CI adds optional library build and worker smoke test. 1a9ff2907e2ad253862410ab21aba4cd02d13be6 documents activation and limitations.
+- Environment checked again: g++ and SQLite 3.46.1 available; /usr/include/vdr/config.h missing; sndfile pkg-config not available; git ls-remote cannot resolve github.com. No full VDR build, native scan execution or CI job logs verified in this step.
+- Next: native compile/scan validation, synchronization/lifetime review (including slow or unavailable sources), reliable file identity and incremental change detection, richer tag extraction, read-only query path and native OSD navigation. No phase marked complete.
+ 
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
