@@ -5,6 +5,7 @@
 #include <sqlite3.h>
 #include <string>
 #include <vector>
+#include "music-fold.h"
 
 // Standalone catalog core. Own and use each instance on one worker thread.
 // The caller supplies the local database path; no VDR or Suite dependency.
@@ -34,6 +35,18 @@ class Catalog {
   Catalog(const Catalog&)=delete;
   Catalog& operator=(const Catalog&)=delete;
   bool Fail(const char *message) { error=message; return false; }
+  static void FoldSql(sqlite3_context *context,int,sqlite3_value **args) {
+    try {
+      const auto *text=sqlite3_value_text(args[0]);
+      if(!text) { sqlite3_result_null(context); return; }
+      const std::string folded=FoldSearch(std::string(reinterpret_cast<const char *>(text),sqlite3_value_bytes(args[0])));
+      sqlite3_result_text(context,folded.data(),static_cast<int>(folded.size()),SQLITE_TRANSIENT);
+    } catch(...) { sqlite3_result_error_nomem(context); }
+  }
+  bool RegisterSearch() {
+    return sqlite3_create_function_v2(db,"music_fold",1,SQLITE_UTF8|SQLITE_DETERMINISTIC,
+      nullptr,FoldSql,nullptr,nullptr,nullptr)==SQLITE_OK || Fail(sqlite3_errmsg(db));
+  }
   bool Exec(const char *sql) {
     return sqlite3_exec(db,sql,nullptr,nullptr,nullptr)==SQLITE_OK || Fail(sqlite3_errmsg(db));
   }
@@ -64,6 +77,7 @@ public:
       Fail(db ? sqlite3_errmsg(db) : "cannot open catalog"); Close(); return false;
     }
     sqlite3_busy_timeout(db,1000);
+    if(!RegisterSearch()) { Close(); return false; }
     sqlite3_int64 id=0, version=0, objects=0;
     bool ok=Exec("PRAGMA foreign_keys=ON") && Exec("BEGIN IMMEDIATE") && Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
     if(ok && id==0 && version==0) {
@@ -108,6 +122,7 @@ private:
       Fail(db ? sqlite3_errmsg(db) : "cannot open catalog"); Close(); return false;
     }
     sqlite3_busy_timeout(db,1000);
+    if(!RegisterSearch()) { Close(); return false; }
     sqlite3_int64 id=0,version=0;
     bool ok=Exec("PRAGMA foreign_keys=ON") && Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
     if(ok && (id!=1447907920 || (version<2 || version>4))) ok=Fail("unsupported catalog identity or schema version");
@@ -292,7 +307,7 @@ public:
     return true;
   }
   // Empty filters mean all values. Search is literal substring, not SQL LIKE.
-  // Unicode is preserved; SQLite's built-in lower() only folds ASCII.
+  // FoldSearch is optional Unicode case folding, with an ASCII fallback.
   bool List(const std::string &source, const std::string &artist,
             const std::string &album, const std::string &genre,
             const std::string &search, int limit, int offset,
@@ -308,9 +323,9 @@ public:
     const std::string sql=std::string("SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,")+
       (SupportsFavorites()?"EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id)":"0")+
       " FROM tracks WHERE (?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
-      "AND (?5='' OR instr(lower(title),lower(?5))>0 OR instr(lower(artist),lower(?5))>0 "
-      "OR instr(lower(album),lower(?5))>0 OR instr(lower(album_artist),lower(?5))>0 "
-      "OR instr(lower(genre),lower(?5))>0) "
+      "AND (?5='' OR instr(music_fold(title),?5)>0 OR instr(music_fold(artist),?5)>0 "
+      "OR instr(music_fold(album),?5)>0 OR instr(music_fold(album_artist),?5)>0 "
+      "OR instr(music_fold(genre),?5)>0) "
       "AND (?8 IS NULL OR COALESCE(NULLIF(album_artist,''),artist)=?8) "+
       (favoritesOnly?"AND EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id) ":"")+
       (playlistId?"AND EXISTS(SELECT 1 FROM playlist_tracks WHERE playlist_id=?9 AND track_id=tracks.id) "
@@ -319,7 +334,8 @@ public:
       "LIMIT ?6 OFFSET ?7";
     sqlite3_stmt *s=nullptr;
     if(sqlite3_prepare_v2(db,sql.c_str(),-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
-    const std::string *filters[]={&source,&artist,&album,&genre,&search};
+    const std::string folded=FoldSearch(search);
+    const std::string *filters[]={&source,&artist,&album,&genre,&folded};
     bool ok=true;
     for(int i=0;i<5 && ok;i++) ok=sqlite3_bind_text(s,i+1,filters[i]->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     if(ok) ok=sqlite3_bind_int(s,6,limit)==SQLITE_OK && sqlite3_bind_int(s,7,offset)==SQLITE_OK

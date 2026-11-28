@@ -20,8 +20,8 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev
-          dpkg-query -W vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev
+          sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev
+          dpkg-query -W vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev
           grep -E 'define (VDRVERSION|APIVERSION)' /usr/include/vdr/config.h
       - name: Prepare pinned VDR 2.8.4 source
         if: matrix.vdr == '2.8.4'
@@ -46,7 +46,7 @@ jobs:
             mp3-only) args+=(WITHOUT_MPLAYER=1) ;;
             mplayer-only) args+=(WITHOUT_MP3=1) ;;
             music-library) args+=(WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITHOUT_MPLAYER=1) ;;
-            music-library-no-tags) args+=(WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=0 WITHOUT_MPLAYER=1) ;;
+            music-library-no-tags) args+=(WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=0 WITH_MUSIC_UTF8PROC=0 WITHOUT_MPLAYER=1) ;;
           esac
           mkdir -p "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/plugin-locale"
           vdrdir=/usr
@@ -64,12 +64,14 @@ jobs:
       - name: Install standalone catalog test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev ffmpeg
-          dpkg-query -W libsqlite3-dev libtag1-dev ffmpeg
+          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg
+          dpkg-query -W libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg
       - name: Build and run catalog tests without VDR
         run: |
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-library-test.c -lsqlite3 -o "$RUNNER_TEMP/music-library-test"
           "$RUNNER_TEMP/music-library-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -DHAVE_MUSIC_UTF8PROC music-library-test.c -lsqlite3 $(pkg-config --cflags --libs libutf8proc) -o "$RUNNER_TEMP/music-library-unicode-test"
+          "$RUNNER_TEMP/music-library-unicode-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-scanner-test.c -lsqlite3 -o "$RUNNER_TEMP/music-scanner-test"
           "$RUNNER_TEMP/music-scanner-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-worker-test.c -o "$RUNNER_TEMP/music-worker-test"
@@ -97,7 +99,7 @@ jobs:
       - name: Install VDR and plugin build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev ffmpeg python3
+          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg python3
       - name: Build pinned VDR executable and both plugins
         run: |
           set -euo pipefail
@@ -120,7 +122,8 @@ jobs:
           readelf -d "$RUNNER_TEMP/plugin-lib/libvdr-mplayer.so.14" | tee "$RUNNER_TEMP/mplayer-needed.txt"
           grep -E 'NEEDED.*libsqlite3' "$RUNNER_TEMP/mp3-needed.txt"
           grep -E 'NEEDED.*libtag\.so' "$RUNNER_TEMP/mp3-needed.txt"
-          if grep -E 'NEEDED.*(libsqlite3|libtag\.so)' "$RUNNER_TEMP/mplayer-needed.txt"; then exit 1; fi
+          grep -E 'NEEDED.*libutf8proc\.so' "$RUNNER_TEMP/mp3-needed.txt"
+          if grep -E 'NEEDED.*(libsqlite3|libtag\.so|libutf8proc\.so)' "$RUNNER_TEMP/mplayer-needed.txt"; then exit 1; fi
 
       - name: Exercise native catalog and decoder playback with test output device
         run: |

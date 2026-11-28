@@ -40,6 +40,13 @@ int main() {
   assert(c.List("","Künstler","Album","Jazz","",1,1,rows) && rows.size()==1 && rows[0].id!=first);
   assert(c.List("","","","","%",10,0,rows) && rows.empty());
   assert(c.List("","","","","jazz",10,0,rows) && rows.size()==2);
+#ifdef HAVE_MUSIC_UTF8PROC
+  assert(c.List("","","","","KÜNSTLER",10,0,rows) && rows.size()==2);
+  assert(c.List("","","","","KU\u0308NSTLER",10,0,rows) && rows.size()==2);
+  assert(mp3library::FoldSearch("Straße")=="strasse");
+#else
+  assert(c.List("","","","","KÜNSTLER",10,0,rows) && rows.empty());
+#endif
   assert(c.List("","","","","' OR 1=1",10,0,rows) && rows.empty());
   assert(!c.List("","","","","",513,0,rows));
   mp3library::Track extra=t; extra.path="B/02.flac"; extra.title="100% Jazz";

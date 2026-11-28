@@ -126,6 +126,13 @@ ifeq ($(WITH_MUSIC_LIBRARY),1)
       INCLUDES += $(shell pkg-config --cflags taglib)
       LIBS += $(shell pkg-config --libs taglib)
     endif
+    # Optional normalized Unicode case folding for music search.
+    WITH_MUSIC_UTF8PROC ?= $(shell pkg-config --exists libutf8proc && echo 1)
+    ifeq ($(WITH_MUSIC_UTF8PROC),1)
+      DEFINES += -DHAVE_MUSIC_UTF8PROC
+      INCLUDES += $(shell pkg-config --cflags libutf8proc)
+      LIBS += $(shell pkg-config --libs libutf8proc)
+    endif
   endif
 endif
 
