@@ -1655,7 +1655,7 @@ bool cPluginMp3::StartLibraryScan(bool force)
     for(cFileSource *src: sources) {
       std::string root=src->BaseDir();
       // Bump this revision when the metadata extraction contract changes.
-      std::string revision="native-probe-1";
+      std::string revision="native-probe-2";
 #ifdef HAVE_SNDFILE
       revision+=";sndfile";
 #endif

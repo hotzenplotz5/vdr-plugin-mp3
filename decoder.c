@@ -414,6 +414,9 @@ bool cCacheData::Upgrade(void)
   // Keep removable-source caches (including CDDB) intact.
   if(version<9 && DecoderID==DEC_SND && !FsID)
     return false;
+  // Local Vorbis entries predate exact tag names and DATE support.
+  if(version<10 && DecoderID==DEC_OGG && !FsID)
+    return false;
   if(version<8) {
     if(Check8bit(Title) || Check8bit(Artist) || Check8bit(Album))
       return false;              // Trash entries not 7bit clean
