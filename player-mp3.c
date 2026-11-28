@@ -1696,7 +1696,7 @@ void cMP3Player::Action(void)
 #ifdef HAVE_MUSIC_LIBRARY
     // A completed image is consumed at a safe packet boundary. No file or
     // conversion work on this thread. Ignore a superseded track's result.
-    if(!pframe && playing && catalogArtwork && !imageValid &&
+    if(!pframe && catalogArtwork && !imageValid &&
        state!=msRestart && replayArtwork.HasCompletion()) {
       mp3library::ReplayArtworkResult art;
       if(replayArtwork.Take(artworkRequest,art)) {
@@ -1761,6 +1761,10 @@ void cMP3Player::Action(void)
     if(!rframe && playMode==pmPlay) {
       switch(state) {
         case msStart:
+#ifdef HAVE_MUSIC_LIBRARY
+          replayArtwork.Cancel(artworkRequest); artworkRequest=0; catalogArtwork=false;
+#endif
+          imageValid=true;
           d(printf("mp3: starting play\n"))
           mgr->Throttle(true);
           playindex=readindex=total=0;
@@ -1895,9 +1899,16 @@ void cMP3Player::Action(void)
         case msStop:
           d(printf("mp3: stopping play\n"))
           if(decoder) { decoder->Stop(); decoder=0; }
-          mgr->Release(); playing=0; imageValid=true;
+          mgr->Release(); playing=0;
 #ifdef HAVE_MUSIC_LIBRARY
-          replayArtwork.Cancel(artworkRequest); artworkRequest=0; catalogArtwork=false;
+          // EOF may precede output drain by several seconds. Keep its
+          // pending cover until playback advances, not just decoder EOF.
+          if(state!=msWait || !catalogArtwork) {
+            replayArtwork.Cancel(artworkRequest); artworkRequest=0; catalogArtwork=false;
+            imageValid=true;
+          }
+#else
+          imageValid=true;
 #endif
           levelgood=false;
 #ifdef DEBUG

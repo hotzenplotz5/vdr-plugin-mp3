@@ -137,6 +137,11 @@ jobs:
           g++ -std=c++17 -shared -fPIC -pthread -I"$vdrdir/include" -o "$RUNNER_TEMP/plugin-lib/libvdr-mp3testoutput.so.14" tests/native-output.c
           python3 tests/native-smoke.py "$vdrdir" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-smoke"
 
+      - name: Exercise native artwork delivery through the VDR still-picture API
+        run: |
+          set -euo pipefail
+          python3 tests/native-smoke.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-artwork" --artwork
+
       - name: Reopen native cache and catalog without regenerating fixtures
         run: |
           set -euo pipefail

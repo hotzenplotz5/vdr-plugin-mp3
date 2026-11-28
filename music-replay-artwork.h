@@ -65,9 +65,10 @@ class ReplayArtworkWorker {
     if(offset!=art.bytes.size() || !Current(id)) return false;
     // Optional external converter; no shell, no user-derived options, no
     // network input. A private directory holds only this request's files.
+    const char *format=art.mime=="image/png"?"png_pipe":art.mime=="image/jpeg"?"jpeg_pipe":"gif";
     const char *args[]={"ffmpeg","-nostdin","-hide_banner","-loglevel","error",
       "-max_alloc","67108864","-protocol_whitelist","file,pipe","-threads","1",
-      "-i",tmp.input.c_str(),"-an","-filter_threads","1","-vf",
+      "-max_pixels","16777216","-f",format,"-i",tmp.input.c_str(),"-an","-filter_threads","1","-vf",
       "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1",
       "-frames:v","1","-c:v","mpeg2video","-pix_fmt","yuv420p","-r","25","-threads","1",
       "-f","mpeg2video",tmp.output.c_str(),nullptr};

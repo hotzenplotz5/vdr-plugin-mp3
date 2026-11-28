@@ -3,6 +3,7 @@
  * Not built, installed or loaded by the normal plugin.
  */
 #include <atomic>
+#include <cstdint>
 #include <chrono>
 #include <thread>
 #include <cstdlib>
@@ -15,6 +16,8 @@
 static std::atomic<unsigned long long> pcmBytes{0};
 static std::atomic<unsigned long long> nonZeroPcmBytes{0};
 static std::atomic<unsigned> delayMs{0}, plays{0}, freezes{0};
+static std::atomic<unsigned long long> stillHash{0};
+static std::atomic<unsigned> stillCount{0};
 
 class cTestAudioDevice : public cDevice {
 public:
@@ -25,6 +28,11 @@ public:
   void Play(void) override { cDevice::Play(); ++plays; }
   void Freeze(void) override { cDevice::Freeze(); ++freezes; }
   int PlayVideo(const uchar *,int length) override { return length; }
+  void StillPicture(const uchar *data,int length) override {
+    std::uint64_t hash=14695981039346656037ULL;
+    for(int i=0;i<length;++i) { hash^=data[i]; hash*=1099511628211ULL; }
+    stillHash=hash; ++stillCount;
+  }
   int PlayAudio(const uchar *data,int length,uchar id) override {
     if(id==0xA0 && length>9) {
       const int offset=9+data[8]+7; // PES and DVD LPCM headers
@@ -74,6 +82,7 @@ public:
   }
   cString SVDRPCommand(const char *command,const char *option,int &code) override {
     if(!strcasecmp(command,"OSD")) return status.Snapshot();
+    if(!strcasecmp(command,"STILL")) return cString::sprintf("%u %llu",stillCount.load(),stillHash.load());
     if(!strcasecmp(command,"CONTROL")) return cString::sprintf("%u %u",plays.load(),freezes.load());
     if(!strcasecmp(command,"DELAY")) {
       const int ms=atoi(option);

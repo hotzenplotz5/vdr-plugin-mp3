@@ -14,6 +14,7 @@ parser.add_argument("plugins", type=Path)
 parser.add_argument("work", type=Path)
 parser.add_argument("--reuse-cache", action="store_true")
 parser.add_argument("--specialized", action="store_true")
+parser.add_argument("--artwork", action="store_true")
 args = parser.parse_args()
 vdr, plugins, work = args.vdr, args.plugins, args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
@@ -26,7 +27,7 @@ for name in ("sources.conf", "channels.conf"):
 (config / "plugins/mp3sources.conf").write_text(f"{audio};CI music;0\n")
 (config / "svdrphosts.conf").write_text("127.0.0.1\n")
 (config / "setup.conf").write_text(
-    f"PrimaryDVB = 1\nmp3.BgrScan = {2 if args.reuse_cache else 0}\nmp3.BackgrMode = 0\n"
+    f"PrimaryDVB = 1\nmp3.BgrScan = {2 if args.reuse_cache else 0}\nmp3.BackgrMode = {2 if args.artwork else 0}\n"
     "mp3.AudioOutMode = 0\nmp3.AbortAtEOL = 1\nmp3.EnqueueSongs = 0\n"
     "mp3.InitLoopMode = 0\nmp3.InitShuffleMode = 0\nmp3.KeepSelect = 0\n"
 )
@@ -56,6 +57,27 @@ for number, (ext, codec) in enumerate(formats.items(), 1):
          "-metadata", f"title=Native {ext}", "-metadata", "artist=CI artist",
          "-metadata", "album=Native album", "-metadata", "album_artist=CI artist",
          "-metadata", f"track={number}", str(audio / f"fixture.{ext}")], check=True)
+if args.artwork:
+    assert not args.reuse_cache and not args.specialized
+    cover = work / "cover.png"
+    subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "color=c=blue:s=64x64", "-frames:v", "1",
+                    "-threads", "1", str(cover)], check=True)
+    tagged = work / "tagged.mp3"
+    subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                    "-i", str(audio / "fixture.mp3"), "-i", str(cover), "-map", "0:a", "-map", "1:v",
+                    "-c", "copy", "-id3v2_version", "3", "-metadata:s:v", "comment=Cover (front)",
+                    str(tagged)], check=True)
+    tagged.replace(audio / "fixture.mp3")
+    expected = work / "expected.m2v"
+    subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                    "-threads", "1", "-i", str(cover), "-an", "-filter_threads", "1", "-vf",
+                    "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                    "-frames:v", "1", "-c:v", "mpeg2video", "-pix_fmt", "yuv420p", "-r", "25",
+                    "-threads", "1", "-f", "mpeg2video", str(expected)], check=True)
+    expected_hash = 14695981039346656037
+    for byte in expected.read_bytes():
+        expected_hash = ((expected_hash ^ byte) * 1099511628211) & ((1 << 64) - 1)
 with socket.socket() as probe:
     probe.bind(("127.0.0.1", 0))
     port = probe.getsockname()[1]
@@ -121,6 +143,11 @@ with log_path.open("w") as log:
 
     def bytes_received():
         code, value = command("PLUG mp3testoutput BYTES")
+        assert code == 900, value
+        return tuple(map(int, value.split(" ", 1)[1].split()))
+
+    def still_picture():
+        code, value = command("PLUG mp3testoutput STILL")
         assert code == 900, value
         return tuple(map(int, value.split(" ", 1)[1].split()))
 
@@ -224,6 +251,38 @@ with log_path.open("w") as log:
             assert bytes_received()[0]-before[0] == complete_pcm["flac"], "old PCM leaked into replacement"
             successful("PLUG mp3testoutput DELAY 0")
             print("native pause/resume and paused queue replacement with background scan enabled passed", flush=True)
+
+        if args.artwork:
+            successful("PLUG mp3testoutput DELAY 20")
+            open_library()
+            key("Down"); key("Down"); key("Down"); key("Ok")
+            wait_for("embedded cover track", lambda: osd_contains("All tracks", "Native mp3"))
+            count, _ = still_picture()
+            before = bytes_received()
+            key("Blue")
+            wait_for("embedded cover delivered to VDR device",
+                     lambda: still_picture()[0] > count and still_picture()[1] == expected_hash)
+            wait_for("embedded cover track end", lambda: command("PLUG mp3 CURR")[0] == 550)
+            assert bytes_received()[0]-before[0] == complete_pcm["mp3"]
+            print("native embedded cover still picture and full audio playback passed", flush=True)
+            shutil.copyfile(cover, audio / "fixture.flac.png")
+            # Track-specific sidecars use the stem, not the audio extension.
+            (audio / "fixture.flac.png").rename(audio / "fixture.png")
+            open_library()
+            key("Down"); key("Down"); key("Down"); key("Ok")
+            wait_for("local cover track list", lambda: osd_contains("All tracks", "Native mp3"))
+            key("Down")
+            wait_for("local cover track", lambda: osd_contains("All tracks", "Native flac"))
+            count, _ = still_picture()
+            before = bytes_received()
+            key("Blue")
+            wait_for("local cover delivered to VDR device",
+                     lambda: still_picture()[0] > count and still_picture()[1] == expected_hash)
+            wait_for("local cover track end", lambda: command("PLUG mp3 CURR")[0] == 550)
+            assert bytes_received()[0]-before[0] == complete_pcm["flac"]
+            (audio / "fixture.png").unlink()
+            successful("PLUG mp3testoutput DELAY 0")
+            print("native local cover still picture and full audio playback passed", flush=True)
 
         # Drive the actual native OSD through VDR's remote-key interface.
         # No test-only playback command is used.
