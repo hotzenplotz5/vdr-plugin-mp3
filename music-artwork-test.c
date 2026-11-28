@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "music-artwork.h"
@@ -51,17 +52,20 @@ int main(int argc,char **argv) {
     return 0;
   }
 #ifdef HAVE_MUSIC_TAGLIB
-  assert(argc==3);
+  assert(argc==4);
   const std::string root=argv[1],relative=argv[2],track=root+"/"+relative;
-  // TagLib writes a picture fixture into a real audio file, not a fake tag.
-  const TagLib::ByteVector picture(reinterpret_cast<const char *>(png),sizeof(png));
+  std::ifstream image(argv[3],std::ios::binary);
+  const std::vector<unsigned char> imageBytes((std::istreambuf_iterator<char>(image)),std::istreambuf_iterator<char>());
+  assert(imageBytes.size()>8 && imageBytes.size()<MaxArtworkBytes);
+  // TagLib writes a real generated PNG into a real audio file.
+  const TagLib::ByteVector picture(reinterpret_cast<const char *>(imageBytes.data()),imageBytes.size());
   {
     TagLib::FileRef ref(track.c_str(),false);
     assert(!ref.isNull() && ref.file() && ref.file()->isValid());
     auto flacPicture=[&] {
       auto *p=new TagLib::FLAC::Picture;
       p->setType(TagLib::FLAC::Picture::FrontCover); p->setMimeType("image/png");
-      p->setWidth(1); p->setHeight(1); p->setColorDepth(24); p->setData(picture);
+      p->setWidth(32); p->setHeight(32); p->setColorDepth(24); p->setData(picture);
       return p;
     };
     if(auto *file=dynamic_cast<TagLib::MPEG::File *>(ref.file())) {
@@ -76,7 +80,7 @@ int main(int argc,char **argv) {
   }
   Artwork out;
   assert(ReadArtwork(root,relative,out) && out.origin==ArtworkOrigin::Embedded && out.mime=="image/png");
-  assert(out.bytes==std::vector<unsigned char>(png,png+sizeof(png)));
+  assert(out.bytes==imageBytes);
   std::printf("music embedded artwork fixture passed: %s\n",relative.c_str());
 #else
   (void)argv;

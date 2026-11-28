@@ -11,6 +11,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 #include "music-path.h"
 
@@ -135,7 +136,8 @@ inline bool ReadArtwork(const std::string &source,const std::string &relative,Ar
   out=Artwork();
   std::string dir,name;
   char canonical[PATH_MAX+1];
-  if(!SplitTrackPath(relative,dir,name) || !realpath(source.c_str(),canonical)) return false;
+  if(source.empty() || source.front()!='/' || !SplitTrackPath(relative,dir,name) ||
+     !realpath(source.c_str(),canonical)) return false;
   const std::string root=canonical;
   const std::string track=ArtworkJoin(root,relative);
   if(!ArtworkRegular(track)) return false;
