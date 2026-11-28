@@ -55,6 +55,14 @@ int main()
   assert(catalog.SetFavorite(1,true));
   id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
   assert(reader.Take(id,result) && result.ok && result.tracks.size()==1 && result.tracks[0].favorite);
+  assert(catalog.EditPlaylist(PlaylistEdit::Append,0,2,"Mix"));
+  assert(catalog.EditPlaylist(PlaylistEdit::Append,0,1,"Mix"));
+  q=Query(); q.kind=Query::Kind::Playlists;
+  id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
+  assert(reader.Take(id,result) && result.ok && result.supportsPlaylists && result.groups.size()==1);
+  q.kind=Query::Kind::PlaylistPlayback; q.playlistId=result.groups[0].id;
+  id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
+  assert(reader.Take(id,result) && result.ok && result.tracks.size()==2 && result.tracks[0].id==2 && result.tracks[1].id==1);
   q=Query(); q.search="not found";
   id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
   assert(reader.Take(id,result) && result.ok && result.tracks.empty());

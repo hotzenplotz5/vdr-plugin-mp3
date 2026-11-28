@@ -129,6 +129,13 @@ with log_path.open("w") as log:
         assert code == 900, value
         return tuple(map(int, value.split(" ", 1)[1].split()))
 
+    def read_playlists():
+        with sqlite3.connect(db) as connection:
+            return connection.execute(
+                "SELECT playlists.name,tracks.path FROM playlists JOIN playlist_tracks ON playlists.id=playlist_tracks.playlist_id "
+                "JOIN tracks ON tracks.id=playlist_tracks.track_id ORDER BY playlists.name,playlist_tracks.position"
+            ).fetchall()
+
     def read_favorites():
         with sqlite3.connect(db) as connection:
             return connection.execute(
@@ -171,6 +178,7 @@ with log_path.open("w") as log:
         print("native catalog rows:", rows, flush=True)
         expected_favorites = [("fixture.mp3",)] if args.reuse_cache else []
         assert read_favorites() == expected_favorites
+        assert read_playlists() == ([("m", "fixture.mp3")] if args.reuse_cache else [])
         second = scan()
         print(second, flush=True)
         assert f"{len(formats)} unchanged" in second and "0 indexed" in second, second
@@ -305,6 +313,47 @@ with log_path.open("w") as log:
             wait_for("favorite replay end", lambda: command("PLUG mp3 CURR")[0] == 550)
             assert bytes_received()[0]-before[0] == complete_pcm["mp3"]
             print("native OSD favorite storage and playback passed", flush=True)
+
+        def open_playlists():
+            open_library()
+            for _ in range(6):
+                key("Down")
+            wait_for("playlists selection", lambda: osd_contains("Music library", "Music playlists"))
+            key("Ok")
+            wait_for("music playlists view", lambda: osd_contains("Music playlists"))
+
+        if not args.reuse_cache:
+            open_library()
+            for _ in range(3):
+                key("Down")
+            wait_for("track selection for playlist", lambda: osd_contains("Music library", "All tracks"))
+            key("Ok")
+            wait_for("track for playlist", lambda: osd_contains("All tracks", "Native mp3"))
+            key("Ok")
+            wait_for("playlist track details", lambda: osd_contains("Track details"))
+            key("Red")
+            wait_for("playlist name editor", lambda: osd_contains("Add to playlist", "Playlist name"))
+            key("Right"); key("6"); key("Ok"); key("Down")
+            wait_for("playlist save selection", lambda: osd_contains("Add to playlist", "Save playlist"))
+            key("Ok")
+            wait_for("playlist entry committed", lambda: read_playlists() == [("m", "fixture.mp3")])
+        open_playlists()
+        wait_for("named playlist", lambda: osd_contains("Music playlists", "m (1)"))
+        before = bytes_received()
+        key("Blue")
+        wait_for("named playlist playback", lambda: bytes_received()[0]-before[0] > 50000)
+        wait_for("named playlist replay end", lambda: command("PLUG mp3 CURR")[0] == 550)
+        assert bytes_received()[0]-before[0] == complete_pcm["mp3"]
+        if args.reuse_cache:
+            key("Ok")
+            wait_for("playlist track list", lambda: osd_contains("m", "Native mp3"))
+            key("Ok")
+            wait_for("remove playlist track details", lambda: osd_contains("Track details"))
+            key("Yellow")
+            wait_for("playlist entry removed", lambda: read_playlists() == [])
+            print("native named playlist persisted across restart, played and removed track", flush=True)
+        else:
+            print("native named playlist created and played", flush=True)
     finally:
         if process.poll() is None:
             process.terminate()

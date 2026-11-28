@@ -142,7 +142,7 @@ int main() {
   assert(!reader.List("","","","","",10,0,rows,nullptr,false,true));
   reader.Close();
   assert(!reader.OpenForEdit(legacy));
-  assert(c.Open(legacy) && c.SupportsFavorites()); assert(c.Count(n) && n==1);
+  assert(c.Open(legacy) && c.SupportsFavorites() && c.SupportsPlaylists()); assert(c.Count(n) && n==1);
   assert(reader.OpenReadOnly(legacy)); assert(reader.Count(n) && n==1); reader.Close();
   bool current=true;
   assert(c.IsCurrent("nas","old.flac","fp1",current) && !current);
