@@ -126,3 +126,17 @@ jobs:
           vdrdir="$RUNNER_TEMP/vdr-2.8.4"
           g++ -std=c++17 -shared -fPIC -pthread -I"$vdrdir/include" -o "$RUNNER_TEMP/plugin-lib/libvdr-mp3testoutput.so.14" tests/native-output.c
           python3 tests/native-smoke.py "$vdrdir" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-smoke"
+
+      - name: Reopen native cache and catalog without regenerating fixtures
+        run: |
+          set -euo pipefail
+          python3 tests/native-smoke.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-smoke" --reuse-cache
+      - name: Exercise dedicated libmad and Vorbis decoders without sndfile
+        run: |
+          set -euo pipefail
+          vdrdir="$RUNNER_TEMP/vdr-2.8.4"
+          mkdir -p "$RUNNER_TEMP/specialized-lib"
+          make clean VDRDIR="$vdrdir" WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1
+          make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/specialized-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITHOUT_LIBSNDFILE=1 WITHOUT_MPLAYER=1
+          cp "$RUNNER_TEMP/plugin-lib/libvdr-mp3testoutput.so.14" "$RUNNER_TEMP/specialized-lib/"
+          python3 tests/native-smoke.py "$vdrdir" "$RUNNER_TEMP/specialized-lib" "$RUNNER_TEMP/native-specialized" --specialized

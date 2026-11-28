@@ -1,14 +1,21 @@
 """Native VDR 2.8.4 integration smoke test, isolated temporary directories."""
+import argparse
 import os
 from pathlib import Path
 import shutil
 import socket
 import sqlite3
 import subprocess
-import sys
 import time
 
-vdr, plugins, work = map(Path, sys.argv[1:])
+parser = argparse.ArgumentParser()
+parser.add_argument("vdr", type=Path)
+parser.add_argument("plugins", type=Path)
+parser.add_argument("work", type=Path)
+parser.add_argument("--reuse-cache", action="store_true")
+parser.add_argument("--specialized", action="store_true")
+args = parser.parse_args()
+vdr, plugins, work = args.vdr, args.plugins, args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
     (work / name).mkdir(parents=True, exist_ok=True)
 config = work / "config"
@@ -25,7 +32,23 @@ for name in ("sources.conf", "channels.conf"):
 )
 formats = {"mp3": "libmp3lame", "flac": "flac", "ogg": "libvorbis",
            "opus": "libopus", "wav": "pcm_s16le"}
+if args.specialized:
+    formats = {"mp3": "libmp3lame", "ogg": "libvorbis"}
+
+def cache_entries():
+    path = work / "cache/id3info.cache"
+    result = {}
+    for block in path.read_text(encoding="utf-8").split("##BEGIN\n")[1:]:
+        fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        result[Path(fields["Filename"]).suffix[1:]] = fields
+    assert set(result) == set(formats), result
+    return result
+
+previous_cache = cache_entries() if args.reuse_cache else None
 for number, (ext, codec) in enumerate(formats.items(), 1):
+    if args.reuse_cache:
+        assert (audio / f"fixture.{ext}").is_file()
+        continue
     subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
          "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
@@ -122,6 +145,10 @@ with log_path.open("w") as log:
         wait_for("SVDRP startup", ready, 40)
         first = scan()
         print(first, flush=True)
+        if args.reuse_cache:
+            assert "0 indexed" in first and f"{len(formats)} unchanged" in first, first
+            first = scan(full=True)
+            print(first, flush=True)
         assert f"{len(formats)} indexed" in first, first
         with sqlite3.connect(db) as connection:
             rows = connection.execute(
@@ -170,7 +197,8 @@ with log_path.open("w") as log:
         wait_for("native album query", lambda: osd_contains("Albums", "Native album"))
         before = bytes_received()
         key("Blue")
-        wait_for("complete album PCM", lambda: bytes_received()[0]-before[0] >= 1800000, 40)
+        minimum_pcm = int(sum(complete_pcm.values()) * 0.85)
+        wait_for("complete album PCM", lambda: bytes_received()[0]-before[0] >= minimum_pcm, 40)
         wait_for("album end", lambda: command("PLUG mp3 CURR")[0] == 550)
         album_pcm = bytes_received()[0]-before[0]
         assert album_pcm == sum(complete_pcm.values()), (album_pcm, complete_pcm)
@@ -186,4 +214,15 @@ with log_path.open("w") as log:
                 raise AssertionError("native VDR shutdown timed out")
         print(log_path.read_text(errors="replace")[-20000:], flush=True)
     assert process.returncode == 0, process.returncode
+entries = cache_entries()
+decoders = {ext: fields["DecoderID"] for ext, fields in entries.items()}
+assert all(value in ("SND", "MP3", "OGG") for value in decoders.values()), decoders
+if args.specialized:
+    assert decoders == {"mp3": "MP3", "ogg": "OGG"}, decoders
+if previous_cache is not None:
+    for ext, fields in entries.items():
+        assert fields["DecoderID"] == previous_cache[ext]["DecoderID"], fields
+        assert fields["Filesize"] == previous_cache[ext]["Filesize"], fields
+    print("native cache restart and decoder identity roundtrip passed", flush=True)
+print("native cache decoder identities:", decoders, flush=True)
 print("native VDR catalog and playback smoke test passed", flush=True)
