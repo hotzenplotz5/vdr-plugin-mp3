@@ -4,6 +4,19 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Incremental catalog scans (MP3-4)
+
+- 14:21:51 — docs: record incremental scanner changes and SQL-only verification ([dc65955](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/dc659557a7fba19f283e0cc4155f9abb070801f5))
+- 14:21:39 — docs: describe incremental catalog scans and schema migration ([1151f5d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1151f5d5f5872fd06166e6d3594ae89d23a9b8c0))
+- 14:21:20 — MP3-4: add v1 to v2 migration and stable identity regression tests ([3b6fae5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3b6fae5a10ba3178b4c19ad3949cbbd2edd47e51))
+- 14:21:12 — MP3-4: cover incremental scan, forced refresh and file changes ([9ef3794](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9ef379482442480836e4647425108800060a7d9f))
+- 14:21:00 — MP3-4: use incremental native scans and expose LIBSCAN FULL ([b4a82a1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b4a82a11f1cf14125cdaaa64a68eea54c19f9605))
+- 14:20:51 — MP3-4: allow explicit full scans without invalidating fingerprints ([9633185](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9633185225640972f6aab21ecc31485dee358a0a))
+- 14:20:32 — MP3-4: skip unchanged tracks with versioned filesystem fingerprints ([8b7bf1f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8b7bf1f288f97aa38da17ea0795dd91215a005cb))
+- 14:20:24 — MP3-4: migrate catalog to v2 and persist scan fingerprints ([299fe6d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/299fe6d3923ea1c860d3b64c07951a48e5b128a0))
+
+Validation: SQL-only migration, upsert and fingerprint check passed locally (SQLite 3.46.1). New C++ regression tests and native VDR build are not yet verified. Existing track IDs are preserved; no destructive reconciliation or automatic deletion.
+
 ### 2026-11-28 — Documentation
 
 - Maintain this changelog, the README and the roadmap alongside development. The original upstream HISTORY remains intact.
