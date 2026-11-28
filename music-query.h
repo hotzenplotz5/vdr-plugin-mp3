@@ -16,7 +16,7 @@ struct Query {
   enum class Kind { Artists, Albums, Genres, Tracks, AlbumPlayback };
   Kind kind=Kind::Tracks;
   std::string source,artist,album,genre,search,albumArtist;
-  bool exactAlbumArtist=false;
+  bool exactAlbumArtist=false,favoritesOnly=false;
   int limit=101,offset=0;
 };
 struct QueryResult {
@@ -69,7 +69,7 @@ class QueryWorker {
     switch(q.kind) {
       case Query::Kind::Tracks:
         result.ok=catalog.List(q.source,q.artist,q.album,q.genre,q.search,q.limit,q.offset,
-                               result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr);
+                               result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr,false,q.favoritesOnly);
         break;
       case Query::Kind::AlbumPlayback:
         result.ok=catalog.List(q.source,"",q.album,"","",4097,0,result.tracks,

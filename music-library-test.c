@@ -28,6 +28,11 @@ int main() {
   t.source="local"; assert(c.Upsert(t)); assert(c.Count(n) && n==2);
   std::vector<mp3library::Track> rows;
   assert(c.List("nas","","","","updated",10,0,rows) && rows.size()==1 && rows[0].id==1);
+  assert(c.SupportsFavorites() && !rows[0].favorite);
+  assert(c.SetFavorite(1,true) && c.SetFavorite(1,true));
+  assert(!c.SetFavorite(999999,true));
+  assert(c.List("","","","","",10,0,rows,nullptr,false,true) && rows.size()==1 && rows[0].id==1 && rows[0].favorite);
+  assert(c.List("local","","","","",10,0,rows,nullptr,false,true) && rows.empty());
   assert(c.List("","Künstler","Album","Jazz","",1,0,rows) && rows.size()==1);
   sqlite3_int64 first=rows[0].id;
   assert(c.List("","Künstler","Album","Jazz","",1,1,rows) && rows.size()==1 && rows[0].id!=first);
@@ -66,10 +71,16 @@ int main() {
   assert(!reader.List("","","","","Jazz",10,0,rows) && callbacks>0);
   reader.SetProgressHandler(0,nullptr,nullptr);
   assert(reader.List("","","","","Jazz",10,0,rows) && rows.size()==3);
+  assert(reader.List("","","","","",10,0,rows,nullptr,false,true) && rows.size()==1 && rows[0].favorite);
+  assert(!reader.SetFavorite(1,false));
   assert(!reader.Upsert(extra));
   assert(!reader.ApplyBatch({extra}));
   reader.Close();
   c.Close(); assert(c.Open(path)); assert(c.Count(n) && n==3); c.Close();
+  assert(c.OpenForEdit(path));
+  assert(c.List("","","","","",10,0,rows,nullptr,false,true) && rows.size()==1 && rows[0].id==1);
+  assert(c.SetFavorite(1,false) && c.SetFavorite(1,false));
+  assert(c.List("","","","","",10,0,rows,nullptr,false,true) && rows.empty()); c.Close();
   assert(sqlite3_open(path,&db)==SQLITE_OK);
   s=nullptr;
   assert(sqlite3_prepare_v2(db,"SELECT id,title,size FROM tracks WHERE source='nas'",-1,&s,nullptr)==SQLITE_OK);
@@ -97,7 +108,16 @@ int main() {
   assert(sqlite3_exec(db,v1,nullptr,nullptr,nullptr)==SQLITE_OK);
   sqlite3_close(db);
   assert(!reader.OpenReadOnly(legacy)); // no implicit migration from a reader
-  assert(c.Open(legacy)); assert(c.Count(n) && n==1);
+  // Reconstruct an existing v2 catalog without favorites. It stays readable.
+  assert(sqlite3_open(legacy,&db)==SQLITE_OK);
+  assert(sqlite3_exec(db,"ALTER TABLE tracks ADD COLUMN fingerprint TEXT NOT NULL DEFAULT ''; PRAGMA user_version=2;",nullptr,nullptr,nullptr)==SQLITE_OK);
+  sqlite3_close(db);
+  assert(reader.OpenReadOnly(legacy) && !reader.SupportsFavorites());
+  assert(reader.List("","","","","",10,0,rows) && rows.size()==1 && rows[0].id==42 && !rows[0].favorite);
+  assert(!reader.List("","","","","",10,0,rows,nullptr,false,true));
+  reader.Close();
+  assert(!reader.OpenForEdit(legacy));
+  assert(c.Open(legacy) && c.SupportsFavorites()); assert(c.Count(n) && n==1);
   assert(reader.OpenReadOnly(legacy)); assert(reader.Count(n) && n==1); reader.Close();
   bool current=true;
   assert(c.IsCurrent("nas","old.flac","fp1",current) && !current);

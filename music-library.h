@@ -16,6 +16,7 @@ struct Track {
   sqlite3_int64 durationMs=0, size=0, mtime=0;
   // Unknown fingerprints (legacy or manually inserted tracks) must be rescanned.
   std::string fingerprint;
+  bool favorite=false;
 };
 
 enum class GroupKind { Artist, Album, Genre };
@@ -26,6 +27,7 @@ struct Group {
 
 class Catalog {
   sqlite3 *db=nullptr;
+  int schema=0;
   std::string error;
   Catalog(const Catalog&)=delete;
   Catalog& operator=(const Catalog&)=delete;
@@ -50,7 +52,8 @@ public:
   void SetProgressHandler(int instructions,int (*callback)(void *),void *context) {
     if(db) sqlite3_progress_handler(db,instructions,callback,context);
   }
-  void Close() { if(db) sqlite3_close(db); db=nullptr; }
+  void Close() { if(db) sqlite3_close(db); db=nullptr; schema=0; }
+  bool SupportsFavorites() const { return schema>=3; }
   bool Open(const std::string &path) {
     Close(); error.clear();
     if(path.empty()) return Fail("empty catalog path");
@@ -59,7 +62,7 @@ public:
     }
     sqlite3_busy_timeout(db,1000);
     sqlite3_int64 id=0, version=0, objects=0;
-    bool ok=Exec("BEGIN IMMEDIATE") && Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
+    bool ok=Exec("PRAGMA foreign_keys=ON") && Exec("BEGIN IMMEDIATE") && Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
     if(ok && id==0 && version==0) {
       ok=Scalar("SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'",objects);
       if(ok && objects!=0) ok=Fail("refusing to initialize nonempty database");
@@ -72,25 +75,65 @@ public:
         "CREATE INDEX tracks_album ON tracks(album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,track);"
         "CREATE INDEX tracks_genre ON tracks(genre COLLATE NOCASE);"
         "PRAGMA application_id=1447907920; PRAGMA user_version=1;");
-    } else if(ok && (id!=1447907920 || (version!=1 && version!=2))) ok=Fail("unsupported catalog identity or schema version");
+    } else if(ok && (id!=1447907920 || (version<1 || version>3))) ok=Fail("unsupported catalog identity or schema version");
     if(ok && version<2) ok=Exec("ALTER TABLE tracks ADD COLUMN fingerprint TEXT NOT NULL DEFAULT ''; PRAGMA user_version=2;");
+    if(ok && version<3) ok=Exec(
+      "CREATE TABLE favorites(track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE);"
+      "PRAGMA user_version=3;");
     if(ok) ok=Exec("COMMIT");
+    if(ok) schema=3;
     if(!ok) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); Close(); }
     return ok;
   }
   // Readers must not create or migrate a database. Open only an initialized
   // local catalog of the supported schema; use this on a background thread.
-  bool OpenReadOnly(const std::string &path) {
+  bool OpenReadOnly(const std::string &path) { return OpenExisting(path,false); }
+  // Favorites edits are explicit and cannot create or migrate a database.
+  bool OpenForEdit(const std::string &path) { return OpenExisting(path,true); }
+private:
+  bool OpenExisting(const std::string &path,bool writable) {
     Close(); error.clear();
     if(path.empty()) return Fail("empty catalog path");
-    if(sqlite3_open_v2(path.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)!=SQLITE_OK) {
+    if(sqlite3_open_v2(path.c_str(),&db,writable?SQLITE_OPEN_READWRITE:SQLITE_OPEN_READONLY,nullptr)!=SQLITE_OK) {
       Fail(db ? sqlite3_errmsg(db) : "cannot open catalog"); Close(); return false;
     }
     sqlite3_busy_timeout(db,1000);
     sqlite3_int64 id=0,version=0;
-    bool ok=Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
-    if(ok && (id!=1447907920 || version!=2)) ok=Fail("unsupported catalog identity or schema version");
-    if(!ok) Close();
+    bool ok=Exec("PRAGMA foreign_keys=ON") && Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
+    if(ok && (id!=1447907920 || (version!=2 && version!=3))) ok=Fail("unsupported catalog identity or schema version");
+    if(ok && writable && version!=3) ok=Fail("scan to upgrade catalog for favorites");
+    if(ok) schema=static_cast<int>(version);
+    else Close();
+    return ok;
+  }
+public:
+  bool SetFavorite(sqlite3_int64 id,bool favorite) {
+    error.clear();
+    if(!db || !SupportsFavorites()) return Fail("scan to upgrade catalog for favorites");
+    if(id<=0) return Fail("invalid track ID");
+    if(sqlite3_db_readonly(db,"main")!=0) return Fail("catalog is read-only");
+    if(!Exec("BEGIN IMMEDIATE")) return false;
+    sqlite3_stmt *s=nullptr;
+    bool ok=sqlite3_prepare_v2(db,"SELECT 1 FROM tracks WHERE id=?1",-1,&s,nullptr)==SQLITE_OK;
+    if(ok) ok=sqlite3_bind_int64(s,1,id)==SQLITE_OK;
+    if(ok) {
+      const int rc=sqlite3_step(s);
+      if(rc==SQLITE_DONE) ok=Fail("track no longer exists");
+      else ok=rc==SQLITE_ROW;
+    }
+    sqlite3_finalize(s); s=nullptr;
+    if(ok) {
+      const char *sql=favorite?"INSERT OR IGNORE INTO favorites(track_id) VALUES(?1)":
+                                "DELETE FROM favorites WHERE track_id=?1";
+      ok=sqlite3_prepare_v2(db,sql,-1,&s,nullptr)==SQLITE_OK &&
+         sqlite3_bind_int64(s,1,id)==SQLITE_OK && sqlite3_step(s)==SQLITE_DONE;
+      sqlite3_finalize(s);
+    }
+    if(ok) ok=Exec("COMMIT");
+    if(!ok) {
+      if(error.empty()) Fail(sqlite3_errmsg(db));
+      sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);
+    }
     return ok;
   }
   bool Upsert(const Track &t) {
@@ -158,21 +201,24 @@ public:
             const std::string &album, const std::string &genre,
             const std::string &search, int limit, int offset,
             std::vector<Track> &out, const std::string *albumArtist=nullptr,
-            bool wholeAlbum=false) {
+            bool wholeAlbum=false,bool favoritesOnly=false) {
     error.clear(); out.clear();
     if(!db) return Fail("catalog not open");
     if(wholeAlbum && (source.empty() || album.empty() || !albumArtist || offset!=0))
       return Fail("album playback requires exact album identity");
     if(limit<1 || limit>(wholeAlbum?4097:512) || offset<0) return Fail("invalid page");
-    const char *sql="SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime FROM tracks "
-      "WHERE (?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
+    if(favoritesOnly && !SupportsFavorites()) return Fail("scan to upgrade catalog for favorites");
+    const std::string sql=std::string("SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,")+
+      (SupportsFavorites()?"EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id)":"0")+
+      " FROM tracks WHERE (?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
       "AND (?5='' OR instr(lower(title),lower(?5))>0 OR instr(lower(artist),lower(?5))>0 "
       "OR instr(lower(album),lower(?5))>0 OR instr(lower(album_artist),lower(?5))>0 "
       "OR instr(lower(genre),lower(?5))>0) "
-      "AND (?8 IS NULL OR COALESCE(NULLIF(album_artist,''),artist)=?8) "
+      "AND (?8 IS NULL OR COALESCE(NULLIF(album_artist,''),artist)=?8) "+
+      (favoritesOnly?"AND EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id) ":"")+
       "ORDER BY COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id LIMIT ?6 OFFSET ?7";
     sqlite3_stmt *s=nullptr;
-    if(sqlite3_prepare_v2(db,sql,-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
+    if(sqlite3_prepare_v2(db,sql.c_str(),-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
     const std::string *filters[]={&source,&artist,&album,&genre,&search};
     bool ok=true;
     for(int i=0;i<5 && ok;i++) ok=sqlite3_bind_text(s,i+1,filters[i]->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
@@ -188,6 +234,7 @@ public:
       }
       t.disc=sqlite3_column_int(s,8); t.number=sqlite3_column_int(s,9); t.year=sqlite3_column_int(s,10);
       t.durationMs=sqlite3_column_int64(s,11); t.size=sqlite3_column_int64(s,12); t.mtime=sqlite3_column_int64(s,13);
+      t.favorite=sqlite3_column_int(s,14)!=0;
       out.push_back(t);
     }
     ok=ok && rc==SQLITE_DONE;

@@ -51,7 +51,11 @@ int main()
   q.search="JAZZ";
   id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
   assert(reader.Take(id,result) && result.ok && result.tracks.size()==2);
-  q.search="not found";
+  q=Query(); q.favoritesOnly=true;
+  assert(catalog.SetFavorite(1,true));
+  id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
+  assert(reader.Take(id,result) && result.ok && result.tracks.size()==1 && result.tracks[0].favorite);
+  q=Query(); q.search="not found";
   id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
   assert(reader.Take(id,result) && result.ok && result.tracks.empty());
   id=reader.Submit(path,q); assert(id);
