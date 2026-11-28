@@ -24,7 +24,16 @@ int main(int argc,char **argv) {
   ReplayArtworkResult result;
   assert(!worker.Take(obsolete,result));
   assert(worker.Take(id,result) && result.mpeg.size()>4);
-  assert(result.mpeg[0]==0 && result.mpeg[1]==0 && result.mpeg[2]==1 && result.mpeg[3]==0xb3);
+  int width=0,height=0;
+  assert(StillDimensions(result.mpeg,width,height) && width==1920 && height==1080);
+  for(const auto mode:{CoverMode::HD,CoverMode::SD}) {
+    id=worker.Submit(root,"song.mp3","",mode);
+    assert(worker.Wait(id,std::chrono::seconds(12)));
+    assert(worker.Take(id,result));
+    const auto layout=Layout(mode);
+    assert(StillDimensions(result.mpeg,width,height) && width==layout.width && height==layout.height);
+  }
+  std::puts("music replay artwork full HD, HD and SD dimensions passed");
   const auto cancelled=worker.Submit(root,"song.mp3");
   worker.Cancel(cancelled);
   assert(!worker.Take(cancelled,result));

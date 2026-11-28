@@ -18,6 +18,7 @@ static std::atomic<unsigned long long> nonZeroPcmBytes{0};
 static std::atomic<unsigned> delayMs{0}, plays{0}, freezes{0};
 static std::atomic<unsigned long long> stillHash{0};
 static std::atomic<unsigned> stillCount{0};
+static std::atomic<int> stillWidth{0},stillHeight{0};
 
 class cTestAudioDevice : public cDevice {
 public:
@@ -31,6 +32,14 @@ public:
   void StillPicture(const uchar *data,int length) override {
     std::uint64_t hash=14695981039346656037ULL;
     for(int i=0;i<length;++i) { hash^=data[i]; hash*=1099511628211ULL; }
+    stillWidth=0; stillHeight=0;
+    for(int i=0;i+6<length;++i) {
+      if(data[i]==0 && data[i+1]==0 && data[i+2]==1 && data[i+3]==0xb3) {
+        stillWidth=(data[i+4]<<4)|(data[i+5]>>4);
+        stillHeight=((data[i+5]&15)<<8)|data[i+6];
+        break;
+      }
+    }
     stillHash=hash; ++stillCount;
   }
   int PlayAudio(const uchar *data,int length,uchar id) override {
@@ -82,7 +91,7 @@ public:
   }
   cString SVDRPCommand(const char *command,const char *option,int &code) override {
     if(!strcasecmp(command,"OSD")) return status.Snapshot();
-    if(!strcasecmp(command,"STILL")) return cString::sprintf("%u %llu",stillCount.load(),stillHash.load());
+    if(!strcasecmp(command,"STILL")) return cString::sprintf("%u %llu %d %d",stillCount.load(),stillHash.load(),stillWidth.load(),stillHeight.load());
     if(!strcasecmp(command,"CONTROL")) return cString::sprintf("%u %u",plays.load(),freezes.load());
     if(!strcasecmp(command,"DELAY")) {
       const int ms=atoi(option);

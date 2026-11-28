@@ -15,6 +15,7 @@ parser.add_argument("work", type=Path)
 parser.add_argument("--reuse-cache", action="store_true")
 parser.add_argument("--specialized", action="store_true")
 parser.add_argument("--artwork", action="store_true")
+parser.add_argument("--cover-mode", type=int, choices=(0, 1, 2), default=2)
 args = parser.parse_args()
 vdr, plugins, work = args.vdr, args.plugins, args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
@@ -28,6 +29,7 @@ for name in ("sources.conf", "channels.conf"):
 (config / "svdrphosts.conf").write_text("127.0.0.1\n")
 (config / "setup.conf").write_text(
     f"PrimaryDVB = 1\nmp3.BgrScan = {2 if args.reuse_cache else 0}\nmp3.BackgrMode = {2 if args.artwork else 0}\n"
+    f"mp3.CoverMode = {args.cover_mode}\n"
     "mp3.AudioOutMode = 0\nmp3.AbortAtEOL = 1\nmp3.EnqueueSongs = 0\n"
     "mp3.InitLoopMode = 0\nmp3.InitShuffleMode = 0\nmp3.KeepSelect = 0\n"
 )
@@ -70,11 +72,27 @@ if args.artwork:
                     str(tagged)], check=True)
     tagged.replace(audio / "fixture.mp3")
     expected = work / "expected.m2v"
+    width, height, size, top = ((720, 576, 576, 0), (1280, 720, 540, 60),
+                                (1920, 1080, 810, 90))[args.cover_mode]
+    if args.cover_mode == 0:
+        cover_filter = "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1"
+    else:
+        small = f"{width//4}:{height//4}"
+        cover_filter = (
+            f"split=2[ambient][album];[ambient]scale={small}:force_original_aspect_ratio=increase:"
+            f"force_divisible_by=2,crop={small},boxblur=16:2,eq=brightness=-0.18:saturation=0.7,"
+            f"scale={width}:{height}:flags=bicubic,setsar=1[bg];[album]scale={size}:{size}:"
+            f"force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[fg];"
+            f"[bg][fg]overlay=(W-w)/2:{top}+({size}-h)/2"
+        )
     subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
                     "-threads", "1", "-i", str(cover), "-an", "-filter_threads", "1", "-vf",
-                    "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1",
-                    "-frames:v", "1", "-c:v", "mpeg2video", "-pix_fmt", "yuv420p", "-r", "25",
+                    cover_filter,
+                    "-frames:v", "1", "-c:v", "mpeg2video", "-q:v", "2", "-pix_fmt", "yuv420p", "-r", "25",
                     "-threads", "1", "-f", "mpeg2video", str(expected)], check=True)
+    dimensions = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=width,height", "-of", "csv=p=0", str(expected)], text=True).strip()
+    assert dimensions == f"{width},{height}", dimensions
     expected_hash = 14695981039346656037
     for byte in expected.read_bytes():
         expected_hash = ((expected_hash ^ byte) * 1099511628211) & ((1 << 64) - 1)
@@ -257,14 +275,14 @@ with log_path.open("w") as log:
             open_library()
             key("Down"); key("Down"); key("Down"); key("Ok")
             wait_for("embedded cover track", lambda: osd_contains("All tracks", "Native mp3"))
-            count, _ = still_picture()
+            count, _, _, _ = still_picture()
             before = bytes_received()
             key("Blue")
             wait_for("embedded cover delivered to VDR device",
-                     lambda: still_picture()[0] > count and still_picture()[1] == expected_hash)
+                     lambda: still_picture()[0] > count and still_picture()[1:] == (expected_hash, width, height))
             wait_for("embedded cover track end", lambda: command("PLUG mp3 CURR")[0] == 550)
             assert bytes_received()[0]-before[0] == complete_pcm["mp3"]
-            print("native embedded cover still picture and full audio playback passed", flush=True)
+            print(f"native embedded cover {width}x{height} still picture and full audio playback passed", flush=True)
             shutil.copyfile(cover, audio / "fixture.flac.png")
             # Track-specific sidecars use the stem, not the audio extension.
             (audio / "fixture.flac.png").rename(audio / "fixture.png")
@@ -273,16 +291,16 @@ with log_path.open("w") as log:
             wait_for("local cover track list", lambda: osd_contains("All tracks", "Native mp3"))
             key("Down")
             wait_for("local cover track", lambda: osd_contains("All tracks", "Native flac"))
-            count, _ = still_picture()
+            count, _, _, _ = still_picture()
             before = bytes_received()
             key("Blue")
             wait_for("local cover delivered to VDR device",
-                     lambda: still_picture()[0] > count and still_picture()[1] == expected_hash)
+                     lambda: still_picture()[0] > count and still_picture()[1:] == (expected_hash, width, height))
             wait_for("local cover track end", lambda: command("PLUG mp3 CURR")[0] == 550)
             assert bytes_received()[0]-before[0] == complete_pcm["flac"]
             (audio / "fixture.png").unlink()
             successful("PLUG mp3testoutput DELAY 0")
-            print("native local cover still picture and full audio playback passed", flush=True)
+            print(f"native local cover {width}x{height} still picture and full audio playback passed", flush=True)
 
         # Drive the actual native OSD through VDR's remote-key interface.
         # No test-only playback command is used.
