@@ -391,7 +391,8 @@ cCDDBSong::~cCDDBSong()
 const char *sampler[] = { // some artist names to identify sampler discs
   "various",
   "varios",
-  "variété",
+  "vari\351t\351", // legacy ISO-8859-1 spelling
+  "vari\303\251t\303\251", // UTF-8 spelling
   "compilation",
   "sampler",
   "mixed",
@@ -840,8 +841,28 @@ bool cSndInfo::DoScan(bool KeepOpen)
 
   Clear();
 
-  if(file->FsType!=CDFS_MAGIC || !MP3Setup.UseCddb || !CDDBLookup(file->Filename))
+  if(file->FsType!=CDFS_MAGIC || !MP3Setup.UseCddb || !CDDBLookup(file->Filename)) {
+    const char *tag=file->Tag(SF_STR_TITLE);
+    if(tag && *tag) Title=strdup(tag);
+    tag=file->Tag(SF_STR_ARTIST);
+    if(tag && *tag) Artist=strdup(tag);
+    tag=file->Tag(SF_STR_ALBUM);
+    if(tag && *tag) Album=strdup(tag);
+    tag=file->Tag(SF_STR_DATE);
+    if(tag) {
+      char *end=0;
+      long year=strtol(tag,&end,10);
+      if(end==tag+4 && (!*end || *end=='-' || *end=='/') && year>=1800 && year<=2100)
+        Year=(int)year;
+      }
+    // The existing cache is line-based. Keep embedded line breaks out of it.
+    char *tags[]={Title,Artist,Album};
+    for(unsigned int i=0; i<sizeof(tags)/sizeof(tags[0]); i++)
+      if(tags[i])
+        for(char *p=tags[i]; *p; p++)
+          if(*p=='\n' || *p=='\r') *p=' ';
     FakeTitle(file->Filename);
+    }
 
   Frames=file->sfi.frames;
   SampleFreq=file->sfi.samplerate;
