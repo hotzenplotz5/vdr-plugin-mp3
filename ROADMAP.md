@@ -20,13 +20,21 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - Local library-only probe (Python soundfile 0.13.1, libsndfile 1.2.2, ffmpeg-generated 0.15-second stereo 48 kHz fixtures): FLAC, WAV, Ogg Vorbis, Ogg Opus and MP3 each returned 128 int32 frames, sought to frame 10, and returned UTF-8 title "Grüße = Test", artist "Künstler", album "Album", date "2024-03-01". AAC in M4A was not recognized. This is not a VDR playback test or a build of the changed C++ plugin. Library behavior is version/build-dependent.
 - Next: obtain actual build logs; verify decoder selection on modern libsndfile (now also accepts MP3/Ogg), preserve specialized decoder behavior, investigate seek/read synchronization, validate metadata/cache migration in VDR, then implement optional SQLite catalog.
 
+## Progress: seek synchronization and catalog core (2026-11-28)
+- c5ec2e9151162ceb7db022ec2a7b5176fa31d8cb / ed0ea102a81becdf3f7c1761b158a2d547eb55db: initialize sndfile read state and serialize seek with an in-flight background read; avoid seeking during a validity probe of a playing decoder. A seek now waits for the active read to finish (slow/unavailable NAS and shutdown latency require runtime validation). No plugin build or VDR runtime test yet.
+- Decoder selection review: modern sndfile can claim MP3/Vorbis; native decoders also reuse metadata cache entries without checking the cached decoder ID. Do not reorder probes until cache identity and fallback behavior are tested; this remains open.
+- f1c671de374fb5e977c4c272686f8e96ad308457: independent C++11 SQLite catalog core (schema v1, application ID, transactional initialization, source/path identity, stable ID on update, indexes for artist/album/genre, 64-bit size/timestamps/duration). One owning worker thread; no VDR dependency. Not wired into plugin or build yet, no runtime database created by plugin. Unicode case-insensitive ordering is not yet implemented (SQLite NOCASE is ASCII-only).
+- 9ec3d9d01b7b4051c5ed088acdd6a94bd134d764 / 39e5f7081d775eb54930784c00a268ae904d3e88: smoke test compiled and executed locally against SQLite 3.46.1 with `g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-library-test.c -lsqlite3 -o test && ./test` -> `music library smoke test passed`. Verified local Git blob hashes match repository: header 91101d51297f58fe21e705a5c90383f3f27d9df8, test 7c5bd8790b54603729cf142d3710e0f61c6922c5. Tests cover UTF-8 roundtrip, upsert without duplicate, source distinction, persistent reopen, 64-bit size, stable ID, invalid input, future schema rejection and unrelated database rejection.
+- 9b94be057e00c85e68158cef8fcf59e5e00035b2: CI includes independent catalog test; job execution not verified. No required status gates.
+- Next: bounded catalog queries, transactions for scan batches, schema validation/migrations, optional build linkage and runtime lifecycle, then source scanning. Missing-source reconciliation must not remove tracks when a NAS is offline. Full native VDR build and hardware runtime checks remain open.
+ 
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
 | MP3-0 | Rules, full source/upstream comparison, reproducible baseline builds | In progress |
 | MP3-1 | Verified modern VDR build, compatibility fixes, both plugin targets | In progress |
 | MP3-2 | Audio format matrix; extend only missing decoder/metadata capabilities | In progress |
-| MP3-3 | Optional local SQLite catalog, schema migrations, legacy fallback | Pending |
+| MP3-3 | Optional local SQLite catalog, schema migrations, legacy fallback | In progress |
 | MP3-4 | Cancellable incremental scanner, source identity, tags, missing/removable source handling | Pending |
 | MP3-5 | Native OSD artist, album, genre and track navigation | Pending |
 | MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | Pending |
