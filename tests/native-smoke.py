@@ -113,6 +113,23 @@ if args.artwork:
     expected_hash = 14695981039346656037
     for byte in expected.read_bytes():
         expected_hash = ((expected_hash ^ byte) * 1099511628211) & ((1 << 64) - 1)
+# Isolate the optional converter from the rest of the host PATH in the
+# artwork run. The Python fixture generator retains its normal environment.
+# Removing this test-only link makes ffmpeg genuinely unavailable to VDR.
+vdr_env = {**os.environ, "LC_ALL": "C.UTF-8"}
+if args.artwork:
+    converter_dir = work / "converter-bin"
+    converter_dir.mkdir(exist_ok=True)
+    converter_link = converter_dir / "ffmpeg"
+    actual_ffmpeg = shutil.which("ffmpeg")
+    assert actual_ffmpeg
+    converter_link.symlink_to(Path(actual_ffmpeg).resolve())
+    vdr_env["PATH"] = str(converter_dir.resolve())
+    other_cover = work / "other-cover.png"
+    subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "color=c=green:s=64x96",
+                    "-frames:v", "1", "-threads", "1", str(other_cover)], check=True)
+    assert other_cover.read_bytes() != cover.read_bytes()
 with socket.socket() as probe:
     probe.bind(("127.0.0.1", 0))
     port = probe.getsockname()[1]
@@ -125,7 +142,7 @@ log_path = work / "vdr.log"
 with log_path.open("w") as log:
     process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log,
                                stderr=subprocess.STDOUT,
-                               env={**os.environ, "LC_ALL": "C.UTF-8"})
+                               env=vdr_env)
     def wait_for(description, fn, seconds=25):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
@@ -338,8 +355,31 @@ with log_path.open("w") as log:
                 assert still_picture()[1] != expected_hash, "stale cover after missing or corrupt artwork"
                 if broken_cover:
                     (audio / "fixture.png").unlink()
-            successful("PLUG mp3testoutput DELAY 0")
             print("native missing and corrupt cover fallback with full audio playback passed", flush=True)
+
+            # Different image bytes force a cache miss. With ffmpeg absent,
+            # VDR must still send its static fallback and every PCM byte.
+            shutil.copyfile(other_cover, audio / "fixture.png")
+            converter_link.unlink()
+            assert shutil.which("ffmpeg", path=vdr_env["PATH"]) is None
+            try:
+                open_library()
+                key("Down"); key("Down"); key("Down"); key("Ok")
+                wait_for("converter-free track list", lambda: osd_contains("All tracks", "Native mp3"))
+                key("Down")
+                wait_for("converter-free track selected", lambda: osd_contains("All tracks", "Native flac"))
+                count, _, _, _ = still_picture()
+                before = bytes_received()
+                key("Blue")
+                wait_for("converter-free fallback", lambda: still_picture()[0] > count)
+                wait_for("converter-free audio end", lambda: command("PLUG mp3 CURR")[0] == 550)
+                assert bytes_received()[0]-before[0] == complete_pcm["flac"]
+                assert still_picture()[1] != expected_hash
+                print("native playback without ffmpeg and full audio passed", flush=True)
+            finally:
+                converter_link.symlink_to(Path(actual_ffmpeg).resolve())
+                (audio / "fixture.png").unlink()
+            successful("PLUG mp3testoutput DELAY 0")
 
         # Drive the actual native OSD through VDR's remote-key interface.
         # No test-only playback command is used.
