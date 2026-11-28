@@ -1793,7 +1793,8 @@ void cMP3Player::Action(void)
                   unsigned char *mem=nullptr; int len=0;
                   cSong::DefaultImage(mem,len);
                   if(mem) { DeviceStillPicture(mem,len); free(mem); }
-                  artworkRequest=replayArtwork.Submit(root,relative,def_usr_img?def_usr_img:"");
+                  artworkRequest=replayArtwork.Submit(root,relative,def_usr_img?def_usr_img:"",
+                    static_cast<mp3library::CoverMode>(MP3Setup.CoverMode));
                   if(!artworkRequest) imageValid=true;
                 }
 #endif

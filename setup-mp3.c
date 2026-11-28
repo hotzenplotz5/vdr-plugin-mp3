@@ -37,6 +37,9 @@ cMP3Setup::cMP3Setup(void)
   EditorMode = 1;
   DisplayMode = 3;
   BackgrMode = 1;
+#ifdef HAVE_MUSIC_LIBRARY
+  CoverMode = 2;
+#endif
   MenuMode = 0;
   TargetLevel = DEFAULT_TARGET_LEVEL;
   LimiterLevel = DEFAULT_LIMITER_LEVEL;

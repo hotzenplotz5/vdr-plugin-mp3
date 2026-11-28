@@ -113,6 +113,10 @@ cMenuSetupMP3::cMenuSetupMP3(void)
   bgr[1]=tr("Live");
   bgr[2]=tr("Images");
   Add(new cMenuEditStraItem(tr("Setup.MP3$Background mode"),       &data.BackgrMode, 3, bgr));
+#ifdef HAVE_MUSIC_LIBRARY
+  static const char *coverModes[]={"SD (720x576)","HD (1280x720)","Full HD (1920x1080)"};
+  Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog cover resolution"), &data.CoverMode,3,coverModes));
+#endif
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial loop mode"),     &data.InitLoopMode));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial shuffle mode"),  &data.InitShuffleMode));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Abort player at end of list"),&data.AbortAtEOL));
@@ -152,6 +156,9 @@ void cMenuSetupMP3::Store(void)
   SetupStore("EditorMode",       MP3Setup.EditorMode     );
   SetupStore("DisplayMode",      MP3Setup.DisplayMode    );
   SetupStore("BackgrMode",       MP3Setup.BackgrMode     );
+#ifdef HAVE_MUSIC_LIBRARY
+  SetupStore("CoverMode",        MP3Setup.CoverMode      );
+#endif
   SetupStore("MenuMode",         MP3Setup.MenuMode       );
   SetupStore("TargetLevel",      MP3Setup.TargetLevel    );
   SetupStore("LimiterLevel",     MP3Setup.LimiterLevel   );
@@ -2244,6 +2251,12 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
   else if (!strcasecmp(Name, "EditorMode"))       MP3Setup.EditorMode      = atoi(Value);
   else if (!strcasecmp(Name, "DisplayMode"))      MP3Setup.DisplayMode     = atoi(Value);
   else if (!strcasecmp(Name, "BackgrMode"))       MP3Setup.BackgrMode      = atoi(Value);
+#ifdef HAVE_MUSIC_LIBRARY
+  else if (!strcasecmp(Name, "CoverMode")) {
+    const int mode=atoi(Value);
+    MP3Setup.CoverMode=(mode>=0 && mode<=2)?mode:2;
+  }
+#endif
   else if (!strcasecmp(Name, "MenuMode"))         MP3Setup.MenuMode        = atoi(Value);
   else if (!strcasecmp(Name, "TargetLevel"))      MP3Setup.TargetLevel     = atoi(Value);
   else if (!strcasecmp(Name, "LimiterLevel"))     MP3Setup.LimiterLevel    = atoi(Value);

@@ -15,6 +15,41 @@
 extern char **environ;
 
 namespace mp3library {
+enum class CoverMode { SD=0, HD=1, FullHD=2 };
+
+struct CoverLayout {
+  int width,height,coverSize,top;
+  CoverLayout(int w,int h,int c,int t):width(w),height(h),coverSize(c),top(t) {}
+};
+inline CoverLayout Layout(CoverMode mode) {
+  switch(mode) {
+    case CoverMode::HD: return CoverLayout(1280,720,540,60);
+    case CoverMode::FullHD: return CoverLayout(1920,1080,810,90);
+    default: return CoverLayout(720,576,576,0);
+  }
+}
+inline std::string CoverFilter(CoverMode mode) {
+  if(mode==CoverMode::SD)
+    return "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1";
+  const auto l=Layout(mode);
+  const std::string canvas=std::to_string(l.width)+":"+std::to_string(l.height);
+  const std::string small=std::to_string(l.width/4)+":"+std::to_string(l.height/4);
+  const std::string cover=std::to_string(l.coverSize)+":"+std::to_string(l.coverSize);
+  // Blur at quarter size, then upscale for an inexpensive ambient backdrop.
+  // The original cover remains sharp, uncropped, with replay-OSD clearance.
+  return "split=2[ambient][album];[ambient]scale="+small+
+    ":force_original_aspect_ratio=increase:force_divisible_by=2,crop="+small+
+    ",boxblur=16:2,eq=brightness=-0.18:saturation=0.7,scale="+canvas+
+    ":flags=bicubic,setsar=1[bg];[album]scale="+cover+
+    ":force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1[fg];"
+    "[bg][fg]overlay=(W-w)/2:"+std::to_string(l.top)+"+("+std::to_string(l.coverSize)+"-h)/2";
+}
+inline bool StillDimensions(const std::vector<unsigned char> &mpeg,int &width,int &height) {
+  if(mpeg.size()<7 || mpeg[0] || mpeg[1] || mpeg[2]!=1 || mpeg[3]!=0xb3) return false;
+  width=(mpeg[4]<<4)|(mpeg[5]>>4);
+  height=((mpeg[5]&15)<<8)|mpeg[6];
+  return width>0 && height>0;
+}
 struct ReplayArtworkResult {
   std::uint64_t id=0;
   std::vector<unsigned char> mpeg;
@@ -23,6 +58,7 @@ class ReplayArtworkWorker {
   struct Request {
     std::uint64_t id=0;
     std::string root,relative,fallback;
+    CoverMode mode=CoverMode::FullHD;
   };
   std::mutex mutex;
   std::condition_variable changed;
@@ -49,7 +85,7 @@ class ReplayArtworkWorker {
     }
   };
   bool Current(std::uint64_t id) const { return latest.load()==id; }
-  bool Convert(const Artwork &art,std::uint64_t id,std::vector<unsigned char> &out) {
+  bool Convert(const Artwork &art,std::uint64_t id,CoverMode mode,std::vector<unsigned char> &out) {
     Temp tmp;
     if(!Current(id) || !tmp.Create()) return false;
     int fd=open(tmp.input.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
@@ -66,11 +102,12 @@ class ReplayArtworkWorker {
     // Optional external converter; no shell, no user-derived options, no
     // network input. A private directory holds only this request's files.
     const char *format=art.mime=="image/png"?"png_pipe":art.mime=="image/jpeg"?"jpeg_pipe":"gif";
+    const auto filter=CoverFilter(mode);
     const char *args[]={"ffmpeg","-nostdin","-hide_banner","-loglevel","error",
       "-max_alloc","67108864","-protocol_whitelist","file,pipe","-threads","1",
       "-max_pixels","16777216","-f",format,"-i",tmp.input.c_str(),"-an","-filter_threads","1","-vf",
-      "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1",
-      "-frames:v","1","-c:v","mpeg2video","-pix_fmt","yuv420p","-r","25","-threads","1",
+      filter.c_str(),
+      "-frames:v","1","-c:v","mpeg2video","-q:v","2","-pix_fmt","yuv420p","-r","25","-threads","1",
       "-f","mpeg2video",tmp.output.c_str(),nullptr};
     char *argv[sizeof(args)/sizeof(args[0])];
     for(std::size_t i=0;i<sizeof(args)/sizeof(args[0]);++i) argv[i]=const_cast<char *>(args[i]);
@@ -107,8 +144,10 @@ class ReplayArtworkWorker {
       else ok=false;
     }
     close(fd);
-    ok=ok && offset==out.size() && Current(id) && out.size()>=4 &&
-      out[0]==0 && out[1]==0 && out[2]==1 && out[3]==0xb3;
+    int width=0,height=0;
+    const auto layout=Layout(mode);
+    ok=ok && offset==out.size() && Current(id) && StillDimensions(out,width,height) &&
+      width==layout.width && height==layout.height;
     if(!ok) out.clear();
     return ok;
   }
@@ -133,7 +172,15 @@ class ReplayArtworkWorker {
           if(realpath(request.fallback.c_str(),actual))
             found=ReadArtworkFile(actual,ArtworkOrigin::BackgroundFile,art);
         }
-        if(found && Current(request.id) && !Convert(art,request.id,result.mpeg)) result.mpeg.clear();
+        if(found && Current(request.id)) {
+          if(!Convert(art,request.id,request.mode,result.mpeg)) {
+            result.mpeg.clear();
+            // Conversion failure only: StillPicture returns void, so no
+            // reliable device-level auto-negotiation is possible.
+            if(request.mode!=CoverMode::SD && Current(request.id))
+              if(!Convert(art,request.id,CoverMode::SD,result.mpeg)) result.mpeg.clear();
+          }
+        }
       } catch(...) { result.mpeg.clear(); }
       {
         std::lock_guard<std::mutex> lock(mutex);
@@ -149,14 +196,14 @@ public:
   ~ReplayArtworkWorker() { Stop(); }
   ReplayArtworkWorker(const ReplayArtworkWorker&)=delete;
   ReplayArtworkWorker& operator=(const ReplayArtworkWorker&)=delete;
-  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="") {
+  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD) {
     std::lock_guard<std::mutex> lock(mutex);
     if(stopping || root.empty() || relative.empty()) return 0;
     if(!thread.joinable()) {
       try { thread=std::thread([this]{Run();}); } catch(...) { return 0; }
     }
     if(++next==0) ++next;
-    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback;
+    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode;
     latest=next; completed=ReplayArtworkResult(); ready=false;
     changed.notify_all();
     return next;

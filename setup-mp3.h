@@ -50,6 +50,9 @@ public:
   int EditorMode;
   int DisplayMode;
   int BackgrMode;
+#ifdef HAVE_MUSIC_LIBRARY
+  int CoverMode; // 0=SD, 1=HD, 2=Full HD
+#endif
   int MenuMode;
   int TargetLevel;
   int LimiterLevel;
