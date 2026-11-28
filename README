@@ -395,21 +395,31 @@ core recognizes JPEG, PNG and GIF signatures and returns up to 8 MiB of
 picture data. It prefers track sidecars, then cover/folder/front in the
 album directory, then embedded front covers (optional TagLib), then
 artist/background sidecars. Native catalog playback now uses this core
-when Background mode is set to Images. A separate lazy worker uses the
-optional ffmpeg executable in PATH to convert a selected cover to a
-720x576 MPEG-2 still picture, then the audio player forwards the completed
-bytes to the VDR device. A static fallback is displayed immediately on
-track change; absent/invalid cover, absent ffmpeg or failed conversion
+when Background mode is set to Images. In the MP3 plugin setup, Catalog
+cover resolution selects SD (720x576), HD (1280x720), or Full HD (1920x1080,
+the default for catalog playback). The persistent setting is CoverMode
+(0, 1, or 2). HD modes show an uncropped, centered album image up to 540
+or 810 pixels across on a dimmed, blurred cover-derived background with
+space below for the native replay OSD. SD keeps the classic black padding.
+A separate lazy worker uses optional ffmpeg on PATH to encode an MPEG-2
+still image; the audio player forwards completed bytes to the VDR device.
+HD conversion failure retries SD; StillPicture has no error return so
+device-level failure cannot automatically trigger SD. Select SD manually
+for an output device that cannot display HD. A static fallback is shown
+at track change; absent/invalid cover, absent ffmpeg or failed conversion
 leaves the fallback. The existing user-supplied default image is also
 considered if no local cover is found. Obsolete requests are cancelled,
 and conversion has a five-second child-process deadline. If playback
 is paused before the cover is ready, the completed image is delivered
 after resume. Classic playback retains its original image converter.
-The new path does not yet cache converted covers, provide library menu
-thumbnails, propagate the selected cover to graphTFT or perform remote
-lookups. No extra daemon. Returned image bytes and converter pixel count
+The worker retains one converted cover in memory, keyed by exact image
+bytes and resolution, so consecutive tracks with identical covers reuse
+the MPEG without another conversion. No persistent cache, library menu
+thumbnails, graphTFT propagation for the new path or remote lookups yet. No extra daemon. Returned image bytes and converter pixel count
 are bounded, but TagLib may allocate internally and blocked filesystem
-calls can still delay worker shutdown. Native still-picture delivery
-tests are in progress; physical WARPy rendering remains unverified.
+calls can still delay worker shutdown. Native SD still-picture delivery and worker cancellation tests passed.
+HD composition, all three output dimensions and native Full HD still-picture
+regressions have been added; see ROADMAP.md for verification status.
+Physical WARPy rendering remains unverified.
 Physical output, WARPy, unavailable NAS and broader playback-control
 regressions remain open.

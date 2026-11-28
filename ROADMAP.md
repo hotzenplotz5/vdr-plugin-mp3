@@ -129,6 +129,13 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - 9abb4556869e925362cb2d359599459c630cd99d: reset default image at track start and discard stale completion, standalone conversion/cancellation test. CI pending.
 - Intentional initial constraints: optional ffmpeg on PATH, 720x576 MPEG-2 (matching classic still-picture approach), no converted cache or menu artwork yet, no graphTFT update for new catalog path, paused completion shown on resume. Legacy image converter untouched. Physical WARPy output, slow/NAS filesystem shutdown, large library and seek/shuffle/repeat still need acceptance. No claim of fully native cover UI. No mandatory dependency, branch, gate or production installation.
 
+## Progress: modern HD replay cover (2026-11-28)
+- Prior HEAD 48949c39d4e6d4b1c586e314b62b61b2382cc805 [46165453074](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46165453074) completed 14/14, actual job 141041888874 confirms both native embedded/local cover still-picture hashes and full audio delivery. All four previous replay-artwork commits passed.
+- 5811224f1800aa38736e198189a3d0003543aba0: catalog-only persistent CoverMode, default Full HD 1920x1080, HD 1280x720 and SD 720x576; aspect-preserving foreground, ambient dark blurred backdrop, bottom clearance for native replay OSD; high-quality MPEG-2, validate actual sequence dimensions; on conversion failure retry SD. [46166043239](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46166043239) native pending. StillPicture returns void, no automatic output-device rejection detection.
+- 60dc50b890af6454ce32a614f21b0edd33f59d45: standalone all-mode dimensions and actual native StillPicture sequence header/hash checks for Full HD. [46166081428](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46166081428) standalone job 141043787367 passed, native pending.
+- df8e02f0c7da48be90299364d859c31ee548381a: one worker-owned exact-byte/mode conversion cache, independently decoded non-square cover foreground/ambient pixel tests, cache reuse test. CI pending.
+- Intentional choices: HD layout centered above lower native OSD, no title metadata baked into image, no remote lookup, optional ffmpeg; classic path unchanged. WARPy source could not be uniquely identified and physical output has not been tested. Device rejection needs manual SD setting; actual driver behavior is not proven by CI sink. No production install, new branch, mandatory dependencies or gates. Library menu thumbnails, graphTFT propagation and broader phase acceptance remain open.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
