@@ -3,6 +3,9 @@
  * Not built, installed or loaded by the normal plugin.
  */
 #include <atomic>
+#include <mutex>
+#include <string>
+#include <vdr/status.h>
 #include <vdr/device.h>
 #include <vdr/plugin.h>
 
@@ -30,7 +33,31 @@ public:
   }
 };
 
+class cTestMenuStatus : public cStatus {
+  std::mutex mutex;
+  std::string title,current;
+protected:
+  void OsdClear(void) override {
+    std::lock_guard<std::mutex> guard(mutex);
+    title.clear(); current.clear();
+  }
+  void OsdTitle(const char *text) override {
+    std::lock_guard<std::mutex> guard(mutex);
+    title=text?text:""; current.clear();
+  }
+  void OsdCurrentItem(const char *text,int) override {
+    std::lock_guard<std::mutex> guard(mutex);
+    current=text?text:"";
+  }
+public:
+  cString Snapshot() {
+    std::lock_guard<std::mutex> guard(mutex);
+    return cString::sprintf("%s|%s",title.c_str(),current.c_str());
+  }
+};
+
 class cPluginTestOutput : public cPlugin {
+  cTestMenuStatus status;
 public:
   const char *Version(void) override { return "0.1"; }
   const char *Description(void) override { return "CI audio sink, not a real output plugin"; }
@@ -39,6 +66,7 @@ public:
     return true;
   }
   cString SVDRPCommand(const char *command,const char *,int &) override {
+    if(!strcasecmp(command,"OSD")) return status.Snapshot();
     if(!strcasecmp(command,"BYTES"))
       return cString::sprintf("%llu %llu",pcmBytes.load(),nonZeroPcmBytes.load());
     return NULL;

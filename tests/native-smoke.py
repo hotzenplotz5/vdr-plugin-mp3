@@ -21,17 +21,18 @@ for name in ("sources.conf", "channels.conf"):
 (config / "setup.conf").write_text(
     "PrimaryDVB = 1\nmp3.BgrScan = 0\nmp3.BackgrMode = 0\n"
     "mp3.AudioOutMode = 0\nmp3.AbortAtEOL = 1\nmp3.EnqueueSongs = 0\n"
-    "mp3.InitLoopMode = 0\nmp3.InitShuffleMode = 0\n"
+    "mp3.InitLoopMode = 0\nmp3.InitShuffleMode = 0\nmp3.KeepSelect = 0\n"
 )
 formats = {"mp3": "libmp3lame", "flac": "flac", "ogg": "libvorbis",
            "opus": "libopus", "wav": "pcm_s16le"}
-for ext, codec in formats.items():
+for number, (ext, codec) in enumerate(formats.items(), 1):
     subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
          "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
          "-t", "2.2", "-ac", "2", "-c:a", codec,
          "-metadata", f"title=Native {ext}", "-metadata", "artist=CI artist",
-         str(audio / f"fixture.{ext}")], check=True)
+         "-metadata", "album=Native album", "-metadata", "album_artist=CI artist",
+         "-metadata", f"track={number}", str(audio / f"fixture.{ext}")], check=True)
 with socket.socket() as probe:
     probe.bind(("127.0.0.1", 0))
     port = probe.getsockname()[1]
@@ -100,6 +101,23 @@ with log_path.open("w") as log:
         assert code == 900, value
         return tuple(map(int, value.split(" ", 1)[1].split()))
 
+    def osd_contains(title, current=""):
+        code, result = command("PLUG mp3testoutput OSD")
+        assert code == 900, result
+        parts = result.split(" ", 1)[1].split("|", 1)
+        return parts[0] == title and (not current or current in parts[1])
+
+    def key(name):
+        code, result = command("HITK " + name)
+        assert code == 250, result
+
+    def open_library():
+        code, result = command("PLUG mp3 MAIN")
+        assert code == 250, result
+        wait_for("native MP3 root", lambda: osd_contains("MP3", "Music library"))
+        key("Ok")
+        wait_for("native library home", lambda: osd_contains("Music library", "Artists"))
+
     try:
         wait_for("SVDRP startup", ready, 40)
         first = scan()
@@ -126,6 +144,32 @@ with log_path.open("w") as log:
             wait_for(f"{ext} end of replay", lambda: command("PLUG mp3 CURR")[0] == 550)
             print(f"native playback {ext}: {after[0]-before[0]} PCM bytes, "
                   f"{after[1]-before[1]} nonzero bytes", flush=True)
+
+        # Drive the actual native OSD through VDR's remote-key interface.
+        # No test-only playback command is used.
+        open_library()
+        key("Down"); key("Down"); key("Down")
+        wait_for("all tracks selection", lambda: osd_contains("Music library", "All tracks"))
+        key("Ok")
+        wait_for("native track query", lambda: osd_contains("All tracks", "Native "))
+        key("Ok")
+        wait_for("native track details", lambda: osd_contains("Track details"))
+        before = bytes_received()
+        key("Blue")
+        wait_for("library track decoded PCM", lambda: bytes_received()[0]-before[0] > 50000)
+        wait_for("library track end", lambda: command("PLUG mp3 CURR")[0] == 550)
+        print("native library OSD track playback passed", flush=True)
+
+        open_library()
+        key("Down")
+        wait_for("album selection", lambda: osd_contains("Music library", "Albums"))
+        key("Ok")
+        wait_for("native album query", lambda: osd_contains("Albums", "Native album"))
+        before = bytes_received()
+        key("Blue")
+        wait_for("complete album PCM", lambda: bytes_received()[0]-before[0] >= 1800000, 40)
+        wait_for("album end", lambda: command("PLUG mp3 CURR")[0] == 550)
+        print("native library OSD complete album playback passed:", bytes_received()[0]-before[0], flush=True)
     finally:
         if process.poll() is None:
             process.terminate()
