@@ -1,0 +1,35 @@
+# VDR MP3 modernization roadmap
+
+Goal: a standalone VDR music center combining the existing player with Muggle-inspired library navigation. VDR-Suite remains an optional client.
+
+## Initial source inspection (2026-11-28)
+Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
+- version.h: release 0.10.5; HISTORY records GCC 11 fix in 0.10.4.
+- Makefile builds MP3 and MPlayer, uses VDR source-tree layout, libmad/libid3tag and optional libsndfile/libvorbisfile; OSS is opt-in. Preserve both targets.
+- decoder.c already detects sndfile, Vorbis and MP3 decoders (including streams). Actual FLAC/Opus support depends on library version and decoder behavior; verify playback before adding another decoder. decoder-snd.c currently falls back to filename/CDDB rather than reading normal sndfile tags.
+- decoder.h contains cSongInfo and threaded cInfoCache; existing id3info.cache is not a searchable music catalog. cPlayManager and background scan facilities exist; examine reuse and lifetime before extending.
+- README documents existing cover/background conversion and cache. Preserve this fallback, native replay UI, sources and playlists.
+- mp3.c already exports MP3-Play-v1 and MP3-Test-v1 and SVDRP PLAY/TEST/CURR. Extend, do not replace these contracts. Replay notifications in ShowProgress are not sufficient for a visibility-independent event contract.
+- README build instructions are historical; actual VDR 2.8.4 compatibility not verified. Initial inspection is partial; no build or runtime tests executed yet.
+
+## Phases
+| Phase | Deliverable | Status |
+|---|---|---|
+| MP3-0 | Rules, full source/upstream comparison, reproducible baseline builds | In progress |
+| MP3-1 | Verified modern VDR build, compatibility fixes, both plugin targets | Pending |
+| MP3-2 | Audio format matrix; extend only missing decoder/metadata capabilities | Pending |
+| MP3-3 | Optional local SQLite catalog, schema migrations, legacy fallback | Pending |
+| MP3-4 | Cancellable incremental scanner, source identity, tags, missing/removable source handling | Pending |
+| MP3-5 | Native OSD artist, album, genre and track navigation | Pending |
+| MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | Pending |
+| MP3-7 | Library search, global playlists/favorites; preserve classic playlists | Pending |
+| MP3-8 | Gapless and ReplayGain after baseline audio regression tests | Pending |
+| MP3-9 | Generic versioned catalog/playback services and visibility-independent events | Pending |
+| MP3-10 | Native OSD responsiveness and skin/output-plugin compatibility | Pending |
+| MP3-11 | Standalone packaging and regression acceptance (Ubuntu/yaVDR, MLD) | Pending |
+| MP3-12 | Optional Suite integration, Public API v1, remote backend transport and SSE | Pending |
+
+## Acceptance principles
+Build MP3 and MPlayer with default and optional dependency combinations; test native VDR without Suite first. Test playback, seeking, shuffle/repeat, playlist/config compatibility, existing services, shutdown and source removal. Library scans must not block OSD or playback, and disabling the library must preserve classic behavior. Test Unicode tags, compilations, duplicate albums, multi-disc albums, large libraries and unavailable NAS sources. Keep catalog state local and authoritative; personal Suite state is separate. No direct SQLite access by remote clients.
+
+Record exact source revisions, build commands, results and hardware/runtime limitations. Do not mark phases done based only on source inspection.
