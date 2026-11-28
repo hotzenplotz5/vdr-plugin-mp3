@@ -84,7 +84,8 @@ cSndDecoder::cSndDecoder(const char *Filename)
 ,file(Filename)
 ,info(&file)
 {
-  pcm=0; framebuff=0; playing=ready=false;
+  pcm=0; framebuff=0; playing=ready=run=reading=false;
+  deferedN=softCount=0; index=0;
 }
 
 cSndDecoder::~cSndDecoder()
@@ -96,7 +97,7 @@ bool cSndDecoder::Valid(void)
 {
   bool res=false;
   if(TryLock()) {
-    if(file.Open(false)) res=true;
+    if(playing || file.Open(false)) res=true;
     cDecoder::Unlock();
     }
   return res;
@@ -155,6 +156,7 @@ bool cSndDecoder::Clean(void)
   cThread::Cancel(3);
 
   buffMutex.Lock();
+  reading=false;
   if(!ready) { deferedN=-1; ready=true; }
   fgCond.Broadcast();
   buffMutex.Unlock();
@@ -204,10 +206,13 @@ void cSndDecoder::Action(void)
   buffMutex.Lock();
   while(run) {
     if(ready) bgCond.Wait(buffMutex);
-    if(!ready) {
+    if(run && !ready) {
+      reading=true;
       buffMutex.Unlock();
-      deferedN=file.Stream(framebuff,SF_SAMPLES);
+      sf_count_t n=file.Stream(framebuff,SF_SAMPLES);
       buffMutex.Lock();
+      deferedN=(int)n;
+      reading=false;
       ready=true; fgCond.Broadcast();
       }
     }
@@ -270,14 +275,22 @@ bool cSndDecoder::Skip(int Seconds, float bsecs)
   if(playing && file.sfi.seekable) {
     float fsecs=(float)Seconds-bsecs;
     sf_count_t frames=(sf_count_t)(fsecs*(float)file.sfi.samplerate);
-    sf_count_t newpos=file.Seek(0,true)+frames;
-    if(newpos>file.sfi.frames) newpos=file.sfi.frames-1;
-    if(newpos<0) newpos=0;
-    d(printf("snd: skip: secs=%d fsecs=%f frames=%lld current=%lld new=%lld\n",Seconds,fsecs,frames,file.Seek(0,true),newpos))
-
+    // Wait for the single outstanding read before touching its file handle.
     buffMutex.Lock();
+    while(reading) fgCond.Wait(buffMutex);
+    sf_count_t current=file.Seek(0,true);
+    if(current<0) {
+      buffMutex.Unlock();
+      cDecoder::Unlock();
+      return false;
+      }
+    // A ready buffer has been read but not consumed yet.
+    if(ready && deferedN>0) current-=deferedN;
+    sf_count_t newpos=current+frames;
+    if(newpos>file.sfi.frames) newpos=file.sfi.frames;
+    if(newpos<0) newpos=0;
     frames=file.Seek(newpos,false);
-    ready=false; bgCond.Broadcast();
+    if(frames>=0) { ready=false; bgCond.Broadcast(); }
     buffMutex.Unlock();
     if(frames>=0) {
       index=frames;
