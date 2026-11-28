@@ -289,8 +289,11 @@ A cancellation preserves completed batches. The worker may wait for a
 blocking filesystem or decoder operation before it can exit, including at
 VDR shutdown. The legacy ID3 cache purge no longer holds the shared cache
 lock during filesystem checks and retains entries on transient I/O or access
-errors. This does not make blocked filesystem operations interruptible or
-prove that an unmounted share is still present. Use responsive local test
+errors. Cache serialization snapshots the entries before writing to disk,
+so filesystem writes and fsync no longer hold the shared cache lock.
+Normalization metadata is retained on same-decoder updates, not carried
+over to a different decoder. This does not make blocked filesystem
+operations interruptible or prove that an unmounted share is still present. Use responsive local test
 sources for now.
 
 With the catalog configured and a UTF-8 locale, the MP3 main menu offers
@@ -330,8 +333,11 @@ Vorbis and Opus tag fixtures. The complete VDR 2.8.4 executable was built
 and loaded both plugins using --version. Native CI also starts VDR, scans
 five real audio files (then skips them on an incremental rescan), decodes
 MP3, FLAC, Vorbis, Opus and WAV through the VDR audio API into a test-only
-PCM sink and shuts down. New OSD integration tests exercise native track
-and album selection via remote keys; their results are not yet verified at
-documentation time. See ROADMAP.md for exact revisions and job logs.
+PCM sink and shuts down. Native OSD integration tests also passed for
+track details playback and complete album playback via remote keys (the
+album delivered exactly the sum of the five individually played tracks).
+Replay end reporting works even while the library menu is open.
+Additional cache-restart, dedicated libmad/Vorbis and pause/replacement
+regressions have been added; see ROADMAP.md for exact verification status.
 Physical output, WARPy, unavailable NAS and broader playback-control
 regressions remain open.
