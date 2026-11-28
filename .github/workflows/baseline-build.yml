@@ -93,7 +93,7 @@ jobs:
       - name: Install VDR and plugin build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev
+          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev ffmpeg python3
       - name: Build pinned VDR executable and both plugins
         run: |
           set -euo pipefail
@@ -117,3 +117,10 @@ jobs:
           grep -E 'NEEDED.*libsqlite3' "$RUNNER_TEMP/mp3-needed.txt"
           grep -E 'NEEDED.*libtag\.so' "$RUNNER_TEMP/mp3-needed.txt"
           if grep -E 'NEEDED.*(libsqlite3|libtag\.so)' "$RUNNER_TEMP/mplayer-needed.txt"; then exit 1; fi
+
+      - name: Exercise native catalog and decoder playback with test output device
+        run: |
+          set -euo pipefail
+          vdrdir="$RUNNER_TEMP/vdr-2.8.4"
+          g++ -std=c++17 -shared -fPIC -pthread -I"$vdrdir/include" -o "$RUNNER_TEMP/plugin-lib/libvdr-mp3testoutput.so.14" tests/native-output.c
+          python3 tests/native-smoke.py "$vdrdir" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-smoke"
