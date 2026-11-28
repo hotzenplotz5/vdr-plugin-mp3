@@ -21,7 +21,7 @@ struct Query {
 };
 struct QueryResult {
   std::uint64_t id=0;
-  bool ok=false;
+  bool ok=false,supportsFavorites=false;
   std::string error;
   std::vector<Track> tracks;
   std::vector<Group> groups;
@@ -63,6 +63,7 @@ class QueryWorker {
       result.error=catalog.Error();
       return result;
     }
+    result.supportsFavorites=catalog.SupportsFavorites();
     catalog.SetProgressHandler(1000,Cancellation::Check,&cancel);
     if(Cancellation::Check(&cancel)) { result.error="query cancelled"; return result; }
     const Query &q=request.query;

@@ -32,6 +32,7 @@
 #ifdef HAVE_MUSIC_LIBRARY
 #include <climits>
 #include "music-query.h"
+#include "music-favorites.h"
 #include "music-path.h"
 #endif
 #include "common.h"
@@ -1451,13 +1452,19 @@ static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks)
 }
 
 class cMenuMusicTrack : public cOsdMenu {
-  const mp3library::Track track;
+  mp3library::Track track;
+  const bool favoritesSupported;
+  std::function<bool(sqlite3_int64,bool)> editFavorite;
+  void Buttons() {
+    SetHelp(0,favoritesSupported?(track.favorite?tr("Remove favorite"):tr("Add favorite")):0,0,tr("Play"));
+  }
   void Field(const char *label,const std::string &value) {
     if(!value.empty()) Add(new cOsdItem((std::string(label)+": "+value).c_str(),osUnknown,false));
   }
 public:
-  explicit cMenuMusicTrack(const mp3library::Track &track)
-    :cOsdMenu(tr("Track details")),track(track) {
+  cMenuMusicTrack(const mp3library::Track &track,bool supports,
+                   std::function<bool(sqlite3_int64,bool)> edit)
+    :cOsdMenu(tr("Track details")),track(track),favoritesSupported(supports),editFavorite(edit) {
     Field(tr("Title"),track.title);
     Field(tr("Artist"),track.artist);
     Field(tr("Album"),track.album);
@@ -1473,9 +1480,22 @@ public:
     }
     Field(tr("Source"),track.source);
     Field(tr("File"),track.path);
-    SetHelp(0,0,0,tr("Play"));
+    Buttons();
+  }
+  bool ApplyFavorite(const mp3library::FavoriteResult &result) {
+    if(result.id!=track.id) return false;
+    if(result.ok) {
+      track.favorite=result.favorite;
+      Buttons();
+      SetStatus(track.favorite?tr("Favorite saved"):tr("Favorite removed"));
+    } else SetStatus(result.error.c_str());
+    return true;
   }
   virtual eOSState ProcessKey(eKeys Key) {
+    if(Key==kGreen && favoritesSupported) {
+      SetStatus(editFavorite(track.id,!track.favorite)?tr("Saving favorite..."):tr("Favorite edit busy"));
+      return osContinue;
+    }
     if(Key==kBlue || Key==kOk) {
       if(LibraryPlayTracks({track})) {
         if(!MP3Setup.KeepSelect) return osEnd;
@@ -1510,6 +1530,8 @@ class cMenuMusicLibrary : public cOsdMenu {
   cMenuMusicLibrary *&active;
   std::function<bool(bool)> startScan;
   ScanWorker &scanWorker;
+  mp3library::FavoriteWorker &favoriteWorker;
+  bool reloadFavorites=false;
   std::vector<View> history;
   View view;
   Result rows;
@@ -1523,19 +1545,20 @@ class cMenuMusicLibrary : public cOsdMenu {
   }
   void Home(bool display=true) {
     CancelQuery();
-    home=true; hasNext=false; history.clear(); rows=Result();
+    home=true; hasNext=false; reloadFavorites=false; history.clear(); rows=Result();
     Clear(); SetTitle(tr("Music library"));
     Add(new cOsdItem(tr("Artists")));
     Add(new cOsdItem(tr("Albums")));
     Add(new cOsdItem(tr("Genres")));
     Add(new cOsdItem(tr("All tracks")));
     Add(new cOsdItem(tr("Search music")));
+    Add(new cOsdItem(tr("Favorites")));
     SetHelp(tr("Scan"),tr("Full scan"),tr("Cancel scan"),tr("Scan status"));
     if(display) Display();
   }
   void Load() {
     CancelQuery();
-    home=false; hasNext=false; rows=Result();
+    home=false; hasNext=false; reloadFavorites=false; rows=Result();
     view.query.limit=PageSize+1;
     Clear(); SetTitle(view.title.c_str());
     request=worker.Submit(db,view.query);
@@ -1597,14 +1620,25 @@ class cMenuMusicLibrary : public cOsdMenu {
   }
 public:
   cMenuMusicLibrary(const std::string &path,mp3library::QueryWorker &reader,
-                    cMenuMusicLibrary *&menu,std::function<bool(bool)> scan,ScanWorker &scanner)
-    :cOsdMenu(tr("Music library")),db(path),worker(reader),active(menu),startScan(scan),scanWorker(scanner) {
+                    cMenuMusicLibrary *&menu,std::function<bool(bool)> scan,ScanWorker &scanner,
+                    mp3library::FavoriteWorker &favorites)
+    :cOsdMenu(tr("Music library")),db(path),worker(reader),active(menu),startScan(scan),scanWorker(scanner),favoriteWorker(favorites) {
     active=this;
     Home(false);
   }
   virtual ~cMenuMusicLibrary() {
     CancelQuery();
     if(active==this) active=nullptr;
+  }
+  void FavoriteChanged(const mp3library::FavoriteResult &result) {
+    if(result.ok) {
+      for(auto &track:rows.tracks) if(track.id==result.id) track.favorite=result.favorite;
+      if(!home && view.query.favoritesOnly) reloadFavorites=true;
+    }
+    if(HasSubMenu()) {
+      auto *detail=dynamic_cast<cMenuMusicTrack*>(SubMenu());
+      if(detail) detail->ApplyFavorite(result);
+    } else if(reloadFavorites) Load();
   }
   // Called on the VDR main thread for a completed worker event only.
   void Deliver() {
@@ -1656,6 +1690,7 @@ public:
         Search();
         return osContinue;
       }
+      if(!HasSubMenu() && reloadFavorites) { Load(); return osContinue; }
       return state;
     }
     if(Key==kBack && !home) {
@@ -1674,6 +1709,7 @@ public:
             case 2: Open(Query::Kind::Genres,tr("Genres")); break;
             case 3: Open(Query::Kind::Tracks,tr("All tracks")); break;
             case 4: return AddSubMenu(new cMenuMusicSearch(searchTerm));
+            case 5: view=View(); view.query.favoritesOnly=true; view.title=tr("Favorites"); Load(); break;
             default: break;
           }
           return osContinue;
@@ -1711,7 +1747,8 @@ public:
         if(rows.ok && Current()>=0 && Current()<PageSize) {
           const std::size_t i=static_cast<std::size_t>(Current());
           if(view.query.kind==Query::Kind::Tracks && i<rows.tracks.size())
-            return AddSubMenu(new cMenuMusicTrack(rows.tracks[i]));
+            return AddSubMenu(new cMenuMusicTrack(rows.tracks[i],rows.supportsFavorites,
+              [this](sqlite3_int64 id,bool favorite){return favoriteWorker.Submit(db,id,favorite);}));
           if(view.query.kind!=Query::Kind::Tracks && i<rows.groups.size())
             OpenGroup(rows.groups[i]);
         }
@@ -1727,10 +1764,12 @@ class cMenuMP3Root : public cOsdMenu {
   cMenuMusicLibrary *&active;
   std::function<bool(bool)> startScan;
   mp3library::Worker &scanner;
+  mp3library::FavoriteWorker &favorites;
 public:
   cMenuMP3Root(const std::string &path,mp3library::QueryWorker &query,
-               cMenuMusicLibrary *&menu,std::function<bool(bool)> scan,mp3library::Worker &worker)
-    :cOsdMenu(tr("MP3")),db(path),reader(query),active(menu),startScan(scan),scanner(worker) {
+               cMenuMusicLibrary *&menu,std::function<bool(bool)> scan,mp3library::Worker &worker,
+               mp3library::FavoriteWorker &edits)
+    :cOsdMenu(tr("MP3")),db(path),reader(query),active(menu),startScan(scan),scanner(worker),favorites(edits) {
     Add(new cOsdItem(tr("Music library")));
     Add(new cOsdItem(tr("Classic browser and playlists")));
   }
@@ -1738,7 +1777,7 @@ public:
     if(HasSubMenu()) return cOsdMenu::ProcessKey(Key);
     eOSState state=cOsdMenu::ProcessKey(Key);
     if(state==osUnknown && Key==kOk) {
-      if(Current()==0) return AddSubMenu(new cMenuMusicLibrary(db,reader,active,startScan,scanner));
+      if(Current()==0) return AddSubMenu(new cMenuMusicLibrary(db,reader,active,startScan,scanner,favorites));
       if(Current()==1) return AddSubMenu(new cMenuMP3);
     }
     return state;
@@ -1757,6 +1796,7 @@ private:
   std::string libraryDb;
   mp3library::Worker libraryWorker;
   mp3library::QueryWorker libraryQuery;
+  mp3library::FavoriteWorker libraryFavorites;
   cMenuMusicLibrary *libraryMenu=nullptr; // owner-thread only
   bool StartLibraryScan(bool force);
 #endif
@@ -1795,6 +1835,7 @@ cPluginMp3::~cPluginMp3()
 #ifdef HAVE_MUSIC_LIBRARY
   libraryQuery.Stop();
   libraryWorker.Stop();
+  libraryFavorites.Stop();
 #endif
   delete mgr;
   mgr=0;
@@ -2039,12 +2080,20 @@ void cPluginMp3::Stop(void)
 {
   libraryQuery.Stop();
   libraryWorker.Stop();
+  libraryFavorites.Stop();
 }
 
 void cPluginMp3::MainThreadHook(void)
 {
   // VDR supplies the owner-thread dispatch point. No timer, scanner or SQL
   // polling here: only consume a worker completion event when present.
+  if(libraryFavorites.HasCompletion()) {
+    mp3library::FavoriteResult result;
+    if(libraryFavorites.Take(result)) {
+      if(!result.ok) esyslog("mp3: favorite edit failed: %s",result.error.c_str());
+      if(libraryMenu) libraryMenu->FavoriteChanged(result);
+    }
+  }
   if(libraryMenu && libraryQuery.HasCompletion()) libraryMenu->Deliver();
 }
 #endif
@@ -2064,7 +2113,7 @@ cOsdObject *cPluginMp3::MainMenuAction(void)
 #ifdef HAVE_MUSIC_LIBRARY
   if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable())
     return new cMenuMP3Root(libraryDb,libraryQuery,libraryMenu,
-      [this](bool force){return StartLibraryScan(force);},libraryWorker);
+      [this](bool force){return StartLibraryScan(force);},libraryWorker,libraryFavorites);
 #endif
   return new cMenuMP3;
 }

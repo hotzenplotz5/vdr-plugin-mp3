@@ -494,3 +494,24 @@ msgstr "Abbruch angefordert"
 
 msgid "Classic browser and playlists"
 msgstr "Klassischer Dateibrowser und Wiedergabelisten"
+
+msgid "Favorites"
+msgstr "Favoriten"
+
+msgid "Add favorite"
+msgstr "Als Favorit speichern"
+
+msgid "Remove favorite"
+msgstr "Favorit entfernen"
+
+msgid "Favorite saved"
+msgstr "Favorit gespeichert"
+
+msgid "Favorite removed"
+msgstr "Favorit entfernt"
+
+msgid "Saving favorite..."
+msgstr "Favorit wird gespeichert..."
+
+msgid "Favorite edit busy"
+msgstr "Favoritenänderung läuft bereits"

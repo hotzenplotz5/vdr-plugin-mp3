@@ -76,6 +76,8 @@ jobs:
           "$RUNNER_TEMP/music-worker-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-query-test.c -lsqlite3 -o "$RUNNER_TEMP/music-query-test"
           "$RUNNER_TEMP/music-query-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-favorites-test.c -lsqlite3 -o "$RUNNER_TEMP/music-favorites-test"
+          "$RUNNER_TEMP/music-favorites-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-path-test.c -o "$RUNNER_TEMP/music-path-test"
           "$RUNNER_TEMP/music-path-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-tags-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-tags-test"
