@@ -385,8 +385,8 @@ that no PCM is sent while paused and that replacement sends only the new
 track's PCM. Native favorites storage, playback, restart persistence and
 removal passed. Standalone playlist create/append/reorder/rename/remove/delete,
 rollback and persistence tests passed. Native playlist creation, playback,
-restart persistence and removal also passed; the extended two-track
-reorder regression is being verified. Unicode-enabled native builds and
+restart persistence and removal also passed, including the extended
+two-track native reorder and persistent order regression. Unicode-enabled native builds and
 ASCII/Unicode standalone catalog tests passed. See ROADMAP.md
 for exact revisions and verification status.
 
@@ -394,9 +394,22 @@ Artwork development: the new standalone local/embedded artwork extraction
 core recognizes JPEG, PNG and GIF signatures and returns up to 8 MiB of
 picture data. It prefers track sidecars, then cover/folder/front in the
 album directory, then embedded front covers (optional TagLib), then
-artist/background sidecars. It is not yet wired to the OSD or replay
-display. Existing classic replay artwork remains unchanged. No remote
-artwork lookups are performed. Signature checks are not full image decoding;
-TagLib may allocate tag data internally before the output-size check.
+artist/background sidecars. Native catalog playback now uses this core
+when Background mode is set to Images. A separate lazy worker uses the
+optional ffmpeg executable in PATH to convert a selected cover to a
+720x576 MPEG-2 still picture, then the audio player forwards the completed
+bytes to the VDR device. A static fallback is displayed immediately on
+track change; absent/invalid cover, absent ffmpeg or failed conversion
+leaves the fallback. The existing user-supplied default image is also
+considered if no local cover is found. Obsolete requests are cancelled,
+and conversion has a five-second child-process deadline. If playback
+is paused before the cover is ready, the completed image is delivered
+after resume. Classic playback retains its original image converter.
+The new path does not yet cache converted covers, provide library menu
+thumbnails, propagate the selected cover to graphTFT or perform remote
+lookups. No extra daemon. Returned image bytes and converter pixel count
+are bounded, but TagLib may allocate internally and blocked filesystem
+calls can still delay worker shutdown. Native still-picture delivery
+tests are in progress; physical WARPy rendering remains unverified.
 Physical output, WARPy, unavailable NAS and broader playback-control
 regressions remain open.

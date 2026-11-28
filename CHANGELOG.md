@@ -4,6 +4,14 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Asynchronous native catalog replay artwork (MP3-6)
+
+- Clear stale cover on track transition, test worker cancellation and real MPEG conversion ([9abb455](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9abb4556869e925362cb2d359599459c630cd99d)); CI pending.
+- Keep pending cover through audio-buffer drain, restrict converter demuxer/pixel count, add native device hash and full PCM checks for embedded and local covers ([427fcad](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/427fcadf6cf74b71f7f6f5ad6882464c51868c7f)); CI pending.
+- Connect optional catalog replay artwork to existing Images mode via a plugin-owned cancellable worker, optional ffmpeg executable, private temporary files and VDR StillPicture API; preserve classic image path ([018a822](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/018a822bc6aec69b8451bf066ddd965291add2d9)); CI pending. Physical output not verified.
+- Verified prior artwork extraction and native two-track reorder/persistence on 2bf9c34, CI 14/14, actual native and catalog logs checked.
+
+
 ### 2026-11-28 — Artwork extraction groundwork (MP3-6)
 
 - Real generated PNG roundtrip fixture for embedded covers in audio files; require absolute source path ([fca5645](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fca5645cca249fbe1118a78ed275b447033b06ed)); CI pending.

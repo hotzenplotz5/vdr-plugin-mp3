@@ -122,6 +122,13 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - fca5645cca249fbe1118a78ed275b447033b06ed: use actual generated 32x32 PNG in audio tag roundtrip tests; require absolute source path. [46163167595](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46163167595) pending.
 - This is not yet a native OSD/replay artwork implementation. Returned data is bounded, not TagLib internal allocation or blocked filesystem latency; signature recognition does not prove decodability. Next: plugin-owned artwork worker, native display/cache integration without decoder blocking, optional online cover lookup only after local path is verified. Existing legacy image behavior unchanged. Extended native playlist reorder verification remains pending.
 
+## Progress: asynchronous native replay artwork (2026-11-28)
+- Prior HEAD 2bf9c347e1475d410635a8f1907454d6fd9c4bab [46163215232](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46163215232) 14/14; actual catalog job 141034941249 confirms local artwork plus embedded MP3, FLAC, Vorbis and Opus real PNG roundtrip. Native job 141034941485 confirms two-track creation, reorder, full playback and persistent order across restart/removal. All seven most recent prior runs passed.
+- 018a822bc6aec69b8451bf066ddd965291add2d9: plugin-owned lazy ReplayArtworkWorker, latest request wins, separate cover file/tag extraction and ffmpeg conversion via posix_spawnp, private temporary directory, bounded result and five-second child deadline, catalog-only replay Images path forwards completed MPEG bytes to VDR device. No conversion on OSD or decoder thread. [46165303490](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46165303490) pending.
+- 427fcadf6cf74b71f7f6f5ad6882464c51868c7f: preserve request through decoded audio drain, explicit demuxer/pixel limit and real native test sink StillPicture hash against expected MPEG, with full PCM accounting for embedded and local cover. [46165357744](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46165357744) pending.
+- 9abb4556869e925362cb2d359599459c630cd99d: reset default image at track start and discard stale completion, standalone conversion/cancellation test. CI pending.
+- Intentional initial constraints: optional ffmpeg on PATH, 720x576 MPEG-2 (matching classic still-picture approach), no converted cache or menu artwork yet, no graphTFT update for new catalog path, paused completion shown on resume. Legacy image converter untouched. Physical WARPy output, slow/NAS filesystem shutdown, large library and seek/shuffle/repeat still need acceptance. No claim of fully native cover UI. No mandatory dependency, branch, gate or production installation.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
