@@ -73,6 +73,21 @@ public:
     if(!ok) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); Close(); }
     return ok;
   }
+  // Readers must not create or migrate a database. Open only an initialized
+  // local catalog of the supported schema; use this on a background thread.
+  bool OpenReadOnly(const std::string &path) {
+    Close(); error.clear();
+    if(path.empty()) return Fail("empty catalog path");
+    if(sqlite3_open_v2(path.c_str(),&db,SQLITE_OPEN_READONLY,nullptr)!=SQLITE_OK) {
+      Fail(db ? sqlite3_errmsg(db) : "cannot open catalog"); Close(); return false;
+    }
+    sqlite3_busy_timeout(db,1000);
+    sqlite3_int64 id=0,version=0;
+    bool ok=Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
+    if(ok && (id!=1447907920 || version!=2)) ok=Fail("unsupported catalog identity or schema version");
+    if(!ok) Close();
+    return ok;
+  }
   bool Upsert(const Track &t) {
     error.clear();
     if(!db) return Fail("catalog not open");

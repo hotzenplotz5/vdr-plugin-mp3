@@ -53,6 +53,16 @@ int main() {
   assert(groups[0].artist=="Various Artists" && groups[0].count==2);
   assert(c.List(groups[0].source,"",groups[0].name,"","",10,0,rows,&groups[0].artist) && rows.size()==2);
   assert(!c.Groups(mp3library::GroupKind::Album,"",0,0,groups));
+  // A separate read-only connection can browse an existing catalog without
+  // creating a database, taking a write transaction or changing any rows.
+  mp3library::Catalog reader;
+  assert(reader.OpenReadOnly(path));
+  assert(reader.Count(n) && n==3);
+  assert(reader.List("nas","","","","",10,0,rows) && rows.size()==1);
+  assert(reader.Groups(mp3library::GroupKind::Artist,"",10,0,groups) && groups.size()==1);
+  assert(!reader.Upsert(extra));
+  assert(!reader.ApplyBatch({extra}));
+  reader.Close();
   c.Close(); assert(c.Open(path)); assert(c.Count(n) && n==3); c.Close();
   assert(sqlite3_open(path,&db)==SQLITE_OK);
   s=nullptr;
@@ -61,12 +71,13 @@ int main() {
   assert(std::string((const char*)sqlite3_column_text(s,1))=="Updated");
   assert(sqlite3_column_int64(s,2)==12345678901LL); sqlite3_finalize(s);
   assert(sqlite3_exec(db,"PRAGMA user_version=99",nullptr,nullptr,nullptr)==SQLITE_OK);
-  sqlite3_close(db); assert(!c.Open(path)); unlink(path);
+  sqlite3_close(db); assert(!reader.OpenReadOnly(path)); assert(!c.Open(path)); unlink(path);
+  assert(!reader.OpenReadOnly(path)); assert(access(path,F_OK)!=0);
   char foreign[]="/tmp/vdr-mp3-foreign-test-XXXXXX";
   fd=mkstemp(foreign); assert(fd>=0); close(fd);
   assert(sqlite3_open(foreign,&db)==SQLITE_OK);
   assert(sqlite3_exec(db,"CREATE TABLE unrelated(value TEXT)",nullptr,nullptr,nullptr)==SQLITE_OK);
-  sqlite3_close(db); assert(!c.Open(foreign)); unlink(foreign);
+  sqlite3_close(db); assert(!reader.OpenReadOnly(foreign)); assert(!c.Open(foreign)); unlink(foreign);
   // Explicit version 1 fixture, matching the original catalog schema.
   char legacy[]="/tmp/vdr-mp3-v1-test-XXXXXX";
   fd=mkstemp(legacy); assert(fd>=0); close(fd);
@@ -79,7 +90,9 @@ int main() {
     "PRAGMA application_id=1447907920; PRAGMA user_version=1;";
   assert(sqlite3_exec(db,v1,nullptr,nullptr,nullptr)==SQLITE_OK);
   sqlite3_close(db);
+  assert(!reader.OpenReadOnly(legacy)); // no implicit migration from a reader
   assert(c.Open(legacy)); assert(c.Count(n) && n==1);
+  assert(reader.OpenReadOnly(legacy)); assert(reader.Count(n) && n==1); reader.Close();
   bool current=true;
   assert(c.IsCurrent("nas","old.flac","fp1",current) && !current);
   assert(c.List("nas","","","","",10,0,rows) && rows[0].id==42);
