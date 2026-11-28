@@ -31,6 +31,9 @@
 ### uncomment the following line, if you don't have libvorbisfile installed
 #WITHOUT_LIBVORBISFILE=1
 
+### opt in to the experimental native SQLite music library (libsqlite3-dev)
+#WITH_MUSIC_LIBRARY=1
+
 ### uncomment the following line, if you want OSS sound output
 #WITH_OSS_OUTPUT=1
 
@@ -110,6 +113,14 @@ OBJS     = $(PLUGIN).o $(COM_OBJS)\
             decoder.o decoder-mp3.o decoder-mp3-stream.o decoder-snd.o \
             decoder-ogg.o decoder-ogg-stream.o compat.o
 LIBS     = -lmad -lid3tag
+
+ifeq ($(WITH_MUSIC_LIBRARY),1)
+  ifndef WITHOUT_MP3
+    DEFINES += -DHAVE_MUSIC_LIBRARY
+    LIBS    += -lsqlite3 -pthread
+    CXXFLAGS += -pthread
+  endif
+endif
 
 ifndef WITHOUT_LIBSNDFILE
   LIBS    += -lsndfile
