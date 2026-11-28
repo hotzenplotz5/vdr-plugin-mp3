@@ -7,6 +7,9 @@ Chronological development history of this fork, newest changes first. Times are 
 ### 2026-11-28 — Documentation
 
 - Maintain this changelog, the README and the roadmap alongside development. The original upstream HISTORY remains intact.
+- Establish the changelog from all 37 development commits ([8657282](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/86572822d32824522036cde38498697398cb4091)).
+- Require ongoing documentation maintenance in AGENTS.md ([ab3fa8d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ab3fa8d370ef7ba0cea4e0a220ec6113bd588a62)).
+- Clarify the current experimental status and documentation links in README ([321df2b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/321df2bb1c7f7597dcb1c6a4614c5beff71b029e)).
 
 ### 2026-11-28 — Native catalog integration and scan controls (MP3-4)
 
