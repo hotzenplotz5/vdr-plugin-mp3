@@ -16,6 +16,12 @@ struct Track {
   sqlite3_int64 durationMs=0, size=0, mtime=0;
 };
 
+enum class GroupKind { Artist, Album, Genre };
+struct Group {
+  std::string name, artist, source;
+  sqlite3_int64 count=0;
+};
+
 class Catalog {
   sqlite3 *db=nullptr;
   std::string error;
@@ -107,7 +113,7 @@ public:
   bool List(const std::string &source, const std::string &artist,
             const std::string &album, const std::string &genre,
             const std::string &search, int limit, int offset,
-            std::vector<Track> &out) {
+            std::vector<Track> &out, const std::string &albumArtist="") {
     error.clear(); out.clear();
     if(!db) return Fail("catalog not open");
     if(limit<1 || limit>512 || offset<0) return Fail("invalid page");
@@ -115,13 +121,15 @@ public:
       "WHERE (?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
       "AND (?5='' OR instr(lower(title),lower(?5))>0 OR instr(lower(artist),lower(?5))>0 "
       "OR instr(lower(album),lower(?5))>0 OR instr(lower(album_artist),lower(?5))>0) "
-      "ORDER BY album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id LIMIT ?6 OFFSET ?7";
+      "AND (?8='' OR COALESCE(NULLIF(album_artist,''),artist)=?8) "
+      "ORDER BY COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id LIMIT ?6 OFFSET ?7";
     sqlite3_stmt *s=nullptr;
     if(sqlite3_prepare_v2(db,sql,-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
     const std::string *filters[]={&source,&artist,&album,&genre,&search};
     bool ok=true;
     for(int i=0;i<5 && ok;i++) ok=sqlite3_bind_text(s,i+1,filters[i]->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
-    if(ok) ok=sqlite3_bind_int(s,6,limit)==SQLITE_OK && sqlite3_bind_int(s,7,offset)==SQLITE_OK;
+    if(ok) ok=sqlite3_bind_int(s,6,limit)==SQLITE_OK && sqlite3_bind_int(s,7,offset)==SQLITE_OK
+      && sqlite3_bind_text(s,8,albumArtist.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     int rc=SQLITE_ERROR;
     if(ok) while((rc=sqlite3_step(s))==SQLITE_ROW) {
       Track t; t.id=sqlite3_column_int64(s,0);
@@ -133,6 +141,47 @@ public:
       t.disc=sqlite3_column_int(s,8); t.number=sqlite3_column_int(s,9); t.year=sqlite3_column_int(s,10);
       t.durationMs=sqlite3_column_int64(s,11); t.size=sqlite3_column_int64(s,12); t.mtime=sqlite3_column_int64(s,13);
       out.push_back(t);
+    }
+    ok=ok && rc==SQLITE_DONE;
+    if(!ok) { Fail(sqlite3_errmsg(db)); out.clear(); }
+    sqlite3_finalize(s);
+    return ok;
+  }
+  // Albums are grouped by source and effective album artist to avoid
+  // merging unrelated albums with the same name. Compilation tags win.
+  bool Groups(GroupKind kind, const std::string &source, int limit, int offset,
+              std::vector<Group> &out) {
+    error.clear(); out.clear();
+    if(!db) return Fail("catalog not open");
+    if(limit<1 || limit>512 || offset<0) return Fail("invalid page");
+    const char *sql=nullptr;
+    switch(kind) {
+      case GroupKind::Artist:
+        sql="SELECT artist,'','',count(*) FROM tracks WHERE artist<>'' AND (?1='' OR source=?1) "
+          "GROUP BY artist ORDER BY artist COLLATE NOCASE,artist LIMIT ?2 OFFSET ?3"; break;
+      case GroupKind::Genre:
+        sql="SELECT genre,'','',count(*) FROM tracks WHERE genre<>'' AND (?1='' OR source=?1) "
+          "GROUP BY genre ORDER BY genre COLLATE NOCASE,genre LIMIT ?2 OFFSET ?3"; break;
+      case GroupKind::Album:
+        sql="SELECT album,COALESCE(NULLIF(album_artist,''),artist),source,count(*) FROM tracks "
+          "WHERE album<>'' AND (?1='' OR source=?1) GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "
+          "ORDER BY album COLLATE NOCASE,album,2 COLLATE NOCASE,2,source LIMIT ?2 OFFSET ?3"; break;
+      default: return Fail("invalid group kind");
+    }
+    sqlite3_stmt *s=nullptr;
+    if(sqlite3_prepare_v2(db,sql,-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
+    bool ok=sqlite3_bind_text(s,1,source.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK
+      && sqlite3_bind_int(s,2,limit)==SQLITE_OK && sqlite3_bind_int(s,3,offset)==SQLITE_OK;
+    int rc=SQLITE_ERROR;
+    if(ok) while((rc=sqlite3_step(s))==SQLITE_ROW) {
+      Group g;
+      std::string *fields[]={&g.name,&g.artist,&g.source};
+      for(int i=0;i<3;i++) {
+        const unsigned char *v=sqlite3_column_text(s,i);
+        if(v) *fields[i]=reinterpret_cast<const char*>(v);
+      }
+      g.count=sqlite3_column_int64(s,3);
+      out.push_back(g);
     }
     ok=ok && rc==SQLITE_DONE;
     if(!ok) { Fail(sqlite3_errmsg(db)); out.clear(); }
