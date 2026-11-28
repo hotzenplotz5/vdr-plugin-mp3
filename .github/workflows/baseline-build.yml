@@ -13,6 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        vdr: ['2.6.0', '2.8.4']
         options: [default, minimal, mp3-only, mplayer-only, music-library]
     steps:
       - uses: actions/checkout@v4
@@ -22,10 +23,20 @@ jobs:
           sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev
           dpkg-query -W vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev
           grep -E 'define (VDRVERSION|APIVERSION)' /usr/include/vdr/config.h
+      - name: Prepare pinned VDR 2.8.4 source
+        if: matrix.vdr == '2.8.4'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev
+          git clone --depth 1 --branch 2.8.4 https://github.com/vdr-projects/vdr.git "$RUNNER_TEMP/vdr-2.8.4"
+          test "$(git -C "$RUNNER_TEMP/vdr-2.8.4" rev-parse HEAD)" = 241c3f24d5af215536032f30c0cdb745e2d832e7
+          grep -E 'define (VDRVERSION|APIVERSION)' "$RUNNER_TEMP/vdr-2.8.4/config.h"
+          make -C "$RUNNER_TEMP/vdr-2.8.4" include-dir
       - name: Build without installation
         shell: bash
         env:
           VARIANT: ${{ matrix.options }}
+          VDR_TARGET: ${{ matrix.vdr }}
         run: |
           set -euo pipefail
           args=()
@@ -37,7 +48,10 @@ jobs:
             music-library) args+=(WITH_MUSIC_LIBRARY=1 WITHOUT_MPLAYER=1) ;;
           esac
           mkdir -p "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/plugin-locale"
-          make -j2 all VDRDIR=/usr LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" "${args[@]}"
+          vdrdir=/usr
+          if [[ "$VDR_TARGET" == 2.8.4 ]]; then vdrdir="$RUNNER_TEMP/vdr-2.8.4"; fi
+          test "$(awk '/^#define VDRVERSION / {gsub(/"/, "", $3); print $3}' "$vdrdir/include/vdr/config.h")" = "$VDR_TARGET"
+          make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" "${args[@]}"
           if [[ "$VARIANT" != mplayer-only ]]; then test -s libvdr-mp3.so; fi
           if [[ "$VARIANT" != mp3-only && "$VARIANT" != music-library ]]; then test -s libvdr-mplayer.so; fi
           ls -l "$RUNNER_TEMP/plugin-lib"
