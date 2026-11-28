@@ -87,7 +87,7 @@ private:
   //
   cMutex buffMutex;
   cCondVar fgCond, bgCond;
-  bool run, ready;
+  bool run, ready, reading;
   int *framebuff, deferedN, softCount;
   //
   void Init(void);
