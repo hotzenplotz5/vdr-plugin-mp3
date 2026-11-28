@@ -23,6 +23,7 @@
 #define ___DVB_MP3_H
 
 #include <atomic>
+#include <deque>
 #include <thread>
 #include <vdr/thread.h>
 #include <vdr/player.h>
@@ -109,26 +110,36 @@ extern cPlayManager *mgr;
 class cMP3Player : public cPlayer, cThread {
 friend class cOutputDvb;
 private:
-  bool active, started;
+  std::atomic<bool> active, runRequested;
+  bool started;
+  std::thread playerWorker;
   cRingBufferFrame *ringBuffer;
   cMutex playModeMutex;
   cCondVar playModeCond;
+  enum eCommand { cmdPlay, cmdPause, cmdRestart, cmdSkip };
+  struct Command { eCommand type; int seconds; };
+  std::deque<Command> commands;
 //
-  int playindex, total;
+  std::atomic<int> playindex, total;
   cDecoder *decoder;
   cOutput *output;
   cFrame *rframe, *pframe;
   enum ePlayMode { pmPlay, pmStopped, pmPaused, pmStartup };
-  ePlayMode playMode;
+  std::atomic<ePlayMode> playMode;
   enum eState { msStart, msStop, msDecode, msNormalize, msResample, msOutput, msError, msEof, msWait, msRestart };
   eState state;
-  bool levelgood, isStream;
+  bool levelgood;
+  std::atomic<bool> isStream;
   unsigned int dvbSampleRate;
 //
   void Empty(void);
-  void StopPlay(void);
   void SetPlayMode(ePlayMode mode);
-  void WaitPlayMode(ePlayMode mode, bool inv);
+  void Request(eCommand command,int seconds=0);
+  void RequestStop(void);
+  void ApplyCommands(void);
+  void DoPlay(void);
+  void DoPause(void);
+  void DoSkip(int seconds);
 protected:
   virtual void Activate(bool On);
   virtual void Action(void);

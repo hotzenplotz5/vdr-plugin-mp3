@@ -309,6 +309,8 @@ bool cMP3Control::SetPlayList(cPlayList *plist)
     // add songs to running playlist
     if(!MP3Setup.EnqueueSongs) mgr->Flush();
     mgr->Add(plist);
+    if(!MP3Setup.EnqueueSongs)
+      static_cast<cMP3Control*>(control)->player->Play();
     res=true;
     }
   else {

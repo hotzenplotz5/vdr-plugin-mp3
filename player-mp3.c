@@ -996,6 +996,7 @@ void cPlayManager::Add(cPlayList *pl)
   if(real) {
     scanMode=MP3Setup.BgrScan;
     stopscan=scanMode<=0;
+    if(stopscan) { release=true; bgCond.Broadcast(); }
     if(!stopscan && !worker.joinable()) {
       try {
         worker=std::thread(&cPlayManager::Action,this);
@@ -1523,64 +1524,96 @@ void cOutputOss::Pause(void)
 cMP3Player::cMP3Player()
 :cPlayer(MP3Setup.BackgrMode==1 ? pmAudioOnly : pmAudioOnlyBlack)
 {
-  active=true; started=false; isStream=false;
+  active=true; runRequested=true; started=false; isStream=false;
   ringBuffer=new cRingBufferFrame(MP3BUFSIZE);
   rframe=0; pframe=0; decoder=0; output=0;
   playMode=pmStartup; state=msStop;
-  playindex=total=0;
+  playindex=total=0; dvbSampleRate=0;
 }
 
 cMP3Player::~cMP3Player()
 {
   Detach();
+  RequestStop();
+  if(playerWorker.joinable()) playerWorker.join();
   delete ringBuffer;
 }
 
 void cMP3Player::Activate(bool On)
 {
-  if(On) {
-    d(printf("mp3: player active true requested...\n"))
-    if(!started) {
-      playMode=pmStartup; Start(); started=true;
-      playModeMutex.Lock();
-      WaitPlayMode(pmStartup,true); // wait for the decoder to become ready
-      playModeMutex.Unlock();
-      Lock();
-      Play();
-      Unlock();
-      }
-    d(printf("mp3: player active true done\n"))
+  if(On && !started) {
+    started=true;
+    try {
+      playerWorker=std::thread(&cMP3Player::Action,this);
+    } catch(const std::exception &e) {
+      esyslog("mp3: cannot start player: %s",e.what());
+      active=false; runRequested=false;
+      SetPlayMode(pmStopped);
     }
-  else if(started && active) {
-    d(printf("mp3: player active false requested...\n"))
-    Lock(); StopPlay(); Unlock();
-    active=false;
-    SetPlayMode(pmStartup);
-    Cancel(2);
-    d(printf("mp3: player active false done\n"))
-    }
+  } else if(!On && started) {
+    RequestStop();
+    // VDR is about to detach the output device. Never let a decoder thread
+    // keep using that device or its player object after destruction.
+    if(playerWorker.joinable()) playerWorker.join();
+  }
 }
 
 void cMP3Player::SetPlayMode(ePlayMode mode)
 {
-  playModeMutex.Lock();
+  cMutexLock guard(&playModeMutex);
   if(mode!=playMode) {
     playMode=mode;
-    dm(printf("mp3: setting mode=%d (pid=%d)\n",mode,getpid()))
     playModeCond.Broadcast();
-    }
-  playModeMutex.Unlock();
+  }
 }
 
-void cMP3Player::WaitPlayMode(ePlayMode mode, bool inv)
+void cMP3Player::Request(eCommand type,int seconds)
 {
-  // must be called with playModeMutex LOCKED !!!
-
-  while(active && ((!inv && mode!=playMode) || (inv && mode==playMode))) {
-    dm(printf("mp3: entering wait for mode%s%d with mode=%d (pid=%d)\n",inv?"!=":"==",mode,playMode,getpid()))
-    playModeCond.Wait(playModeMutex);
-    dm(printf("mp3: returning from wait with mode=%d (pid=%d)\n",playMode,getpid()))
+  cMutexLock guard(&playModeMutex);
+  if(!runRequested) return;
+  // Coalesce repeated play and seek keys; bound memory if a decoder is stuck.
+  if(!commands.empty() && commands.back().type==type) {
+    if(type==cmdPlay || type==cmdRestart) return;
+    if(type==cmdSkip) {
+      const long long sum=(long long)commands.back().seconds+seconds;
+      commands.back().seconds=(int)(sum>3600?3600:sum<-3600?-3600:sum);
+      playModeCond.Broadcast();
+      return;
     }
+  }
+  if(commands.size()>=64) commands.pop_front();
+  commands.push_back(Command{type,seconds});
+  playModeCond.Broadcast();
+}
+
+void cMP3Player::RequestStop(void)
+{
+  cMutexLock guard(&playModeMutex);
+  runRequested=false;
+  commands.clear();
+  playModeCond.Broadcast();
+}
+
+void cMP3Player::ApplyCommands(void)
+{
+  std::deque<Command> pending;
+  {
+    cMutexLock guard(&playModeMutex);
+    pending.swap(commands);
+  }
+  for(const Command &command : pending) {
+    if(!runRequested) break;
+    switch(command.type) {
+      case cmdPlay: DoPlay(); break;
+      case cmdPause: DoPause(); break;
+      case cmdRestart:
+        if(!isStream && playMode!=pmStartup) {
+          state=msRestart; Empty();
+        }
+        break;
+      case cmdSkip: DoSkip(command.seconds); break;
+    }
+  }
 }
 
 void cMP3Player::Action(void)
@@ -1606,7 +1639,6 @@ void cMP3Player::Action(void)
 
   dsyslog("mp3: player thread started (pid=%d)", getpid());
   state=msStop;
-  SetPlayMode(pmStopped);
 
   delete output; output=0;
 #ifdef WITH_OSS
@@ -1619,7 +1651,12 @@ void cMP3Player::Action(void)
     goto abort;
     }
 
-  while(active) {
+  if(runRequested) {
+    state=msStart;
+    output->Play();
+    SetPlayMode(pmPlay);
+  }
+  while(runRequested) {
 #ifdef DEBUG
     {
     int now=time(0);
@@ -1633,6 +1670,8 @@ void cMP3Player::Action(void)
 #endif
 
     Lock();
+    ApplyCommands();
+    if(!runRequested) { Unlock(); break; }
 
 next:
     if(!pframe && playing && !imageValid && imageCheck.Elapsed()) {
@@ -1828,7 +1867,7 @@ next:
             else {
               d(printf("mp3: end of playlist\n"))
               if(MP3Setup.AbortAtEOL) {
-                active=false;
+                runRequested=false;
                 d(printf("mp3: aborting player...\n"))
                 }
               else d(printf("mp3: player idle...\n"))
@@ -1853,7 +1892,8 @@ next:
         cCondWait::SleepMs(100);
       else {
         playModeMutex.Lock();
-        if(playMode!=pmPlay) WaitPlayMode(playMode,true);
+        while(runRequested && commands.empty() && playMode!=pmPlay)
+          playModeCond.Wait(playModeMutex);
         playModeMutex.Unlock();
         }
 #ifdef DEBUG_DELAY
@@ -1867,12 +1907,15 @@ next:
 
 abort:
   Lock();
-  delete rframe;
+  // All decoder and output teardown is owned by this thread.
+  delete rframe; rframe=0; pframe=0;
+  ringBuffer->Clear();
   delete output; output=0;
   if(decoder) { decoder->Stop(); decoder=0; }
   mgr->Release(); playing=0;
   SetPlayMode(pmStopped);
   Unlock();
+  runRequested=false;
   active=false;
 
   dsyslog("mp3: player thread ended (pid=%d)", getpid());
@@ -1887,63 +1930,54 @@ void cMP3Player::Empty(void)
   Unlock();
 }
 
-void cMP3Player::StopPlay(void) // StopPlay() must be called in locked state!!!
-{
-  if(playMode!=pmStopped) {
-    Empty();
-    state=msStop;
-    SetPlayMode(pmPlay);
-    Unlock();                 // let the decode thread process the stop signal
-    playModeMutex.Lock();
-    WaitPlayMode(pmStopped,false);
-    playModeMutex.Unlock();
-    Lock();
-    }
-}
-
 void cMP3Player::Pause(void)
 {
-  Lock();
-  if(playMode==pmPaused) Play();
+  Request(cmdPause);
+}
+
+void cMP3Player::DoPause(void)
+{
+  if(playMode==pmPaused) DoPlay();
   else if(playMode==pmPlay && !isStream) {
-    d(printf("mp3: pause\n"))
     if(output) output->Pause();
     SetPlayMode(pmPaused);
-    }
-  Unlock();
+  }
 }
 
 void cMP3Player::Play(void)
 {
-  Lock();
+  Request(cmdPlay);
+}
+
+void cMP3Player::DoPlay(void)
+{
   if(playMode!=pmPlay) {
-    d(printf("mp3: play\n"))
     if(playMode==pmStopped) state=msStart;
     if(output) output->Play();
     SetPlayMode(pmPlay);
-    }
-  Unlock();
+  }
 }
 
 bool cMP3Player::PrevCheck(void)
 {
-  bool res=false;
-  Lock();
   if(playindex>=2000 && !isStream) {
-    state=msRestart; res=true;
-    Empty();
-    d(printf("mp3: skip to start of song\n"))
-    }
-  Unlock();
-  return res;
+    Request(cmdRestart);
+    return true;
+  }
+  return false;
 }
 
 void cMP3Player::SkipSeconds(int secs)
 {
-  if(playMode!=pmStopped && !isStream) {
+  Request(cmdSkip,secs);
+}
+
+void cMP3Player::DoSkip(int secs)
+{
+  if(playMode!=pmStopped && !isStream && decoder && dvbSampleRate>0) {
     Lock();
     d(printf("mp3: skip secs %d\n",secs))
-    if(playMode==pmPaused) SetPlayMode(pmPlay);
+    if(playMode==pmPaused) DoPlay();
     float bufsecs=(float)ringBuffer->Available() / (float)(dvbSampleRate*OUT_FACT);
     d(printf("mp3: ringbuffer available %f secs\n",bufsecs))
     if(secs>0 && bufsecs>=(float)secs) {
