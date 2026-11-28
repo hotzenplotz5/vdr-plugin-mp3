@@ -4,6 +4,13 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Artwork extraction groundwork (MP3-6)
+
+- Real generated PNG roundtrip fixture for embedded covers in audio files; require absolute source path ([fca5645](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fca5645cca249fbe1118a78ed275b447033b06ed)); CI pending.
+- Standalone worker-oriented local/embedded cover extraction, bounded returned data, path/symlink/nonregular checks and optional TagLib support for MP3/FLAC/Vorbis/Opus ([adb21a4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/adb21a4b76e96469c43a28f980c19fe89e07fc89)); tests added, CI pending. Not yet wired to native OSD or replay.
+- Verified single-track native playlist creation, playback, restart persistence and removal on fa75cbb, 14/14 jobs; Unicode-enabled build and standalone case-folding tests on d377ffd, 14/14 jobs.
+
+
 ### 2026-11-28 — Named music playlists and Unicode search (MP3-7)
 
 - Extend native tests to two-track playlist creation, reorder via remote keys, exact PCM total, restart order and removal ([ac025b1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ac025b108f6f8a3858b9d94f9e989716705d11d9)); CI pending.

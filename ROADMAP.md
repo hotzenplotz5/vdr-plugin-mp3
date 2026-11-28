@@ -115,6 +115,13 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - ac025b108f6f8a3858b9d94f9e989716705d11d9: native two-track reorder, full playback PCM sum and restart-order test. [46162858829](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46162858829) pending.
 - Remaining: verify targeted native playlist tests and fix issues; native rename/delete acceptance, large-library performance, embedded/local artwork, seek/shuffle/repeat, NAS and physical WARPy acceptance, generic services/events. Exact-name playlist matching, unique membership and 4096 whole-play limit are intentional initial choices; classic playlists unchanged. No mandatory dependencies or CI gates, production installation or new branch.
 
+## Progress: artwork extraction groundwork (2026-11-28)
+- fa75cbb [46162664282](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46162664282) completed 14/14. Actual job 141033254618 confirms native playlist creation and playback (default and specialized decoder runs), playlist persistence across restart, replay and track removal.
+- d377ffd [46162753854](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46162753854) completed 14/14; actual catalog job 141033537589 confirms ASCII and utf8proc-enabled catalog tests, including normalized uppercase search and sharp-s folding.
+- adb21a4b76e96469c43a28f980c19fe89e07fc89: standalone artwork extraction core; track-sidecar > album cover/folder/front > embedded front cover/Other > artist/background. JPEG/PNG/GIF signature recognition, returned data <=8 MiB, regular-file/canonical path checks, no remote lookup or conversion. Optional TagLib handles MP3 APIC, FLAC pictures, Ogg Vorbis and Opus picture lists. [46163075460](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46163075460) pending.
+- fca5645cca249fbe1118a78ed275b447033b06ed: use actual generated 32x32 PNG in audio tag roundtrip tests; require absolute source path. [46163167595](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46163167595) pending.
+- This is not yet a native OSD/replay artwork implementation. Returned data is bounded, not TagLib internal allocation or blocked filesystem latency; signature recognition does not prove decodability. Next: plugin-owned artwork worker, native display/cache integration without decoder blocking, optional online cover lookup only after local path is verified. Existing legacy image behavior unchanged. Extended native playlist reorder verification remains pending.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
@@ -124,7 +131,7 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 | MP3-3 | Optional local SQLite catalog, schema migrations, legacy fallback | In progress |
 | MP3-4 | Cancellable incremental scanner, source identity, tags, missing/removable source handling | In progress |
 | MP3-5 | Native OSD artist, album, genre and track navigation, track/album playback | In progress |
-| MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | Pending |
+| MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | In progress |
 | MP3-7 | Library search, global playlists/favorites; preserve classic playlists | In progress |
 | MP3-8 | Gapless and ReplayGain after baseline audio regression tests | Pending |
 | MP3-9 | Generic versioned catalog/playback services and visibility-independent events | Pending |

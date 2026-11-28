@@ -384,8 +384,19 @@ search/result playback have passed. The pause regression also asserts
 that no PCM is sent while paused and that replacement sends only the new
 track's PCM. Native favorites storage, playback, restart persistence and
 removal passed. Standalone playlist create/append/reorder/rename/remove/delete,
-rollback and persistence tests passed; native playlist-specific regressions
-and Unicode-enabled full native builds are being verified. See ROADMAP.md
+rollback and persistence tests passed. Native playlist creation, playback,
+restart persistence and removal also passed; the extended two-track
+reorder regression is being verified. Unicode-enabled native builds and
+ASCII/Unicode standalone catalog tests passed. See ROADMAP.md
 for exact revisions and verification status.
+
+Artwork development: the new standalone local/embedded artwork extraction
+core recognizes JPEG, PNG and GIF signatures and returns up to 8 MiB of
+picture data. It prefers track sidecars, then cover/folder/front in the
+album directory, then embedded front covers (optional TagLib), then
+artist/background sidecars. It is not yet wired to the OSD or replay
+display. Existing classic replay artwork remains unchanged. No remote
+artwork lookups are performed. Signature checks are not full image decoding;
+TagLib may allocate tag data internally before the output-size check.
 Physical output, WARPy, unavailable NAS and broader playback-control
 regressions remain open.
