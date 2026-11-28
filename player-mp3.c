@@ -1697,16 +1697,11 @@ void cMP3Player::Action(void)
     // A completed image is consumed at a safe packet boundary. No file or
     // conversion work on this thread. Ignore a superseded track's result.
     if(!pframe && catalogArtwork && !imageValid &&
-       state!=msRestart && replayArtwork.HasCompletion()) {
+       state!=msRestart && state!=msStart && replayArtwork.HasCompletion()) {
       mp3library::ReplayArtworkResult art;
       if(replayArtwork.Take(artworkRequest,art)) {
         artworkRequest=0; imageValid=true;
         if(!art.mpeg.empty()) DeviceStillPicture(art.mpeg.data(),static_cast<int>(art.mpeg.size()));
-        else {
-          unsigned char *mem=nullptr; int len=0;
-          cSong::DefaultImage(mem,len);
-          if(mem) { DeviceStillPicture(mem,len); free(mem); }
-        }
       }
     }
     if(!catalogArtwork)
@@ -1792,13 +1787,14 @@ void cMP3Player::Action(void)
                 std::string root,relative;
                 catalogArtwork=playing->CatalogArtwork(root,relative);
                 if(catalogArtwork) {
+                  // Never leave a previous track's cover visible while its
+                  // successor is being prepared. The worker replaces this
+                  // static fallback only after successful conversion.
+                  unsigned char *mem=nullptr; int len=0;
+                  cSong::DefaultImage(mem,len);
+                  if(mem) { DeviceStillPicture(mem,len); free(mem); }
                   artworkRequest=replayArtwork.Submit(root,relative,def_usr_img?def_usr_img:"");
-                  if(!artworkRequest) {
-                    imageValid=true;
-                    unsigned char *mem=nullptr; int len=0;
-                    cSong::DefaultImage(mem,len);
-                    if(mem) { DeviceStillPicture(mem,len); free(mem); }
-                  }
+                  if(!artworkRequest) imageValid=true;
                 }
 #endif
               }

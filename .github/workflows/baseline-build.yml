@@ -88,6 +88,8 @@ jobs:
           "$RUNNER_TEMP/music-artwork-local-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -DHAVE_MUSIC_TAGLIB music-artwork-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-artwork-test"
           ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i color=c=blue:s=32x32 -frames:v 1 -threads 1 "$RUNNER_TEMP/artwork-fixture.png"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-replay-artwork-test.c -o "$RUNNER_TEMP/music-replay-artwork-test"
+          "$RUNNER_TEMP/music-replay-artwork-test" "$RUNNER_TEMP/artwork-fixture.png"
           tags=(-metadata 'title=Grüße = Test' -metadata 'artist=Künstler' -metadata 'album=Sampler' -metadata 'album_artist=Various Artists' -metadata 'genre=Jazz' -metadata 'track=3/12' -metadata 'disc=2/3' -metadata 'date=2024-03-01')
           for pair in mp3:libmp3lame flac:flac ogg:libvorbis opus:libopus; do
             ext=${pair%:*}
