@@ -23,6 +23,7 @@ struct ScanStats {
 class Scanner {
   Catalog &catalog;
   std::string source, root, probeRevision;
+  bool force=false;
   std::function<ProbeResult(const std::string&,Track&)> probe;
   std::function<bool()> cancelled;
   std::vector<Track> batch;
@@ -70,7 +71,7 @@ class Scanner {
         ++stats.visited;
         const std::string fingerprint=Fingerprint(st);
         bool current=false;
-        if(!catalog.IsCurrent(source,path,fingerprint,current)) {
+        if(!force && !catalog.IsCurrent(source,path,fingerprint,current)) {
           error=catalog.Error(); result=ScanResult::Error; break;
         }
         if(current) { ++stats.unchanged; continue; }
@@ -103,9 +104,9 @@ public:
   const std::string &Error() const { return error; }
   ScanResult Scan(const std::string &sourceId,const std::string &rootPath,
                   std::function<ProbeResult(const std::string&,Track&)> metadataProbe,
-                  std::function<bool()> cancel={}, const std::string &revision="") {
+                  std::function<bool()> cancel={}, const std::string &revision="", bool forceScan=false) {
     error.clear(); stats=ScanStats(); batch.clear();
-    source=sourceId; root=rootPath; probe=metadataProbe; cancelled=cancel; probeRevision=revision;
+    source=sourceId; root=rootPath; probe=metadataProbe; cancelled=cancel; probeRevision=revision; force=forceScan;
     if(source.empty() || root.empty() || root[0]!='/' || !probe) {
       error="invalid scan arguments"; return ScanResult::Error;
     }
