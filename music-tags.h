@@ -74,6 +74,10 @@ inline void ApplyMusicTags(const TagLib::PropertyMap &properties, Track &track)
   if(disc) track.disc=disc;
   if(number) track.number=number;
   if(year) track.year=year;
+  track.replayGain.trackGain=ParseGain(MusicTag(properties,"REPLAYGAIN_TRACK_GAIN"),false);
+  track.replayGain.trackPeak=ParseGain(MusicTag(properties,"REPLAYGAIN_TRACK_PEAK"),true);
+  track.replayGain.albumGain=ParseGain(MusicTag(properties,"REPLAYGAIN_ALBUM_GAIN"),false);
+  track.replayGain.albumPeak=ParseGain(MusicTag(properties,"REPLAYGAIN_ALBUM_PEAK"),true);
 }
 
 inline bool ReadMusicTags(const std::string &path, Track &track)

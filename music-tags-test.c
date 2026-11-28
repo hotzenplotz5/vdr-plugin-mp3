@@ -28,6 +28,15 @@ int main(int argc,char **argv)
   properties.insert("ALBUMARTIST",TagLib::StringList("Explicit artist"));
   ApplyMusicTags(properties,track);
   assert(track.albumArtist=="Explicit artist");
+  properties.insert("REPLAYGAIN_TRACK_GAIN",TagLib::StringList("-6.02 dB"));
+  properties.insert("REPLAYGAIN_TRACK_PEAK",TagLib::StringList("0.75"));
+  properties.insert("REPLAYGAIN_ALBUM_GAIN",TagLib::StringList("+3.0 dB"));
+  properties.insert("REPLAYGAIN_ALBUM_PEAK",TagLib::StringList("1.25"));
+  ApplyMusicTags(properties,track);
+  assert(track.replayGain.trackGain.valid && track.replayGain.trackGain.value==-6.02);
+  assert(track.replayGain.trackPeak.valid && track.replayGain.trackPeak.value==0.75);
+  assert(track.replayGain.albumGain.valid && track.replayGain.albumGain.value==3);
+  assert(track.replayGain.albumPeak.valid && track.replayGain.albumPeak.value==1.25);
   if(argc>1) {
     Track fixture;
     assert(ReadMusicTags(argv[1],fixture));

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "music-fold.h"
+#include "music-replaygain.h"
 
 // Standalone catalog core. Own and use each instance on one worker thread.
 // The caller supplies the local database path; no VDR or Suite dependency.
@@ -18,6 +19,7 @@ struct Track {
   // Unknown fingerprints (legacy or manually inserted tracks) must be rescanned.
   std::string fingerprint;
   bool favorite=false;
+  ReplayGain replayGain;
 };
 
 enum class GroupKind { Artist, Album, Genre, Playlist };
@@ -94,7 +96,7 @@ public:
         "CREATE INDEX tracks_album ON tracks(album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,track);"
         "CREATE INDEX tracks_genre ON tracks(genre COLLATE NOCASE);"
         "PRAGMA application_id=1447907920; PRAGMA user_version=1;");
-    } else if(ok && (id!=1447907920 || (version<1 || version>4))) ok=Fail("unsupported catalog identity or schema version");
+    } else if(ok && (id!=1447907920 || (version<1 || version>5))) ok=Fail("unsupported catalog identity or schema version");
     if(ok && version<2) ok=Exec("ALTER TABLE tracks ADD COLUMN fingerprint TEXT NOT NULL DEFAULT ''; PRAGMA user_version=2;");
     if(ok && version<3) ok=Exec(
       "CREATE TABLE favorites(track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE);"
@@ -106,8 +108,14 @@ public:
       "PRIMARY KEY(playlist_id,track_id));"
       "CREATE INDEX playlist_order ON playlist_tracks(playlist_id,position);"
       "PRAGMA user_version=4;");
+    if(ok && version<5) ok=Exec(
+      "ALTER TABLE tracks ADD COLUMN rg_track_gain REAL;"
+      "ALTER TABLE tracks ADD COLUMN rg_track_peak REAL;"
+      "ALTER TABLE tracks ADD COLUMN rg_album_gain REAL;"
+      "ALTER TABLE tracks ADD COLUMN rg_album_peak REAL;"
+      "PRAGMA user_version=5;");
     if(ok) ok=Exec("COMMIT");
-    if(ok) schema=4;
+    if(ok) schema=5;
     if(!ok) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); Close(); }
     return ok;
   }
@@ -127,7 +135,7 @@ private:
     if(!RegisterSearch()) { Close(); return false; }
     sqlite3_int64 id=0,version=0;
     bool ok=Exec("PRAGMA foreign_keys=ON") && Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
-    if(ok && (id!=1447907920 || (version<2 || version>4))) ok=Fail("unsupported catalog identity or schema version");
+    if(ok && (id!=1447907920 || (version<2 || version>5))) ok=Fail("unsupported catalog identity or schema version");
     if(ok && writable && version<3) ok=Fail("scan to upgrade catalog for favorites");
     if(ok) schema=static_cast<int>(version);
     else Close();
@@ -253,10 +261,12 @@ public:
     error.clear();
     if(!db) return Fail("catalog not open");
     if(t.source.empty() || t.path.empty() || t.size<0 || t.durationMs<0) return Fail("invalid track");
-    const char *sql="INSERT INTO tracks(source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,fingerprint) "
-      "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source,path) DO UPDATE SET title=excluded.title,"
+    const char *sql="INSERT INTO tracks(source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,fingerprint,rg_track_gain,rg_track_peak,rg_album_gain,rg_album_peak) "
+      "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source,path) DO UPDATE SET title=excluded.title,"
       "artist=excluded.artist,album=excluded.album,album_artist=excluded.album_artist,genre=excluded.genre,"
-      "disc=excluded.disc,track=excluded.track,year=excluded.year,duration_ms=excluded.duration_ms,size=excluded.size,mtime=excluded.mtime,fingerprint=excluded.fingerprint";
+      "disc=excluded.disc,track=excluded.track,year=excluded.year,duration_ms=excluded.duration_ms,size=excluded.size,mtime=excluded.mtime,fingerprint=excluded.fingerprint,"
+      "rg_track_gain=excluded.rg_track_gain,rg_track_peak=excluded.rg_track_peak,"
+      "rg_album_gain=excluded.rg_album_gain,rg_album_peak=excluded.rg_album_peak";
     sqlite3_stmt *s=nullptr;
     if(sqlite3_prepare_v2(db,sql,-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
     const std::string *fields[]={&t.source,&t.path,&t.title,&t.artist,&t.album,&t.albumArtist,&t.genre};
@@ -265,6 +275,11 @@ public:
     sqlite3_int64 values[]={t.disc,t.number,t.year,t.durationMs,t.size,t.mtime};
     for(int i=0;i<6 && ok;i++) ok=sqlite3_bind_int64(s,i+8,values[i])==SQLITE_OK;
     if(ok) ok=sqlite3_bind_text(s,14,t.fingerprint.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
+    const GainValue gains[]={t.replayGain.trackGain,t.replayGain.trackPeak,t.replayGain.albumGain,t.replayGain.albumPeak};
+    for(int i=0;i<4 && ok;++i) {
+      const bool valid=gains[i].valid && ValidGain(gains[i].value,(i%2)!=0);
+      ok=(valid?sqlite3_bind_double(s,15+i,gains[i].value):sqlite3_bind_null(s,15+i))==SQLITE_OK;
+    }
     if(ok) ok=sqlite3_step(s)==SQLITE_DONE;
     if(!ok) Fail(sqlite3_errmsg(db));
     sqlite3_finalize(s);
@@ -324,6 +339,7 @@ public:
     if(favoritesOnly && !SupportsFavorites()) return Fail("scan to upgrade catalog for favorites");
     const std::string sql=std::string("SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,")+
       (SupportsFavorites()?"EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id)":"0")+
+      (schema>=5?",rg_track_gain,rg_track_peak,rg_album_gain,rg_album_peak":",NULL,NULL,NULL,NULL")+
       (playlistId?" FROM playlist_tracks AS entries JOIN tracks ON tracks.id=entries.track_id WHERE entries.playlist_id=?9 AND ":
                   " FROM tracks WHERE ")+
       "(?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
@@ -355,6 +371,10 @@ public:
       t.disc=sqlite3_column_int(s,8); t.number=sqlite3_column_int(s,9); t.year=sqlite3_column_int(s,10);
       t.durationMs=sqlite3_column_int64(s,11); t.size=sqlite3_column_int64(s,12); t.mtime=sqlite3_column_int64(s,13);
       t.favorite=sqlite3_column_int(s,14)!=0;
+      GainValue *gains[]={&t.replayGain.trackGain,&t.replayGain.trackPeak,&t.replayGain.albumGain,&t.replayGain.albumPeak};
+      for(int i=0;i<4;++i)
+        if(sqlite3_column_type(s,15+i)==SQLITE_FLOAT || sqlite3_column_type(s,15+i)==SQLITE_INTEGER)
+          *gains[i]=GainNumber(sqlite3_column_double(s,15+i),(i%2)!=0);
       out.push_back(t);
     }
     ok=ok && rc==SQLITE_DONE;
