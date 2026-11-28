@@ -1653,14 +1653,14 @@ bool cPluginMp3::Service(const char *Id, void *Data)
 {
   if(!strcasecmp(Id,"MP3-Play-v1")) {
     if(Data) {
-      struct MPlayerServiceData *msd=(struct MPlayerServiceData *)Data;
+      struct MP3ServiceData *msd=(struct MP3ServiceData *)Data;
       msd->result=ExternalPlay(msd->data.filename,false);
       }
     return true;
     }
   else if(!strcasecmp(Id,"MP3-Test-v1")) {
     if(Data) {
-      struct MPlayerServiceData *msd=(struct MPlayerServiceData *)Data;
+      struct MP3ServiceData *msd=(struct MP3ServiceData *)Data;
       msd->result=ExternalPlay(msd->data.filename,true);
       }
     return true;
