@@ -32,6 +32,7 @@ int main() {
   sqlite3_int64 first=rows[0].id;
   assert(c.List("","Künstler","Album","Jazz","",1,1,rows) && rows.size()==1 && rows[0].id!=first);
   assert(c.List("","","","","%",10,0,rows) && rows.empty());
+  assert(c.List("","","","","jazz",10,0,rows) && rows.size()==2);
   assert(c.List("","","","","' OR 1=1",10,0,rows) && rows.empty());
   assert(!c.List("","","","","",513,0,rows));
   mp3library::Track extra=t; extra.path="B/02.flac"; extra.title="100% Jazz";

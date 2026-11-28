@@ -162,7 +162,8 @@ public:
     const char *sql="SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime FROM tracks "
       "WHERE (?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
       "AND (?5='' OR instr(lower(title),lower(?5))>0 OR instr(lower(artist),lower(?5))>0 "
-      "OR instr(lower(album),lower(?5))>0 OR instr(lower(album_artist),lower(?5))>0) "
+      "OR instr(lower(album),lower(?5))>0 OR instr(lower(album_artist),lower(?5))>0 "
+      "OR instr(lower(genre),lower(?5))>0) "
       "AND (?8 IS NULL OR COALESCE(NULLIF(album_artist,''),artist)=?8) "
       "ORDER BY COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id LIMIT ?6 OFFSET ?7";
     sqlite3_stmt *s=nullptr;

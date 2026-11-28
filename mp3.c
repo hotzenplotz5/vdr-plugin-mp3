@@ -1487,6 +1487,18 @@ public:
   }
 };
 
+// Keep the input buffer alive for the whole edit menu. The actual query is
+// submitted by the parent, never executed by the text editor.
+class cMenuMusicSearch : public cOsdMenu {
+  char (&term)[256];
+public:
+  explicit cMenuMusicSearch(char (&value)[256])
+    :cOsdMenu(tr("Search music"),18),term(value) {
+    Add(new cMenuEditStrItem(tr("Search term"),term,sizeof(term)));
+    Add(new cOsdItem(tr("Start search"),osUser1));
+  }
+};
+
 class cMenuMusicLibrary : public cOsdMenu {
   typedef mp3library::Query Query;
   typedef mp3library::QueryResult Result;
@@ -1503,6 +1515,7 @@ class cMenuMusicLibrary : public cOsdMenu {
   Result rows;
   std::uint64_t request=0;
   bool home=true,hasNext=false,albumPlayback=false;
+  char searchTerm[256]={0};
 
   void CancelQuery() {
     worker.Cancel(request);
@@ -1516,6 +1529,7 @@ class cMenuMusicLibrary : public cOsdMenu {
     Add(new cOsdItem(tr("Albums")));
     Add(new cOsdItem(tr("Genres")));
     Add(new cOsdItem(tr("All tracks")));
+    Add(new cOsdItem(tr("Search music")));
     SetHelp(tr("Scan"),tr("Full scan"),tr("Cancel scan"),tr("Scan status"));
     if(display) Display();
   }
@@ -1531,6 +1545,18 @@ class cMenuMusicLibrary : public cOsdMenu {
   }
   void Open(Query::Kind kind,const char *title) {
     view=View(); view.query.kind=kind; view.title=title; Load();
+  }
+  void Search() {
+    std::string term=searchTerm;
+    const auto first=term.find_first_not_of(" \t\r\n");
+    if(first==std::string::npos) {
+      SetStatus(tr("Enter a search term"));
+      return;
+    }
+    term=term.substr(first,term.find_last_not_of(" \t\r\n")-first+1);
+    view=View(); view.query.kind=Query::Kind::Tracks; view.query.search=term;
+    view.title=std::string(tr("Search results"))+": "+term;
+    Load();
   }
   void OpenGroup(const mp3library::Group &group) {
     Query next;
@@ -1623,7 +1649,15 @@ public:
     Display();
   }
   virtual eOSState ProcessKey(eKeys Key) {
-    if(HasSubMenu()) return cOsdMenu::ProcessKey(Key);
+    if(HasSubMenu()) {
+      const eOSState state=cOsdMenu::ProcessKey(Key);
+      if(state==osUser1) {
+        CloseSubMenu(false);
+        Search();
+        return osContinue;
+      }
+      return state;
+    }
     if(Key==kBack && !home) {
       if(history.empty()) Home();
       else { view=history.back(); history.pop_back(); Load(); }
@@ -1639,6 +1673,7 @@ public:
             case 1: Open(Query::Kind::Albums,tr("Albums")); break;
             case 2: Open(Query::Kind::Genres,tr("Genres")); break;
             case 3: Open(Query::Kind::Tracks,tr("All tracks")); break;
+            case 4: return AddSubMenu(new cMenuMusicSearch(searchTerm));
             default: break;
           }
           return osContinue;

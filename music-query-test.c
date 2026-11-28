@@ -44,7 +44,16 @@ int main()
   q.source.clear();
   id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
   assert(reader.Take(id,result) && !result.ok);
-  q.kind=Query::Kind::Tracks;
+  q=Query(); q.search="künstler";
+  id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
+  assert(reader.Take(id,result) && result.ok && result.tracks.size()==1);
+  assert(result.tracks[0].path=="a.flac");
+  q.search="JAZZ";
+  id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
+  assert(reader.Take(id,result) && result.ok && result.tracks.size()==2);
+  q.search="not found";
+  id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
+  assert(reader.Take(id,result) && result.ok && result.tracks.empty());
   id=reader.Submit(path,q); assert(id);
   reader.Cancel(id);
   assert(!reader.Take(id,result) && !reader.HasCompletion());
