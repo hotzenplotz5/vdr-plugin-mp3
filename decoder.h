@@ -140,14 +140,14 @@ private:
   cMutex lock;
   cList<cCacheData> lists[CACHELINES];
   time_t lasttime, lastpurge;
-  bool modified, lastmod;
+  bool modified;
   uint64_t revision;
   //
   char *CacheFile(void);
   void AddEntry(cCacheData *dat);
   void DelEntry(cCacheData *dat);
   cCacheData *FirstEntry(int hash);
-  void Modified(void) { modified=lastmod=true; }
+  void Modified(void) { modified=true; }
 protected:
   virtual void Action(void);
 public:

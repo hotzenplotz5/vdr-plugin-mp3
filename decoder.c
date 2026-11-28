@@ -73,13 +73,12 @@ char *cStrConv::ToSys(char *from)
   if(from) {
     Lock();
     const char *r=toSys.Convert(from);
+    // The converter can reuse its internal buffer on the next call.
+    char *n=(r && r!=from) ? strdup(r) : 0;
     Unlock();
-    if(r!=from) {
-      char *n=strdup(r);
-      if(n) {
-        free(from);
-        return n;
-        }
+    if(n) {
+      free(from);
+      return n;
       }
     }
   return from;
@@ -223,7 +222,7 @@ bool cFileInfo::FileInfo(bool log)
         FsType=0;
         struct statfs64 sfs;
         if(!statfs64(Filename,&sfs)) {
-          if(Removable()) FsID=aprintf("%llx:%llx",sfs.f_blocks,sfs.f_files);
+          if(Removable()) FsID=aprintf("%llx:%llx",(unsigned long long)sfs.f_blocks,(unsigned long long)sfs.f_files);
           FsType=sfs.f_type;
           }
         else if(errno!=ENOSYS && log) { esyslog("ERROR: can't statfs %s: %s",Filename,strerror(errno)); }
@@ -441,7 +440,7 @@ bool cCacheData::Save(FILE *f)
 {
   fprintf(f,"##BEGIN\n"
             "Filename=%s\n"
-            "Filesize=%lld\n"
+            "Filesize=%llu\n"
             "Timestamp=%ld\n"
             "Touch=%ld\n"
             "Version=%d\n"
@@ -481,7 +480,7 @@ bool cCacheData::Load(FILE *f)
       if(value) {
         if     (!strcasecmp(name,"Filename"))   Filename  =strdup(value);
         else if(!strcasecmp(name,"Filesize") ||
-                !strcasecmp(name,"Size"))       Filesize  =atoll(value);
+                !strcasecmp(name,"Size"))       Filesize  =strtoull(value,0,10);
         else if(!strcasecmp(name,"FsID"))       FsID      =strdup(value);
         else if(!strcasecmp(name,"Timestamp"))  CTime     =atol(value);
         else if(!strcasecmp(name,"Touch"))      touch     =atol(value);
@@ -514,7 +513,7 @@ bool cCacheData::Load(FILE *f)
 
 cInfoCache::cInfoCache(void)
 {
-  lasttime=0; modified=lastmod=false; revision=0;
+  lasttime=0; modified=false; revision=0;
   lastpurge=time(0)-(50*60);
 }
 
