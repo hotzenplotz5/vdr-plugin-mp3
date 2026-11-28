@@ -850,6 +850,7 @@ void cPlayManager::Action(void)
         if(shutdown || stopscan || release || generation!=queueRevision) break;
         if(entry==curr || entry==playEntry || (entry->user & mask)) continue;
         scan=entry;
+        db(printf("mgr: scanning pass %d %s\n",pass,entry->Name()))
         // Queue rows are path/metadata objects only. The worker can continue
         // owning this independent decoder even if the queue is replaced.
         std::unique_ptr<cSong> work(new cSong(entry));

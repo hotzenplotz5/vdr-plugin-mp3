@@ -26,7 +26,7 @@ for name in ("sources.conf", "channels.conf"):
 (config / "plugins/mp3sources.conf").write_text(f"{audio};CI music;0\n")
 (config / "svdrphosts.conf").write_text("127.0.0.1\n")
 (config / "setup.conf").write_text(
-    "PrimaryDVB = 1\nmp3.BgrScan = 0\nmp3.BackgrMode = 0\n"
+    f"PrimaryDVB = 1\nmp3.BgrScan = {2 if args.reuse_cache else 0}\nmp3.BackgrMode = 0\n"
     "mp3.AudioOutMode = 0\nmp3.AbortAtEOL = 1\nmp3.EnqueueSongs = 0\n"
     "mp3.InitLoopMode = 0\nmp3.InitShuffleMode = 0\nmp3.KeepSelect = 0\n"
 )
@@ -124,6 +124,11 @@ with log_path.open("w") as log:
         assert code == 900, value
         return tuple(map(int, value.split(" ", 1)[1].split()))
 
+    def control_counts():
+        code, value = command("PLUG mp3testoutput CONTROL")
+        assert code == 900, value
+        return tuple(map(int, value.split(" ", 1)[1].split()))
+
     def osd_contains(title, current=""):
         code, result = command("PLUG mp3testoutput OSD")
         assert code == 900, result
@@ -174,6 +179,29 @@ with log_path.open("w") as log:
             complete_pcm[ext] = after[0]-before[0]
             print(f"native playback {ext}: {after[0]-before[0]} PCM bytes, "
                   f"{after[1]-before[1]} nonzero bytes", flush=True)
+
+        if args.reuse_cache and not args.specialized:
+            # Slow the test-only sink so key transitions happen during real I/O.
+            # The normal background metadata/normalization worker is enabled.
+            successful("PLUG mp3testoutput DELAY 20")
+            before = bytes_received()
+            successful(f"PLUG mp3 PLAY {audio / 'fixture.mp3'}")
+            wait_for("active PCM for pause", lambda: bytes_received()[0]-before[0] > 10000)
+            play_count, freeze_count = control_counts()
+            key("Pause")
+            wait_for("device freeze", lambda: control_counts()[1] > freeze_count)
+            key("Play")
+            wait_for("device resume", lambda: control_counts()[0] > play_count)
+            play_count, freeze_count = control_counts()
+            key("Pause")
+            wait_for("second device freeze", lambda: control_counts()[1] > freeze_count)
+            before = bytes_received()
+            successful(f"PLUG mp3 PLAY {audio / 'fixture.flac'}")
+            wait_for("replacement resumes paused player", lambda: control_counts()[0] > play_count)
+            wait_for("replacement decoded PCM", lambda: bytes_received()[0]-before[0] > 50000)
+            wait_for("replacement end", lambda: command("PLUG mp3 CURR")[0] == 550, 40)
+            successful("PLUG mp3testoutput DELAY 0")
+            print("native pause/resume and paused queue replacement with background scan enabled passed", flush=True)
 
         # Drive the actual native OSD through VDR's remote-key interface.
         # No test-only playback command is used.

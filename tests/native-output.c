@@ -3,6 +3,9 @@
  * Not built, installed or loaded by the normal plugin.
  */
 #include <atomic>
+#include <chrono>
+#include <thread>
+#include <cstdlib>
 #include <mutex>
 #include <string>
 #include <vdr/status.h>
@@ -11,6 +14,7 @@
 
 static std::atomic<unsigned long long> pcmBytes{0};
 static std::atomic<unsigned long long> nonZeroPcmBytes{0};
+static std::atomic<unsigned> delayMs{0}, plays{0}, freezes{0};
 
 class cTestAudioDevice : public cDevice {
 public:
@@ -18,6 +22,8 @@ public:
   bool SetPlayMode(ePlayMode) override { return true; }
   bool Poll(cPoller &,int) override { return true; }
   bool Flush(int) override { return true; }
+  void Play(void) override { cDevice::Play(); ++plays; }
+  void Freeze(void) override { cDevice::Freeze(); ++freezes; }
   int PlayVideo(const uchar *,int length) override { return length; }
   int PlayAudio(const uchar *data,int length,uchar id) override {
     if(id==0xA0 && length>9) {
@@ -27,6 +33,7 @@ public:
         unsigned long long nonzero=0;
         for(int i=offset;i<length;++i) if(data[i]) ++nonzero;
         nonZeroPcmBytes.fetch_add(nonzero);
+        if(delayMs.load()) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs.load()));
       }
     }
     return length;
@@ -65,8 +72,15 @@ public:
     new cTestAudioDevice; // owned by VDR's device registry
     return true;
   }
-  cString SVDRPCommand(const char *command,const char *,int &) override {
+  cString SVDRPCommand(const char *command,const char *option,int &code) override {
     if(!strcasecmp(command,"OSD")) return status.Snapshot();
+    if(!strcasecmp(command,"CONTROL")) return cString::sprintf("%u %u",plays.load(),freezes.load());
+    if(!strcasecmp(command,"DELAY")) {
+      const int ms=atoi(option);
+      if(ms<0 || ms>100) { code=501; return "Invalid test delay"; }
+      delayMs=ms;
+      return "Test delay set";
+    }
     if(!strcasecmp(command,"BYTES"))
       return cString::sprintf("%llu %llu",pcmBytes.load(),nonZeroPcmBytes.load());
     return NULL;
