@@ -1635,6 +1635,10 @@ void cMP3Player::Action(void)
   cLevel level;
   cNormalize norm;
   bool haslevel=false;
+#ifdef HAVE_MUSIC_LIBRARY
+  bool catalogGain=false;
+  std::int64_t gainScale=1LL<<24;
+#endif
   const unsigned char *p=0;
   int pc=0, readindex=0;
   bool imageValid=true;
@@ -1769,8 +1773,24 @@ void cMP3Player::Action(void)
               isStream=decoder->IsStream(); levelgood=!isStream; haslevel=false;
               cSongInfo *si=playing->Info(true);
               playing->PublishInfo(si);
+#ifdef HAVE_MUSIC_LIBRARY
+              // A catalog mode is exclusive, including when tags are missing.
+              // Classic tracks retain the legacy normalization behavior.
+              catalogGain=playing->IsCatalogTrack() && MP3Setup.ReplayGainMode!=0;
+              gainScale=1LL<<24;
+              if(catalogGain) {
+                const double multiplier=mp3library::ReplayMultiplier(playing->ReplayGainTags(),
+                    static_cast<mp3library::GainMode>(MP3Setup.ReplayGainMode));
+                gainScale=static_cast<std::int64_t>(multiplier*(1LL<<24)+0.5);
+                levelgood=false;
+              }
+#endif
               if(si) {
-                if(si->Level>0.0) {
+                if(si->Level>0.0
+#ifdef HAVE_MUSIC_LIBRARY
+                   && !catalogGain
+#endif
+                  ) {
                   d(printf("mp3: found song level=%f peak=%f\n",si->Level,si->Peak))
                   haslevel=true;
                   norm.Init(si->Level,si->Peak);
@@ -1852,6 +1872,19 @@ void cMP3Player::Action(void)
           break;
           }
         case msNormalize:
+#ifdef HAVE_MUSIC_LIBRARY
+          if(catalogGain) {
+            if(gainScale!=(1LL<<24)) {
+              for(unsigned int ch=0;ch<pcm->channels;++ch) {
+                for(unsigned int i=0;i<pcm->length;++i) {
+                  const std::int64_t sample=static_cast<std::int64_t>(pcm->samples[ch][i])*gainScale/(1LL<<24);
+                  pcm->samples[ch][i]=static_cast<mad_fixed_t>(std::max<std::int64_t>(-MAD_F_ONE,
+                    std::min<std::int64_t>(MAD_F_ONE-1,sample)));
+                }
+              }
+            }
+          } else
+#endif
           if(!haslevel) { if(levelgood) level.GetPower(pcm); }
           else norm.AddGain(pcm);
           state=msResample;

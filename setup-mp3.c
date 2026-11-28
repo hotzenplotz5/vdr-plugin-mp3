@@ -39,6 +39,7 @@ cMP3Setup::cMP3Setup(void)
   BackgrMode = 1;
 #ifdef HAVE_MUSIC_LIBRARY
   CoverMode = 2;
+  ReplayGainMode = 0;
 #endif
   MenuMode = 0;
   TargetLevel = DEFAULT_TARGET_LEVEL;

@@ -28,6 +28,9 @@
 #include <string>
 #include <vdr/tools.h>
 #include "data.h"
+#ifdef HAVE_MUSIC_LIBRARY
+#include "music-replaygain.h"
+#endif
 
 // ----------------------------------------------------------------
 
@@ -46,6 +49,9 @@ public:
 private:
   cFileObj *obj;
   bool fromDOS, decoderFailed, localOnly;
+#ifdef HAVE_MUSIC_LIBRARY
+  mp3library::ReplayGain replayGain;
+#endif
   cDecoder *decoder;
   cMutex decLock;
   std::mutex displayMutex;
@@ -76,6 +82,12 @@ public:
   bool Image(unsigned char * &mem, int &len);
   static void DefaultImage(unsigned char * &mem,int &len);
   bool CatalogArtwork(std::string &root,std::string &relative) const;
+#ifdef HAVE_MUSIC_LIBRARY
+  // Set before queue publication; immutable on all playback/scan clones.
+  void SetReplayGain(const mp3library::ReplayGain &gain) { replayGain=gain; }
+  bool IsCatalogTrack() const { return localOnly; }
+  const mp3library::ReplayGain &ReplayGainTags() const { return replayGain; }
+#endif
   inline const char *Name(void) const { return obj->Name(); }
   inline const char *FullPath(void) const { return obj->FullPath(); }
   };

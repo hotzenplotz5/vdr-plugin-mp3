@@ -575,3 +575,15 @@ msgstr "Nach unten"
 
 msgid "Setup.MP3$Catalog cover resolution"
 msgstr "Cover-Auflösung der Musikbibliothek"
+
+msgid "Setup.MP3$Catalog volume adjustment"
+msgstr "Lautstärkeanpassung der Musikbibliothek"
+
+msgid "Legacy normalizer"
+msgstr "Klassische Normalisierung"
+
+msgid "ReplayGain track"
+msgstr "ReplayGain (Titel)"
+
+msgid "ReplayGain album"
+msgstr "ReplayGain (Album)"

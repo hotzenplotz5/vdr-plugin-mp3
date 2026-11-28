@@ -121,6 +121,8 @@ cMenuSetupMP3::cMenuSetupMP3(void)
 #ifdef HAVE_MUSIC_LIBRARY
   static const char *coverModes[]={"SD (720x576)","HD (1280x720)","Full HD (1920x1080)"};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog cover resolution"), &data.CoverMode,3,coverModes));
+  static const char *gainModes[]={tr("Legacy normalizer"),tr("ReplayGain track"),tr("ReplayGain album"),tr("disabled")};
+  Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
 #endif
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial loop mode"),     &data.InitLoopMode));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial shuffle mode"),  &data.InitShuffleMode));
@@ -163,6 +165,7 @@ void cMenuSetupMP3::Store(void)
   SetupStore("BackgrMode",       MP3Setup.BackgrMode     );
 #ifdef HAVE_MUSIC_LIBRARY
   SetupStore("CoverMode",        MP3Setup.CoverMode      );
+  SetupStore("ReplayGainMode",   MP3Setup.ReplayGainMode );
 #endif
   SetupStore("MenuMode",         MP3Setup.MenuMode       );
   SetupStore("TargetLevel",      MP3Setup.TargetLevel    );
@@ -1455,6 +1458,7 @@ static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks)
     const char *subdir=dir.empty()?0:dir.c_str();
     if(!playlist) playlist.reset(new cPlayList(source,subdir,name.c_str()));
     std::unique_ptr<cSong> song(new cSong(source,subdir,name.c_str(),true));
+    song->SetReplayGain(track.replayGain);
     // The decoder publishes authoritative replay metadata once it starts.
     playlist->Add(song.release());
   }
@@ -2329,7 +2333,7 @@ bool cPluginMp3::StartLibraryScan(bool force)
     for(cFileSource *src: sources) {
       std::string root=src->BaseDir();
       // Bump this revision when the metadata extraction contract changes.
-      std::string revision="native-probe-3";
+      std::string revision="native-probe-4";
 #ifdef HAVE_MUSIC_TAGLIB
       revision+=";taglib";
 #endif
@@ -2432,6 +2436,10 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
   else if (!strcasecmp(Name, "CoverMode")) {
     const int mode=atoi(Value);
     MP3Setup.CoverMode=(mode>=0 && mode<=2)?mode:2;
+  }
+  else if (!strcasecmp(Name, "ReplayGainMode")) {
+    const int mode=atoi(Value);
+    MP3Setup.ReplayGainMode=(mode>=0 && mode<=3)?mode:0;
   }
 #endif
   else if (!strcasecmp(Name, "MenuMode"))         MP3Setup.MenuMode        = atoi(Value);
