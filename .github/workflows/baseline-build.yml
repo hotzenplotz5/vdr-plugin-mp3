@@ -184,6 +184,11 @@ jobs:
             python3 tests/native-smoke.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-gain-$mode" --gain-mode "$mode"
           done
 
+      - name: Verify sample-exact split FLAC transition and next decoder prefetch
+        run: |
+          set -euo pipefail
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-gapless"
+
       - name: Reopen native cache and catalog without regenerating fixtures
         run: |
           set -euo pipefail

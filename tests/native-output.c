@@ -20,6 +20,11 @@ static std::atomic<unsigned> delayMs{0}, plays{0}, freezes{0};
 static std::atomic<unsigned long long> stillHash{0};
 static std::atomic<unsigned> stillCount{0};
 static std::atomic<int> stillWidth{0},stillHeight{0};
+static std::mutex captureMutex;
+static bool capturing=false;
+static std::uint64_t captureBytes=0,captureHash=14695981039346656037ULL,captureBoundary=0;
+static long long boundaryGapUs=-1;
+static std::chrono::steady_clock::time_point lastPacket;
 
 class cTestAudioDevice : public cDevice {
 public:
@@ -58,6 +63,18 @@ public:
           energy+=static_cast<unsigned long long>(static_cast<long long>(sample)*sample);
         }
         pcmEnergy.fetch_add(energy);
+        {
+          std::lock_guard<std::mutex> lock(captureMutex);
+          if(capturing) {
+            const auto now=std::chrono::steady_clock::now();
+            if(captureBytes==captureBoundary && captureBytes>0)
+              boundaryGapUs=std::chrono::duration_cast<std::chrono::microseconds>(now-lastPacket).count();
+            else if(captureBytes<captureBoundary && captureBytes+length-offset>captureBoundary)
+              boundaryGapUs=0; // boundary inside a single packet
+            for(int i=offset;i<length;++i) { captureHash^=data[i]; captureHash*=1099511628211ULL; }
+            captureBytes+=length-offset; lastPacket=now;
+          }
+        }
         if(delayMs.load()) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs.load()));
       }
     }
@@ -106,6 +123,17 @@ public:
       if(ms<0 || ms>100) { code=501; return "Invalid test delay"; }
       delayMs=ms;
       return "Test delay set";
+    }
+    if(!strcasecmp(command,"PCMCAPTURE")) {
+      std::lock_guard<std::mutex> lock(captureMutex);
+      captureBytes=0; captureHash=14695981039346656037ULL;
+      captureBoundary=strtoull(option?option:"0",nullptr,10); boundaryGapUs=-1; capturing=true;
+      return "Capture started";
+    }
+    if(!strcasecmp(command,"PCMRESULT")) {
+      std::lock_guard<std::mutex> lock(captureMutex);
+      return cString::sprintf("%llu %llu %lld",static_cast<unsigned long long>(captureBytes),
+        static_cast<unsigned long long>(captureHash),boundaryGapUs);
     }
     if(!strcasecmp(command,"ENERGY")) return cString::sprintf("%llu",pcmEnergy.load());
     if(!strcasecmp(command,"BYTES"))
