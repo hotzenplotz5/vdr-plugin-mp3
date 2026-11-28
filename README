@@ -24,9 +24,11 @@ catalog inspired by Muggle. VDR-Suite is not required. The original MP3
 and MPlayer plugins remain independently usable by design.
 
 Current development is unreleased, based on upstream version 0.10.5.
-The catalog, scanner and worker have standalone test evidence; the full
-VDR build and native runtime integration are not yet verified. The catalog
-preview is opt-in. See the experimental catalog section below.
+The catalog, scanner and worker have standalone CI test evidence. Both
+plugins have compiled against VDR 2.6.0 and 2.8.4 (API 14), including the
+opt-in catalog build. Native runtime and output-plugin integration are not
+yet verified. See ROADMAP.md for exact build evidence and the experimental
+catalog section below.
 
 Documentation:
   CHANGELOG.md  chronological changes since the upstream baseline
@@ -34,8 +36,12 @@ Documentation:
   HISTORY       original upstream release history
   MANUAL        original user manual
 
-The historical upstream build instructions below are retained for reference;
-their modern VDR compatibility is not yet established.
+The historical upstream build instructions below are retained for reference.
+For a modern development build, install the distribution's compiler, VDR
+development headers (or use a prepared VDR source tree), gettext and audio
+library development packages. Use the matching VDR API version. The CI
+workflow builds directly with make all VDRDIR=... LIBDIR=... LOCALEDIR=...
+in temporary output directories; no production installation is performed.
 
 
 Installing:
@@ -244,8 +250,11 @@ Experimental native music catalog:
 
 The original MP3/MPlayer build and OSD remain the default. For development
 and testing only, build the MP3 plugin with WITH_MUSIC_LIBRARY=1 and install
-the SQLite development headers (e.g. libsqlite3-dev). Rebuild cleanly when
-switching compile-time options. This does not require VDR-Suite.
+the SQLite development headers (e.g. libsqlite3-dev). Richer embedded tags
+use TagLib when pkg-config finds it (e.g. libtag1-dev on Ubuntu Noble).
+Set WITH_MUSIC_TAGLIB=1 to request it explicitly, or WITH_MUSIC_TAGLIB=0 to
+retain the SQLite-only scanner. Classic MP3 and MPlayer do not link TagLib.
+Rebuild cleanly when switching compile-time options. No VDR-Suite required.
 
 Enable catalog scanning by passing --library-db=/absolute/local/path/music.db
 to the MP3 plugin. Use a dedicated, VDR-writable local directory, not a network
@@ -260,8 +269,14 @@ Native SVDRP commands (when compiled with catalog support):
 The first integration scans configured absolute, non-mountable music sources
 using the existing local audio decoders and filename include patterns. It
 skips stream files, CDFS and symbolic links. It does not mount or eject media.
-Only title, artist, album, year and duration are populated by this adapter;
-additional tags will follow. UTF-8 VDR locale is required for this preview.
+With TagLib enabled, the catalog worker reads UTF-8 title, artist, album,
+album artist, genre, track/disc number and release year from supported
+embedded tags; explicit compilation flags supply a Various Artists fallback.
+Missing or unsupported tags retain the decoder-derived values (title,
+artist, album, year, duration). Track/disc numbers remain unknown when
+missing. The decoder still decides whether a file can be played. TagLib
+support is format- and version-dependent; no new playback formats are
+claimed. UTF-8 VDR locale is required for this preview.
 Scans update catalog entries in batches and never remove old entries.
 The catalog migrates schema v1 to v2 transactionally, preserving track IDs.
 The first scan after migration revisits old entries. Later scans skip tracks
@@ -274,4 +289,6 @@ blocking filesystem or decoder operation before it can exit, including at
 VDR shutdown. Use responsive local test sources for now.
 
 No automatic scans, OSD library menus or remote library API are enabled yet.
-The integration has not yet been validated with a complete VDR build.
+Plugin compilation against VDR 2.8.4 has been verified for the baseline
+catalog integration; see ROADMAP.md for exact revisions and subsequent
+TagLib validation status. Native scan/playback and OSD acceptance remain open.

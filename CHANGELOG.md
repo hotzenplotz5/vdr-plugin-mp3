@@ -4,6 +4,15 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — VDR 2.8.4 and embedded metadata (MP3-1/2/4)
+
+- MP3-4: optional TagLib catalog metadata extraction, explicit compilation handling, track/disc/year parsing, UTF-8 tag fixtures and SQLite-only build coverage ([5685e20](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5685e205e7d053f7dbbecd8878c46fbd7402030f)). CI pending at documentation time.
+- Refresh pre-v10 local Vorbis metadata; advance native catalog probe revision ([881ff05](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/881ff0502ba6aa6d494d3cbaff3fdb3e5528d027)).
+- Reject mismatched decoder cache metadata, fix Vorbis tag matching and DATE handling ([621874f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/621874f239d59059657a7c642aa3162ca506164a)).
+- Add pinned VDR 2.8.4/API 14 build matrix alongside Noble VDR 2.6.0 ([98c093c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/98c093c598e5b40001f3cfeb7c0d3f439e6dcd4c)). All 11 CI jobs passed; five target-version logs checked.
+
+Validation: original incremental C++ regression tests verified in CI on d2bde9f; VDR 2.8.4 plugin compilation verified on 98c093c. Native runtime acceptance and newer TagLib checks remain open. See ROADMAP.md for exact run IDs.
+
 ### 2026-11-28 — Incremental catalog scans (MP3-4)
 
 - 14:21:51 — docs: record incremental scanner changes and SQL-only verification ([dc65955](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/dc659557a7fba19f283e0cc4155f9abb070801f5))
@@ -79,7 +88,7 @@ Validation: SQL-only migration, upsert and fingerprint check passed locally (SQL
 ### Validation and limitations
 
 - The catalog, scanner and worker have standalone smoke-test evidence recorded in ROADMAP.md. The libsndfile format probe is a library-level test, not a VDR playback test.
-- Full VDR compilation and CI job logs have not been verified; native catalog integration is experimental and opt-in. Native OSD library navigation, incremental skipping, richer metadata and full runtime acceptance are pending.
+- Plugin compilation and CI job logs verified for VDR 2.6.0 and 2.8.4 at the revisions listed in ROADMAP.md; incremental skipping has C++ test evidence. Native catalog integration remains experimental and opt-in. Native OSD library navigation, complete metadata/runtime acceptance and hardware playback checks are pending.
 - No release version bump has been made by the fork.
 
 ## Upstream baseline
