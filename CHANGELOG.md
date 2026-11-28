@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Library artwork groundwork (MP3-6)
+
+- Add asynchronous bounded PNG preview rendering, independent worker instances, cache and regression tests ([5edebe7](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5edebe7bae1c9c0b4c5ea46db1673e94d2d79b63)); not yet wired to OSD; CI pending.
+- Expose deterministic relative album artwork candidates without schema change ([978838e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/978838ec2423d8937579c9dd7f99707d5d7106e9), [427349f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/427349fe22505e6327d4da2d75e0b00698f4823c)); tests added, CI pending.
+
 ### 2026-11-28 — Modern HD replay covers (MP3-6)
 
 - Retry the configured default image when a signature-valid cover fails conversion; add missing/corrupt cover, stale completion and native fallback/full PCM regression ([a2de627](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a2de627c4eeee095cec3a7e83e291b9aaa956a60)); CI pending.

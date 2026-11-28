@@ -143,6 +143,11 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - [3b7ff4e14dec6d48b0f905819b9d1a6afa336eeb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3b7ff4e14dec6d48b0f905819b9d1a6afa336eeb): [Actions run 46166298568](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46166298568) completed 14/14. Actual catalog job 141044470314 confirms all three dimensions, cache reuse, SD retry, missing converter and cancellation; actual native job 141044470508 confirms decoded 1920x1080 ambient layout, embedded and local Full HD StillPicture output plus full PCM delivery. VDR 2.8.4 sink only, not physical WARPy rendering.
 - a2de627c4eeee095cec3a7e83e291b9aaa956a60: recover from signature-valid but undecodable artwork by trying a distinct configured default image on the existing worker; test missing and corrupt cover, default retry and stale completed request; native test checks fallback picture and full PCM after previous valid HD output. CI pending. Library thumbnails, gapless/ReplayGain and services/events remain open.
 
+## Progress: library artwork preview groundwork (2026-11-28)
+- 978838ec2423d8937579c9dd7f99707d5d7106e9 and 427349fe22505e6327d4da2d75e0b00698f4823c: album query exposes a deterministic relative artwork candidate, scoped to source and exact album group, without migration; fixture covers same-name albums in different sources and read-only browsing.
+- 5edebe7bae1c9c0b4c5ea46db1673e94d2d79b63: shared bounded artwork conversion core now produces aspect-preserving PNG previews (up to 512x512, Lanczos scaling, validated PNG dimensions); separate instances isolate preview requests from replay; one-entry cache, cancellation and missing-image tests added. CI verification pending. The preview result is not yet consumed by OSD menus.
+- Skin Designer basic plugin interface (https://vdr-projects.e-tobi.net/projects/plg-skindesigner/wiki/Skindesigner_Plugin_Interface) extends cOsdMenu with registered tokenized menus and a standard VDR text fallback. Prefer this optional interface to a competing raw OSD. A skin-specific template, asynchronous preview delivery and lifetime-managed image paths are still required. No compatibility or real-device rendering claim yet.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
