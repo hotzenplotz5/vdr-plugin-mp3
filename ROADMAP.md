@@ -148,6 +148,10 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - 5edebe7bae1c9c0b4c5ea46db1673e94d2d79b63: shared bounded artwork conversion core now produces aspect-preserving PNG previews (up to 512x512, Lanczos scaling, validated PNG dimensions); separate instances isolate preview requests from replay; one-entry cache, cancellation and missing-image tests added. CI verification pending. The preview result is not yet consumed by OSD menus.
 - Skin Designer basic plugin interface (https://vdr-projects.e-tobi.net/projects/plg-skindesigner/wiki/Skindesigner_Plugin_Interface) extends cOsdMenu with registered tokenized menus and a standard VDR text fallback. Prefer this optional interface to a competing raw OSD. A skin-specific template, asynchronous preview delivery and lifetime-managed image paths are still required. No compatibility or real-device rendering claim yet.
 
+- a2de627c4eeee095cec3a7e83e291b9aaa956a60 [run 46167090275](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46167090275) completed 14/14: actual catalog log 141046924752 reports missing/corrupt/default/stale completion regression passed; native job 141046924935 reports embedded and local 1920x1080 images and missing/corrupt cover fallback with full audio playback passed.
+- 978838e run 46167172369 catalog job 141047179058 failed on the fixture's two-row search assertion because the NAS identity copied the modified local path. The fixture identity is corrected by 427349f; verification pending.
+- 5f44921f950c64530e997193be0656d323dc042a: native converter-absent test isolates VDR PATH, removes ffmpeg symlink and uses distinct valid artwork bytes to force a cache miss. Verifies static fallback and full PCM. [run 46167401346](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46167401346) queued at documentation time. No phase closed; new preview path and physical rendering still open.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|

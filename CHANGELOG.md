@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Native artwork fallback acceptance (MP3-6)
+
+- Add native converter-absent playback regression with a distinct valid cover to force a cache miss and a private test-only PATH ([5f44921](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5f44921f950c64530e997193be0656d323dc042a)); CI pending.
+- Verified a2de627, 14/14 CI jobs; standalone missing/corrupt/default/stale regression and native missing/corrupt fallback with complete PCM passed. No physical WARPy test.
+
 ### 2026-11-28 — Library artwork groundwork (MP3-6)
 
 - Add asynchronous bounded PNG preview rendering, independent worker instances, cache and regression tests ([5edebe7](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5edebe7bae1c9c0b4c5ea46db1673e94d2d79b63)); not yet wired to OSD; CI pending.

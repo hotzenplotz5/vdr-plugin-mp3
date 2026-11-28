@@ -421,8 +421,9 @@ are bounded, but TagLib may allocate internally and blocked filesystem
 calls can still delay worker shutdown. Native SD still-picture delivery and worker cancellation tests passed.
 HD composition, all three output dimensions and native Full HD still-picture
 regressions passed on 3b7ff4e, including embedded/local cover output and
-complete audio delivery. Missing/corrupt cover playback regressions and
-configured default-image retry have been added; CI verification is pending.
+complete audio delivery. Missing/corrupt cover playback and configured default-image retry passed
+on a2de627 (14/14 jobs). A further native playback regression with ffmpeg
+removed from the VDR process PATH has been added; CI verification pending.
 Physical WARPy rendering remains unverified.
 Physical output, WARPy, unavailable NAS and broader playback-control
 regressions remain open.
