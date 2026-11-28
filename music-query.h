@@ -13,7 +13,7 @@
 
 namespace mp3library {
 struct Query {
-  enum class Kind { Artists, Albums, Genres, Tracks };
+  enum class Kind { Artists, Albums, Genres, Tracks, AlbumPlayback };
   Kind kind=Kind::Tracks;
   std::string source,artist,album,genre,search,albumArtist;
   bool exactAlbumArtist=false;
@@ -59,6 +59,14 @@ class QueryWorker {
         result.ok=catalog.List(q.source,q.artist,q.album,q.genre,q.search,q.limit,q.offset,
                                result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr);
         break;
+      case Query::Kind::AlbumPlayback:
+        result.ok=catalog.List(q.source,"",q.album,"","",4097,0,result.tracks,
+                               q.exactAlbumArtist?&q.albumArtist:nullptr,true);
+        if(result.ok && result.tracks.size()>4096) {
+          result.ok=false; result.tracks.clear();
+          result.error="Album exceeds the 4096-track playback limit";
+        }
+        break;
       case Query::Kind::Artists:
         result.ok=catalog.Groups(GroupKind::Artist,q.source,q.limit,q.offset,result.groups);
         break;
@@ -69,7 +77,7 @@ class QueryWorker {
         result.ok=catalog.Groups(GroupKind::Genre,q.source,q.limit,q.offset,result.groups);
         break;
     }
-    if(!result.ok) result.error=catalog.Error();
+    if(!result.ok && result.error.empty()) result.error=catalog.Error();
     return result;
   }
   void Run() {

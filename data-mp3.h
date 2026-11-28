@@ -44,7 +44,7 @@ public:
   int user;
 private:
   cFileObj *obj;
-  bool fromDOS, decoderFailed;
+  bool fromDOS, decoderFailed, localOnly;
   cDecoder *decoder;
   cMutex decLock;
   std::mutex displayMutex;
@@ -60,7 +60,7 @@ private:
   const char *CheckImage(const char *base) const;
 public:
   cSong(cFileObj *Obj);
-  cSong(cFileSource *Source, const char *Subdir, const char *Name);
+  cSong(cFileSource *Source, const char *Subdir, const char *Name, bool LocalOnly=false);
   cSong(cSong *Song);
   ~cSong();
   virtual int Compare(const cListObject &ListObject) const;

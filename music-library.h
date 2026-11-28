@@ -152,10 +152,13 @@ public:
   bool List(const std::string &source, const std::string &artist,
             const std::string &album, const std::string &genre,
             const std::string &search, int limit, int offset,
-            std::vector<Track> &out, const std::string *albumArtist=nullptr) {
+            std::vector<Track> &out, const std::string *albumArtist=nullptr,
+            bool wholeAlbum=false) {
     error.clear(); out.clear();
     if(!db) return Fail("catalog not open");
-    if(limit<1 || limit>512 || offset<0) return Fail("invalid page");
+    if(wholeAlbum && (source.empty() || album.empty() || !albumArtist || offset!=0))
+      return Fail("album playback requires exact album identity");
+    if(limit<1 || limit>(wholeAlbum?4097:512) || offset<0) return Fail("invalid page");
     const char *sql="SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime FROM tracks "
       "WHERE (?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
       "AND (?5='' OR instr(lower(title),lower(?5))>0 OR instr(lower(artist),lower(?5))>0 "

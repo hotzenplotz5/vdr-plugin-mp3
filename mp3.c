@@ -32,6 +32,7 @@
 #ifdef HAVE_MUSIC_LIBRARY
 #include <climits>
 #include "music-query.h"
+#include "music-path.h"
 #endif
 #include "common.h"
 
@@ -304,6 +305,13 @@ bool cMP3Control::SetPlayList(cPlayList *plist)
 #else
   cControl *control=cControl::Control();
 #endif
+  // Dispose a finished MP3 control before installing its replacement queue:
+  // its destructor flushes the old manager state.
+  if(control && typeid(*control)==typeid(cMP3Control) &&
+     !static_cast<cMP3Control*>(control)->player->Active()) {
+    cControl::Shutdown();
+    control=0;
+  }
   // is there a running MP3 player?
   if(control && typeid(*control)==typeid(cMP3Control)) {
     // add songs to running playlist
@@ -1420,13 +1428,36 @@ void PropagateImage(const char *image)
 #ifdef HAVE_MUSIC_LIBRARY
 // Native catalog preview. All database reads are submitted to the plugin-owned
 // worker. Only VDR's main thread creates or changes OSD objects.
+static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks)
+{
+  // Only path construction and in-memory queue operations on the OSD thread.
+  // Filesystem and decoder validation is deferred to the player/scan workers.
+  std::unique_ptr<cPlayList> playlist;
+  for(const auto &track : tracks) {
+    cFileSource *source=0;
+    for(cFileSource *src=MP3Sources.First();src;src=MP3Sources.Next(src))
+      if(!src->NeedsMount() && track.source==src->BaseDir()) { source=src; break; }
+    std::string dir,name;
+    if(!source || !mp3library::SplitTrackPath(track.path,dir,name)) return false;
+    const char *subdir=dir.empty()?0:dir.c_str();
+    if(!playlist) playlist.reset(new cPlayList(source,subdir,name.c_str()));
+    std::unique_ptr<cSong> song(new cSong(source,subdir,name.c_str(),true));
+    // The decoder publishes authoritative replay metadata once it starts.
+    playlist->Add(song.release());
+  }
+  if(!playlist || !playlist->Count()) return false;
+  cMP3Control::SetPlayList(playlist.release());
+  return true;
+}
+
 class cMenuMusicTrack : public cOsdMenu {
+  const mp3library::Track track;
   void Field(const char *label,const std::string &value) {
     if(!value.empty()) Add(new cOsdItem((std::string(label)+": "+value).c_str(),osUnknown,false));
   }
 public:
   explicit cMenuMusicTrack(const mp3library::Track &track)
-    :cOsdMenu(tr("Track details")) {
+    :cOsdMenu(tr("Track details")),track(track) {
     Field(tr("Title"),track.title);
     Field(tr("Artist"),track.artist);
     Field(tr("Album"),track.album);
@@ -1442,6 +1473,17 @@ public:
     }
     Field(tr("Source"),track.source);
     Field(tr("File"),track.path);
+    SetHelp(0,0,0,tr("Play"));
+  }
+  virtual eOSState ProcessKey(eKeys Key) {
+    if(Key==kBlue || Key==kOk) {
+      if(LibraryPlayTracks({track})) {
+        if(!MP3Setup.KeepSelect) return osEnd;
+        SetStatus(tr("Playback queued"));
+      } else SetStatus(tr("Catalog source unavailable"));
+      return osContinue;
+    }
+    return cOsdMenu::ProcessKey(Key);
   }
 };
 
@@ -1460,11 +1502,11 @@ class cMenuMusicLibrary : public cOsdMenu {
   View view;
   Result rows;
   std::uint64_t request=0;
-  bool home=true,hasNext=false;
+  bool home=true,hasNext=false,albumPlayback=false;
 
   void CancelQuery() {
     worker.Cancel(request);
-    request=0;
+    request=0; albumPlayback=false;
   }
   void Home(bool display=true) {
     CancelQuery();
@@ -1503,6 +1545,16 @@ class cMenuMusicLibrary : public cOsdMenu {
     history.push_back(view);
     view=View(); view.query=next; view.title=group.name; Load();
   }
+  void PlayAlbum(const mp3library::Group &group) {
+    CancelQuery();
+    Query query;
+    query.kind=Query::Kind::AlbumPlayback;
+    query.source=group.source; query.album=group.name;
+    query.albumArtist=group.artist; query.exactAlbumArtist=true;
+    request=worker.Submit(db,query);
+    albumPlayback=request!=0;
+    SetStatus(albumPlayback?tr("Preparing album..."):tr("Cannot start library query"));
+  }
   void ShowScanStatus() {
     const ScanWorker::Snapshot state=scanWorker.Status();
     const char *label=tr("Scan idle");
@@ -1530,7 +1582,16 @@ public:
   }
   // Called on the VDR main thread for a completed worker event only.
   void Deliver() {
-    if(!request || !worker.Take(request,rows)) return;
+    if(!request) return;
+    if(albumPlayback) {
+      Result album;
+      if(!worker.Take(request,album)) return;
+      request=0; albumPlayback=false;
+      if(album.ok && LibraryPlayTracks(album.tracks)) SetStatus(tr("Album queued"));
+      else SetStatus(album.error.empty()?tr("Catalog source unavailable"):album.error.c_str());
+      return;
+    }
+    if(!worker.Take(request,rows)) return;
     request=0;
     Clear();
     if(!rows.ok) {
@@ -1555,7 +1616,10 @@ public:
       }
     }
     if(!Count()) Add(new cOsdItem(tr("No entries"),osUnknown,false));
-    SetHelp(view.query.offset>0?tr("Previous page"):0,hasNext?tr("Next page"):0,tr("Refresh"),0);
+    const char *play=0;
+    if(rows.ok && view.query.kind==Query::Kind::Tracks && !rows.tracks.empty()) play=tr("Play");
+    if(rows.ok && view.query.kind==Query::Kind::Albums && !rows.groups.empty()) play=tr("Play album");
+    SetHelp(view.query.offset>0?tr("Previous page"):0,hasNext?tr("Next page"):0,tr("Refresh"),play);
     Display();
   }
   virtual eOSState ProcessKey(eKeys Key) {
@@ -1596,6 +1660,18 @@ public:
         if(hasNext && view.query.offset<=INT_MAX-PageSize) { view.query.offset+=PageSize; Load(); }
         return osContinue;
       case kYellow: Load(); return osContinue;
+      case kBlue:
+        if(rows.ok && Current()>=0 && Current()<PageSize) {
+          const std::size_t i=static_cast<std::size_t>(Current());
+          if(view.query.kind==Query::Kind::Tracks && i<rows.tracks.size()) {
+            if(LibraryPlayTracks({rows.tracks[i]})) {
+              if(!MP3Setup.KeepSelect) return osEnd;
+              SetStatus(tr("Playback queued"));
+            } else SetStatus(tr("Catalog source unavailable"));
+          } else if(view.query.kind==Query::Kind::Albums && i<rows.groups.size())
+            PlayAlbum(rows.groups[i]);
+        }
+        return osContinue;
       case kOk:
         if(rows.ok && Current()>=0 && Current()<PageSize) {
           const std::size_t i=static_cast<std::size_t>(Current());

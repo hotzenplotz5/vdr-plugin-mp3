@@ -37,6 +37,14 @@ int main()
   assert(!reader.Take(obsolete,result));
   assert(reader.Take(id,result) && result.ok && result.tracks.size()==1);
   assert(result.tracks[0].number==3);
+  q.kind=Query::Kind::AlbumPlayback; q.source="local";
+  id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
+  assert(reader.Take(id,result) && result.ok && result.tracks.size()==2);
+  assert(result.tracks[0].number==2 && result.tracks[1].number==3);
+  q.source.clear();
+  id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
+  assert(reader.Take(id,result) && !result.ok);
+  q.kind=Query::Kind::Tracks;
   id=reader.Submit(path,q); assert(id);
   reader.Cancel(id);
   assert(!reader.Take(id,result) && !reader.HasCompletion());

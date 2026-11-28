@@ -22,6 +22,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <limits.h>
+#include <string>
 
 #include "common.h"
 #include "data-mp3.h"
@@ -113,16 +115,20 @@ cSong::cSong(cFileObj *Obj)
   Init();
 }
 
-cSong::cSong(cFileSource *Source, const char *Subdir, const char *Name)
+cSong::cSong(cFileSource *Source, const char *Subdir, const char *Name, bool LocalOnly)
 {
   obj=new cFileObj(Source,Subdir,Name,otFile);
   Init();
+  localOnly=LocalOnly;
 }
 
 cSong::cSong(cSong *Song)
 {
   obj=new cFileObj(Song->obj);
   Init();
+  localOnly=Song->localOnly;
+  cSongInfo snapshot;
+  if(Song->CopyDisplayInfo(snapshot)) PublishInfo(&snapshot);
 }
 
 cSong::~cSong()
@@ -137,7 +143,7 @@ cSong::~cSong()
 void cSong::Init(void)
 {
   decoder=0; user=0; image=0; conv=0; queueStat=0;
-  fromDOS=decoderFailed=false;
+  fromDOS=decoderFailed=localOnly=false;
   obj->Source()->Block();
 }
 
@@ -186,7 +192,19 @@ cDecoder *cSong::Decoder(void)
 {
   decLock.Lock();
   if(!decoder && !decoderFailed) {
-    decoder=cDecoders::FindDecoder(obj);
+    if(localOnly) {
+      // A stale catalog row must not silently become an Internet stream or
+      // resolve outside its configured source. This check is on the worker.
+      char root[PATH_MAX+1],actual[PATH_MAX+1];
+      const bool resolved=realpath(obj->Source()->BaseDir(),root) &&
+                          !strcmp(root,obj->Source()->RealBaseDir()) &&
+                          realpath(obj->FullPath(),actual);
+      if(!resolved || std::string(actual)!=std::string(root)+"/"+obj->Path()) {
+        esyslog("mp3: catalog file missing or source path changed: %s",obj->FullPath());
+        decoderFailed=true;
+      }
+    }
+    if(!decoderFailed) decoder=cDecoders::FindDecoder(obj,localOnly);
     if(!decoder) decoderFailed=true;
     }
   decLock.Unlock();

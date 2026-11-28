@@ -1749,7 +1749,7 @@ next:
                 if(si->HasInfo())
                   total=SecondsToFrames(si->Total);
                 }
-              d(printf("mp3: isStream=%d levelgood=%d haslevel=%d\n",isStream,levelgood,haslevel))
+              d(printf("mp3: isStream=%d levelgood=%d haslevel=%d\n",(int)isStream.load(),levelgood,haslevel))
               output->Init();
               level.Init();
               if(MP3Setup.BackgrMode==2) imageValid=false;
@@ -1989,7 +1989,7 @@ void cMP3Player::DoSkip(int secs)
       DeviceClear();
       // skip inside ringbuffer
       int skipindex=playindex+secs*1000;
-      d(printf("mp3: skipping play=%d skip=%d ...",playindex,skipindex))
+      d(printf("mp3: skipping play=%d skip=%d ...",playindex.load(),skipindex))
       cFrame *f;
       do {
         f=ringBuffer->Get();
@@ -1999,7 +1999,7 @@ void cMP3Player::DoSkip(int secs)
           d(printf("*"))
           }
         } while(f && playindex<skipindex);
-      d(printf("\nmp3: skipped play=%d skip=%d\n",playindex,skipindex))
+      d(printf("\nmp3: skipped play=%d skip=%d\n",playindex.load(),skipindex))
       }
     else {
       if(decoder && decoder->Skip(secs,bufsecs)) levelgood=false;
