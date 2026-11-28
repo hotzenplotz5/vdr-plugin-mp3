@@ -4,7 +4,7 @@ The "MP3-Plugin" allows playback of MP3 and other audio files.
 The "MPlayer-Plugin" is used to call MPlayer for playback of video
 files (e.g. DivX)
 
-Written by:                  Stefan Hülswitt <s.huelswitt@gmx.de>
+Written by:                  Stefan HÃ¼lswitt <s.huelswitt@gmx.de>
 Project's homepage:          http://www.muempf.de/
 Latest version available at: http://www.muempf.de/down/
 
@@ -214,3 +214,34 @@ MPlayer plugin:
 -M CMD,  --mplayer=CMD  use CMD when calling MPlayer
 -S SUB,  --sources=SUB  search sources config in SUB subdirectory
 -R DIR,  --resume=DIR   store global resume file in DIR
+
+
+Experimental native music catalog:
+----------------------------------
+
+The original MP3/MPlayer build and OSD remain the default. For development
+and testing only, build the MP3 plugin with WITH_MUSIC_LIBRARY=1 and install
+the SQLite development headers (e.g. libsqlite3-dev). Rebuild cleanly when
+switching compile-time options. This does not require VDR-Suite.
+
+Enable catalog scanning by passing --library-db=/absolute/local/path/music.db
+to the MP3 plugin. Use a dedicated, VDR-writable local directory, not a network
+filesystem. No database is opened until an explicit scan is requested.
+
+Native SVDRP commands (when compiled with catalog support):
+  PLUG mp3 LIBSCAN       start a scan
+  PLUG mp3 LIBSTATUS     inspect current scan state
+  PLUG mp3 LIBCANCEL     request cooperative cancellation
+
+The first integration scans configured absolute, non-mountable music sources
+using the existing local audio decoders and filename include patterns. It
+skips stream files, CDFS and symbolic links. It does not mount or eject media.
+Only title, artist, album, year and duration are populated by this adapter;
+additional tags will follow. UTF-8 VDR locale is required for this preview.
+Scans update catalog entries in batches and never remove old entries.
+A cancellation preserves completed batches. The worker may wait for a
+blocking filesystem or decoder operation before it can exit, including at
+VDR shutdown. Use responsive local test sources for now.
+
+No automatic scans, OSD library menus or remote library API are enabled yet.
+The integration has not yet been validated with a complete VDR build.
