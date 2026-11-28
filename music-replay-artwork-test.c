@@ -46,6 +46,39 @@ int main(int argc,char **argv) {
   assert(worker.Take(id,result) && result.mpeg.empty());
   worker.Stop();
   assert(!worker.Submit(root,"song.mp3"));
+  // A test-only wrapper rejects HD filters but delegates SD to the real
+  // converter. Production never invokes a shell.
+  const char *oldPath=getenv("PATH");
+  const std::string savedPath=oldPath?oldPath:"";
+  const std::string converter=root+"/ffmpeg";
+  {
+    std::ofstream script(converter);
+    script<<"#!/bin/sh\nfor arg in \"$@\"; do\n"
+          <<"  case \"$arg\" in split=2*) exit 1;; esac\n"
+          <<"done\nPATH=\"$VDR_MP3_TEST_PATH\"; export PATH\nexec ffmpeg \"$@\"\n";
+    assert(script.good());
+  }
+  assert(chmod(converter.c_str(),0700)==0);
+  assert(setenv("VDR_MP3_TEST_PATH",savedPath.c_str(),1)==0);
+  assert(setenv("PATH",root.c_str(),1)==0);
+  {
+    ReplayArtworkWorker fallback;
+    id=fallback.Submit(root,"song.mp3");
+    assert(fallback.Wait(id,std::chrono::seconds(12)) && fallback.Take(id,result));
+    assert(StillDimensions(result.mpeg,width,height) && width==720 && height==576);
+    fallback.Stop();
+  }
+  assert(unlink(converter.c_str())==0);
+  {
+    ReplayArtworkWorker missingConverter;
+    id=missingConverter.Submit(root,"song.mp3");
+    assert(missingConverter.Wait(id,std::chrono::seconds(12)) && missingConverter.Take(id,result));
+    assert(result.mpeg.empty());
+    missingConverter.Stop();
+  }
+  assert(setenv("PATH",savedPath.c_str(),1)==0);
+  unsetenv("VDR_MP3_TEST_PATH");
+  std::puts("music replay artwork SD retry and missing converter fallback passed");
   assert(unlink((root+"/song.mp3").c_str())==0);
   assert(unlink((root+"/cover.png").c_str())==0);
   assert(rmdir(root.c_str())==0);
