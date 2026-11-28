@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#ifndef VDR_MP3_MUSIC_QUERY_H
+#define VDR_MP3_MUSIC_QUERY_H
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <mutex>
+#include <thread>
+#include <utility>
+#include "music-library.h"
+
+namespace mp3library {
+struct Query {
+  enum class Kind { Artists, Albums, Genres, Tracks };
+  Kind kind=Kind::Tracks;
+  std::string source,artist,album,genre,search,albumArtist;
+  bool exactAlbumArtist=false;
+  int limit=101,offset=0;
+};
+struct QueryResult {
+  std::uint64_t id=0;
+  bool ok=false;
+  std::string error;
+  std::vector<Track> tracks;
+  std::vector<Group> groups;
+};
+
+// A single background reader owned by the plugin, not by an OSD menu.
+// New requests replace queued work and suppress obsolete completion events.
+// No filesystem or database calls are performed by Submit, Cancel or Take.
+class QueryWorker {
+  struct Request {
+    std::uint64_t id=0;
+    std::string path;
+    Query query;
+  };
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::thread thread;
+  std::uint64_t next=0,latest=0;
+  bool stopping=false;
+  std::atomic<bool> ready{false};
+  Request pending;
+  QueryResult completed;
+
+  static QueryResult Read(const Request &request) {
+    QueryResult result;
+    result.id=request.id;
+    Catalog catalog;
+    if(!catalog.OpenReadOnly(request.path)) {
+      result.error=catalog.Error();
+      return result;
+    }
+    const Query &q=request.query;
+    switch(q.kind) {
+      case Query::Kind::Tracks:
+        result.ok=catalog.List(q.source,q.artist,q.album,q.genre,q.search,q.limit,q.offset,
+                               result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr);
+        break;
+      case Query::Kind::Artists:
+        result.ok=catalog.Groups(GroupKind::Artist,q.source,q.limit,q.offset,result.groups);
+        break;
+      case Query::Kind::Albums:
+        result.ok=catalog.Groups(GroupKind::Album,q.source,q.limit,q.offset,result.groups);
+        break;
+      case Query::Kind::Genres:
+        result.ok=catalog.Groups(GroupKind::Genre,q.source,q.limit,q.offset,result.groups);
+        break;
+    }
+    if(!result.ok) result.error=catalog.Error();
+    return result;
+  }
+  void Run() {
+    for(;;) {
+      Request request;
+      {
+        std::unique_lock<std::mutex> lock(mutex);
+        changed.wait(lock,[this]{return stopping || pending.id!=0;});
+        if(stopping) return;
+        request=std::move(pending);
+        pending=Request();
+      }
+      QueryResult result;
+      result.id=request.id;
+      try { result=Read(request); }
+      catch(const std::exception &e) { result.error=e.what(); }
+      catch(...) { result.error="unknown catalog query exception"; }
+      {
+        std::lock_guard<std::mutex> lock(mutex);
+        if(!stopping && latest==request.id) {
+          completed=std::move(result);
+          ready.store(true);
+        }
+      }
+      changed.notify_all();
+    }
+  }
+public:
+  QueryWorker()=default;
+  ~QueryWorker() { Stop(); }
+  QueryWorker(const QueryWorker&)=delete;
+  QueryWorker& operator=(const QueryWorker&)=delete;
+  // Called only by the owner thread. The worker starts lazily.
+  std::uint64_t Submit(const std::string &path,const Query &query) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if(stopping || path.empty()) return 0;
+    if(!thread.joinable()) {
+      try { thread=std::thread([this]{Run();}); }
+      catch(...) { return 0; }
+    }
+    Request request;
+    if(++next==0) ++next;
+    request.id=next;
+    request.path=path;
+    request.query=query;
+    latest=request.id;
+    pending=std::move(request);
+    completed=QueryResult();
+    ready.store(false);
+    changed.notify_all();
+    return latest;
+  }
+  void Cancel(std::uint64_t id) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if(id && latest==id) {
+      latest=0;
+      pending=Request();
+      completed=QueryResult();
+      ready.store(false);
+      changed.notify_all();
+    }
+  }
+  // Fast event flag for the native main-thread dispatcher. No query polling.
+  bool HasCompletion() const { return ready.load(); }
+  bool Take(std::uint64_t id,QueryResult &result) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if(!id || completed.id!=id) return false;
+    result=std::move(completed);
+    completed=QueryResult();
+    ready.store(false);
+    return true;
+  }
+  // For standalone tests or non-UI callers. Never wait in the OSD.
+  bool Wait(std::uint64_t id,std::chrono::milliseconds timeout) {
+    std::unique_lock<std::mutex> lock(mutex);
+    changed.wait_for(lock,timeout,[this,id]{return stopping || latest!=id || completed.id==id;});
+    return id && completed.id==id;
+  }
+  // Shutdown only, never called by a menu destructor. SQLite operations are
+  // bounded by query/page limits and the local connection's busy timeout;
+  // this does not promise interruption of a blocked filesystem syscall.
+  void Stop() {
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      stopping=true;
+      latest=0;
+      pending=Request();
+      completed=QueryResult();
+      ready.store(false);
+    }
+    changed.notify_all();
+    if(thread.joinable()) thread.join();
+  }
+};
+} // namespace mp3library
+#endif
