@@ -135,7 +135,17 @@ int main() {
   assert(c.EditPlaylist(PlaylistEdit::MoveDown,pid,1,""));
   assert(c.List("","","","","",10,0,rows,nullptr,false,false,pid) && rows[0].id==2);
   assert(c.EditPlaylist(PlaylistEdit::Rename,pid,0,"New mix"));
-  c.Close(); assert(c.OpenForEdit(path));
+  c.Close();
+  // Reconstruct a v4 catalog, keeping the playlist and its stable IDs.
+  assert(sqlite3_open(path,&db)==SQLITE_OK);
+  assert(sqlite3_exec(db,"ALTER TABLE tracks DROP COLUMN rg_track_gain; ALTER TABLE tracks DROP COLUMN rg_track_peak; "
+    "ALTER TABLE tracks DROP COLUMN rg_album_gain; ALTER TABLE tracks DROP COLUMN rg_album_peak; PRAGMA user_version=4;",nullptr,nullptr,nullptr)==SQLITE_OK);
+  sqlite3_close(db); db=nullptr;
+  assert(reader.OpenReadOnly(path));
+  assert(reader.List("","","","","",10,0,rows,nullptr,false,false,pid) && rows.size()==2 && !rows[0].replayGain.trackGain.valid);
+  reader.Close();
+  assert(c.Open(path)); c.Close(); // explicit transactional v4 -> v5 migration
+  assert(c.OpenForEdit(path));
   assert(c.Groups(mp3library::GroupKind::Playlist,"",10,0,groups) && groups.size()==1 && groups[0].name=="New mix");
   assert(c.EditPlaylist(PlaylistEdit::Remove,pid,2,""));
   assert(c.List("","","","","",10,0,rows,nullptr,false,false,pid) && rows.size()==1 && rows[0].id==1);

@@ -46,6 +46,15 @@ int main(int argc,char **argv)
     assert(fixture.albumArtist=="Various Artists");
     assert(fixture.genre=="Jazz");
     assert(fixture.number==3 && fixture.disc==2 && fixture.year==2024);
+    // Opus may use R128 tags instead; conventional ReplayGain tags are
+    // explicitly verified for the MP3, FLAC and Vorbis fixtures.
+    const std::string name=argv[1];
+    if(name.size()<5 || name.substr(name.size()-5)!=".opus") {
+      assert(fixture.replayGain.trackGain.valid && fixture.replayGain.trackGain.value==-6);
+      assert(fixture.replayGain.trackPeak.valid && fixture.replayGain.trackPeak.value==0.8);
+      assert(fixture.replayGain.albumGain.valid && fixture.replayGain.albumGain.value==-3);
+      assert(fixture.replayGain.albumPeak.valid && fixture.replayGain.albumPeak.value==0.9);
+    }
     std::cout<<"music tags fixture passed: "<<argv[1]<<std::endl;
   } else {
     std::cout<<"music tags regression test passed"<<std::endl;

@@ -17,6 +17,7 @@ parser.add_argument("--reuse-cache", action="store_true")
 parser.add_argument("--specialized", action="store_true")
 parser.add_argument("--artwork", action="store_true")
 parser.add_argument("--cover-mode", type=int, choices=(0, 1, 2), default=2)
+parser.add_argument("--gain-mode", type=int, choices=(0, 1, 2), default=0)
 args = parser.parse_args()
 vdr, plugins, work = args.vdr, args.plugins, args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
@@ -30,7 +31,8 @@ for name in ("sources.conf", "channels.conf"):
 (config / "svdrphosts.conf").write_text("127.0.0.1\n")
 (config / "setup.conf").write_text(
     f"PrimaryDVB = 1\nmp3.BgrScan = {2 if args.reuse_cache else 0}\nmp3.BackgrMode = {2 if args.artwork else 0}\n"
-    f"mp3.CoverMode = {args.cover_mode}\n"
+    f"mp3.CoverMode = {args.cover_mode}\nmp3.ReplayGainMode = {args.gain_mode}\n"
+    + ("mp3.TargetLevel = 0\nmp3.AudioMode = 0\n" if args.gain_mode else "") +
     "mp3.AudioOutMode = 0\nmp3.AbortAtEOL = 1\nmp3.EnqueueSongs = 0\n"
     "mp3.InitLoopMode = 0\nmp3.InitShuffleMode = 0\nmp3.KeepSelect = 0\n"
 )
@@ -59,7 +61,12 @@ for number, (ext, codec) in enumerate(formats.items(), 1):
          "-t", "2.2", "-ac", "2", "-c:a", codec,
          "-metadata", f"title=Native {ext}", "-metadata", "artist=CI artist",
          "-metadata", "album=Native album", "-metadata", "album_artist=CI artist",
-         "-metadata", f"track={number}", str(audio / f"fixture.{ext}")], check=True)
+         "-metadata", f"track={number}"] +
+        (["-metadata", "REPLAYGAIN_TRACK_GAIN=-6.020599913 dB",
+          "-metadata", "REPLAYGAIN_TRACK_PEAK=0.5",
+          "-metadata", "REPLAYGAIN_ALBUM_GAIN=-12.041199826 dB",
+          "-metadata", "REPLAYGAIN_ALBUM_PEAK=0.5"] if args.gain_mode and ext=="flac" else []) +
+        [str(audio / f"fixture.{ext}")], check=True)
 if args.artwork:
     assert not args.reuse_cache and not args.specialized
     cover = work / "cover.png"
@@ -198,6 +205,9 @@ with log_path.open("w") as log:
         assert code == 900, value
         return tuple(map(int, value.split(" ", 1)[1].split()))
 
+    def energy_received():
+        return int(successful("PLUG mp3testoutput ENERGY").split(" ", 1)[1])
+
     def still_picture():
         code, value = command("PLUG mp3testoutput STILL")
         assert code == 900, value
@@ -264,8 +274,10 @@ with log_path.open("w") as log:
         print(second, flush=True)
         assert f"{len(formats)} unchanged" in second and "0 indexed" in second, second
         complete_pcm = {}
+        complete_energy = {}
         for ext in formats:
             before = bytes_received()
+            energy_before = energy_received()
             print(successful(f"PLUG mp3 PLAY {audio / ('fixture.' + ext)}"), flush=True)
             def decoded():
                 after = bytes_received()
@@ -274,8 +286,35 @@ with log_path.open("w") as log:
             wait_for(f"{ext} end of replay", lambda: command("PLUG mp3 CURR")[0] == 550)
             after = bytes_received()
             complete_pcm[ext] = after[0]-before[0]
+            complete_energy[ext] = energy_received()-energy_before
             print(f"native playback {ext}: {after[0]-before[0]} PCM bytes, "
                   f"{after[1]-before[1]} nonzero bytes", flush=True)
+
+        if args.gain_mode:
+            assert not args.specialized and not args.reuse_cache
+            with sqlite3.connect(db) as connection:
+                gains = connection.execute(
+                    "SELECT rg_track_gain,rg_track_peak,rg_album_gain,rg_album_peak "
+                    "FROM tracks WHERE path='fixture.flac'").fetchone()
+            assert gains and abs(gains[0]+6.020599913)<1e-6 and gains[1]==0.5, gains
+            assert abs(gains[2]+12.041199826)<1e-6 and gains[3]==0.5, gains
+            # Play the same FLAC bytes through the catalog, not SVDRP PLAY.
+            # Classic normalization is disabled for the reference only.
+            open_library()
+            key("Down"); key("Down"); key("Down"); key("Ok")
+            wait_for("gain track list", lambda: osd_contains("All tracks", "Native mp3"))
+            key("Down")
+            wait_for("gain FLAC selected", lambda: osd_contains("All tracks", "Native flac"))
+            before=bytes_received()
+            energy_before=energy_received()
+            key("Blue")
+            wait_for("gain FLAC PCM", lambda: bytes_received()[0]-before[0]>50000)
+            wait_for("gain FLAC end", lambda: command("PLUG mp3 CURR")[0]==550)
+            assert bytes_received()[0]-before[0]==complete_pcm["flac"]
+            ratio=(energy_received()-energy_before)/complete_energy["flac"]
+            expected=0.25 if args.gain_mode==1 else 0.0625
+            assert abs(ratio-expected)<expected*0.02, (ratio,expected)
+            print(f"native ReplayGain mode {args.gain_mode} PCM energy ratio {ratio:.6f} passed", flush=True)
 
         if args.reuse_cache and not args.specialized:
             # Slow the test-only sink so key transitions happen during real I/O.

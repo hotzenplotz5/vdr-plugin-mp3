@@ -15,6 +15,7 @@
 
 static std::atomic<unsigned long long> pcmBytes{0};
 static std::atomic<unsigned long long> nonZeroPcmBytes{0};
+static std::atomic<unsigned long long> pcmEnergy{0};
 static std::atomic<unsigned> delayMs{0}, plays{0}, freezes{0};
 static std::atomic<unsigned long long> stillHash{0};
 static std::atomic<unsigned> stillCount{0};
@@ -50,6 +51,13 @@ public:
         unsigned long long nonzero=0;
         for(int i=offset;i<length;++i) if(data[i]) ++nonzero;
         nonZeroPcmBytes.fetch_add(nonzero);
+        unsigned long long energy=0;
+        for(int i=offset;i+1<length;i+=2) {
+          int sample=(int(data[i])<<8)|data[i+1];
+          if(sample>=32768) sample-=65536;
+          energy+=static_cast<unsigned long long>(static_cast<long long>(sample)*sample);
+        }
+        pcmEnergy.fetch_add(energy);
         if(delayMs.load()) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs.load()));
       }
     }
@@ -99,6 +107,7 @@ public:
       delayMs=ms;
       return "Test delay set";
     }
+    if(!strcasecmp(command,"ENERGY")) return cString::sprintf("%llu",pcmEnergy.load());
     if(!strcasecmp(command,"BYTES"))
       return cString::sprintf("%llu %llu",pcmBytes.load(),nonZeroPcmBytes.load());
     return NULL;

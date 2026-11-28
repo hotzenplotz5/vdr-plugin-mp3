@@ -125,7 +125,7 @@ jobs:
           for pair in mp3:libmp3lame flac:flac ogg:libvorbis opus:libopus; do
             ext=${pair%:*}
             codec=${pair#*:}
-            ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 0.2 -c:a "$codec" "${tags[@]}" "$RUNNER_TEMP/tags.$ext"
+            ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 0.2 -c:a "$codec" "${tags[@]}" -metadata REPLAYGAIN_TRACK_GAIN="-6 dB" -metadata REPLAYGAIN_TRACK_PEAK="0.8" -metadata REPLAYGAIN_ALBUM_GAIN="-3 dB" -metadata REPLAYGAIN_ALBUM_PEAK="0.9" "$RUNNER_TEMP/tags.$ext"
             "$RUNNER_TEMP/music-tags-test" "$RUNNER_TEMP/tags.$ext"
             "$RUNNER_TEMP/music-artwork-test" "$RUNNER_TEMP" "tags.$ext" "$RUNNER_TEMP/artwork-fixture.png"
           done
@@ -174,6 +174,13 @@ jobs:
         run: |
           set -euo pipefail
           python3 tests/native-smoke.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-artwork" --artwork
+
+      - name: Verify native ReplayGain track and album PCM amplitudes
+        run: |
+          set -euo pipefail
+          for mode in 1 2; do
+            python3 tests/native-smoke.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-gain-$mode" --gain-mode "$mode"
+          done
 
       - name: Reopen native cache and catalog without regenerating fixtures
         run: |
