@@ -1625,7 +1625,8 @@ public:
     :cMusicArtworkMenu(tr("Track details")),track(track),favoritesSupported(supports),playlistsSupported(playlists),
      playlistId(pid),editPlaylist(editList),editFavorite(edit) {
     UseArtworkSkin(1);
-    Field(tr("Title"),track.title);
+    const std::string title=track.title.empty()?track.path:track.title;
+    Add(ArtworkItem(std::string(tr("Title"))+": "+title,title,track.artist));
     Field(tr("Artist"),track.artist);
     Field(tr("Album"),track.album);
     Field(tr("Album artist"),track.albumArtist);
