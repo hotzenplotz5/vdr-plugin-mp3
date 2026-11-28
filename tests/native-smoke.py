@@ -231,6 +231,24 @@ with log_path.open("w") as log:
         album_pcm = bytes_received()[0]-before[0]
         assert album_pcm == sum(complete_pcm.values()), (album_pcm, complete_pcm)
         print("native library OSD complete album playback passed:", album_pcm, flush=True)
+
+        key("Back")
+        wait_for("library home after album", lambda: osd_contains("Music library"))
+        key("Down"); key("Down"); key("Down"); key("Down")
+        wait_for("search selection", lambda: osd_contains("Music library", "Search music"))
+        key("Ok")
+        wait_for("native search editor", lambda: osd_contains("Search music", "Search term"))
+        key("Right"); key("7"); key("Ok")
+        key("Down")
+        wait_for("search submit", lambda: osd_contains("Search music", "Start search"))
+        key("Ok")
+        wait_for("native music search result", lambda: osd_contains("Search results: p", "Native mp3"))
+        before = bytes_received()
+        key("Blue")
+        wait_for("search result playback", lambda: bytes_received()[0]-before[0] > 50000)
+        wait_for("search result end", lambda: command("PLUG mp3 CURR")[0] == 550)
+        assert bytes_received()[0]-before[0] == complete_pcm["mp3"]
+        print("native OSD search and result playback passed", flush=True)
     finally:
         if process.poll() is None:
             process.terminate()

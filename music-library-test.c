@@ -61,6 +61,11 @@ int main() {
   assert(reader.Count(n) && n==3);
   assert(reader.List("nas","","","","",10,0,rows) && rows.size()==1);
   assert(reader.Groups(mp3library::GroupKind::Artist,"",10,0,groups) && groups.size()==1);
+  int callbacks=0;
+  reader.SetProgressHandler(1,[](void *ctx){++*static_cast<int *>(ctx); return 1;},&callbacks);
+  assert(!reader.List("","","","","Jazz",10,0,rows) && callbacks>0);
+  reader.SetProgressHandler(0,nullptr,nullptr);
+  assert(reader.List("","","","","Jazz",10,0,rows) && rows.size()==3);
   assert(!reader.Upsert(extra));
   assert(!reader.ApplyBatch({extra}));
   reader.Close();

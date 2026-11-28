@@ -45,6 +45,11 @@ public:
   Catalog()=default;
   ~Catalog() { Close(); }
   const std::string &Error() const { return error; }
+  // Register on the owning thread only. The caller keeps context alive until
+  // this connection closes; SQLite invokes the callback during VM execution.
+  void SetProgressHandler(int instructions,int (*callback)(void *),void *context) {
+    if(db) sqlite3_progress_handler(db,instructions,callback,context);
+  }
   void Close() { if(db) sqlite3_close(db); db=nullptr; }
   bool Open(const std::string &path) {
     Close(); error.clear();

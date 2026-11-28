@@ -39,20 +39,32 @@ class QueryWorker {
   std::mutex mutex;
   std::condition_variable changed;
   std::thread thread;
-  std::uint64_t next=0,latest=0;
+  std::uint64_t next=0;
+  std::atomic<std::uint64_t> latest{0};
   bool stopping=false;
   std::atomic<bool> ready{false};
   Request pending;
   QueryResult completed;
 
-  static QueryResult Read(const Request &request) {
+  struct Cancellation {
+    const std::atomic<std::uint64_t> &latest;
+    std::uint64_t id;
+    static int Check(void *context) {
+      const auto &state=*static_cast<const Cancellation *>(context);
+      return state.latest.load()!=state.id;
+    }
+  };
+  QueryResult Read(const Request &request) {
     QueryResult result;
     result.id=request.id;
+    Cancellation cancel{latest,request.id};
     Catalog catalog;
     if(!catalog.OpenReadOnly(request.path)) {
       result.error=catalog.Error();
       return result;
     }
+    catalog.SetProgressHandler(1000,Cancellation::Check,&cancel);
+    if(Cancellation::Check(&cancel)) { result.error="query cancelled"; return result; }
     const Query &q=request.query;
     switch(q.kind) {
       case Query::Kind::Tracks:
@@ -128,7 +140,7 @@ public:
     completed=QueryResult();
     ready.store(false);
     changed.notify_all();
-    return latest;
+    return latest.load();
   }
   void Cancel(std::uint64_t id) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -156,9 +168,9 @@ public:
     changed.wait_for(lock,timeout,[this,id]{return stopping || latest!=id || completed.id==id;});
     return id && completed.id==id;
   }
-  // Shutdown only, never called by a menu destructor. SQLite operations are
-  // bounded by query/page limits and the local connection's busy timeout;
-  // this does not promise interruption of a blocked filesystem syscall.
+  // Shutdown only, never called by a menu destructor. Superseded and
+  // cancelled SQL VM work stops at its progress callback. A local busy
+  // timeout is not a deadline for an uninterruptible filesystem syscall.
   void Stop() {
     {
       std::lock_guard<std::mutex> lock(mutex);

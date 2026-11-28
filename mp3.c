@@ -1652,7 +1652,7 @@ public:
     if(HasSubMenu()) {
       const eOSState state=cOsdMenu::ProcessKey(Key);
       if(state==osUser1) {
-        CloseSubMenu(false);
+        CloseSubMenu();
         Search();
         return osContinue;
       }
