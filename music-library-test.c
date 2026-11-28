@@ -30,7 +30,7 @@ int main() {
   assert(c.List("nas","","","","updated",10,0,rows) && rows.size()==1 && rows[0].id==1);
   assert(c.SupportsFavorites() && !rows[0].favorite);
   assert(c.SetFavorite(1,true) && c.SetFavorite(1,true));
-  mp3library::Track refreshed=t; refreshed.source="nas"; refreshed.title="Updated";
+  mp3library::Track refreshed=t; refreshed.source="nas"; refreshed.path="A/01.flac"; refreshed.title="Updated";
   assert(c.Upsert(refreshed)); // rescan never resets user favorites
   assert(!c.SetFavorite(999999,true));
   assert(c.List("","","","","",10,0,rows,nullptr,false,true) && rows.size()==1 && rows[0].id==1 && rows[0].favorite);
