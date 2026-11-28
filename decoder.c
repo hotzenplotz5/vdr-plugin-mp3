@@ -24,6 +24,8 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
+#include <string>
+#include <vector>
 
 #include <vdr/videodir.h>
 
@@ -372,7 +374,7 @@ bool cDecoder::TryLock(void)
 
 cCacheData::cCacheData(void)
 {
-  touch=0; version=0;
+  touch=0; version=0; revision=0;
 }
 
 void cCacheData::Touch(void)
@@ -382,24 +384,9 @@ void cCacheData::Touch(void)
 
 #define SECS_PER_DAY (24*60*60)
 
-bool cCacheData::Purge(void)
+bool cCacheData::PurgeCandidate(time_t now)
 {
-  time_t now=time(0);
-  //XXX does this realy made sense?
-  //if(touch+CACHEPURGETIMEOUT*SECS_PER_DAY < now) {
-  //  d(printf("cache: purged: timeout %s\n",Filename))
-  //  return true;
-  //  }
-  if(touch+CACHEPURGETIMEOUT*SECS_PER_DAY/10 < now) {
-    if(!Removable()) {                            // is this a permant source?
-      struct stat64 ds;                           // does the file exists? if not, purge
-      if(stat64(Filename,&ds) || !S_ISREG(ds.st_mode) || access(Filename,R_OK)) {
-        d(printf("cache: purged: file not found %s\n",Filename))
-        return true;
-        }
-      }
-    }
-  return false;
+  return touch+CACHEPURGETIMEOUT*SECS_PER_DAY/10 < now && !Removable();
 }
 
 bool cCacheData::Check8bit(const char *str)
@@ -527,7 +514,7 @@ bool cCacheData::Load(FILE *f)
 
 cInfoCache::cInfoCache(void)
 {
-  lasttime=0; modified=false;
+  lasttime=0; modified=lastmod=false; revision=0;
   lastpurge=time(0)-(50*60);
 }
 
@@ -565,6 +552,7 @@ cCacheData *cInfoCache::Search(cFileInfo *file)
     if(dat->hash==hash && !strcmp(dat->Filename,file->Filename) && dat->Filesize==file->Filesize) {
       dat->Lock();
       if(file->FsID && dat->FsID && !strcmp(dat->FsID,"old")) { // duplicate FsID for old entries
+        free(dat->FsID);
         dat->FsID=strdup(file->FsID);
         dat->Touch(); Modified();
         //d(printf("adding FsID for %s\n",dat->Filename))
@@ -572,9 +560,10 @@ cCacheData *cInfoCache::Search(cFileInfo *file)
 
       if((!file->FsID && !dat->FsID) || (file->FsID && dat->FsID && !strcmp(dat->FsID,file->FsID))) {
         //d(printf("cache: found cache entry for %s\n",dat->Filename))
-        dat->Touch(); Modified();
+        dat->Touch(); dat->revision=++revision; Modified();
         if(dat->CTime!=file->CTime) {
           d(printf("cache: ctime differs, removing from cache: %s\n",dat->Filename))
+          dat->Unlock();
           DelEntry(dat); dat=0;
           }
         break;
@@ -589,13 +578,17 @@ cCacheData *cInfoCache::Search(cFileInfo *file)
 
 void cInfoCache::AddEntry(cCacheData *dat)
 {
+  dat->revision=++revision;
   lists[dat->hash%CACHELINES].Add(dat);
   Modified();
 }
 
 void cInfoCache::DelEntry(cCacheData *dat)
 {
+  // The caller holds the list lock, so no new reader can acquire this entry.
+  // Wait for any existing reader, then destroy the entry with its mutex unlocked.
   dat->Lock();
+  dat->Unlock();
   lists[dat->hash%CACHELINES].Del(dat);
   Modified();
 }
@@ -620,22 +613,43 @@ void cInfoCache::Action(void)
 {
   d(printf("cache: id3 cache purge thread started (pid=%d)\n",getpid()))
   if(nice(3)<0);
-  lock.Lock();
-  for(int i=0,n=0 ; i<CACHELINES && Running(); i++) {
-    cCacheData *dat=FirstEntry(i);
-    while(dat && Running()) {
-      cCacheData *ndat=(cCacheData *)dat->Next();
-      if(dat->Purge()) DelEntry(dat);
-      dat=ndat;
-
-      if(++n>30) {
-        lastmod=false; n=0;
-        lock.Unlock(); lock.Lock();    // give concurrent thread an access chance
-        if(lastmod) dat=FirstEntry(i); // restart line, if cache changed meanwhile
+  struct Candidate {
+    std::string filename;
+    uint64_t revision;
+  };
+  const time_t now=time(0);
+  for(int i=0; i<CACHELINES && Running(); ++i) {
+    std::vector<Candidate> candidates;
+    {
+      cMutexLock guard(&lock);
+      for(cCacheData *dat=FirstEntry(i); dat; dat=(cCacheData *)dat->Next()) {
+        if(dat->PurgeCandidate(now))
+          candidates.push_back(Candidate{dat->Filename,dat->revision});
         }
-      }
     }
-  lock.Unlock();
+    for(const Candidate &candidate : candidates) {
+      if(!Running()) break;
+      // A remote filesystem may block here. Never hold the shared cache lock
+      // or retain a pointer to a cache entry while touching the filesystem.
+      struct stat64 ds;
+      const int result=stat64(candidate.filename.c_str(),&ds);
+      const int error=errno;
+      // Transient I/O, permission and disconnected-source errors are not
+      // evidence that a track has been removed.
+      const bool missing=result==0 ? !S_ISREG(ds.st_mode) :
+                         (error==ENOENT || error==ENOTDIR);
+      if(!missing || !Running()) continue;
+      cMutexLock guard(&lock);
+      for(cCacheData *dat=FirstEntry(i); dat; dat=(cCacheData *)dat->Next()) {
+        // A lookup, update or replacement invalidates the snapshot, even
+        // when it happened within the same second.
+        if(dat->revision==candidate.revision) {
+          DelEntry(dat);
+          break;
+          }
+        }
+    }
+  }
   d(printf("cache: id3 cache purge thread ended (pid=%d)\n",getpid()))
 }
 

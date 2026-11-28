@@ -22,6 +22,7 @@
 #ifndef ___DECODER_H
 #define ___DECODER_H
 
+#include <stdint.h>
 #include <vdr/thread.h>
 #include <vdr/tools.h>
 
@@ -140,6 +141,7 @@ private:
   cList<cCacheData> lists[CACHELINES];
   time_t lasttime, lastpurge;
   bool modified, lastmod;
+  uint64_t revision;
   //
   char *CacheFile(void);
   void AddEntry(cCacheData *dat);

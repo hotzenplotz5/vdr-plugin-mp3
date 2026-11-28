@@ -45,6 +45,7 @@ friend class cInfoCache;
 private:
   int hash, version;
   time_t touch;
+  uint64_t revision;
   cMutex lock;
   //
   bool Check8bit(const char *str);
@@ -53,7 +54,7 @@ protected:
   bool Load(FILE *f);
   bool Upgrade(void);
   void Touch(void);
-  bool Purge(void);
+  bool PurgeCandidate(time_t now);
   void Create(cFileInfo *fi, cSongInfo *si, bool update);
 public:
   cCacheData(void);
