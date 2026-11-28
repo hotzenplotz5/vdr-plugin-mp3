@@ -367,6 +367,11 @@ bool cScanID3::DoScan(bool KeepOpen)
 
   // check the infocache
   cCacheData *dat=InfoCache.Search(str);
+  // A fallback decoder must not inherit another decoder's frame/seek metadata.
+  if(dat && dat->DecoderID && dat->DecoderID!=DEC_MP3) {
+    dat->Unlock();
+    dat=0;
+    }
   if(dat) {
     Set(dat); dat->Unlock();
     ConvertToSys();

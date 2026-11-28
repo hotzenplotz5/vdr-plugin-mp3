@@ -145,6 +145,11 @@ bool cOggInfo::DoScan(bool KeepOpen)
 
   // check the infocache
   cCacheData *dat=InfoCache.Search(file);
+  // A fallback decoder must not inherit another decoder's frame/seek metadata.
+  if(dat && dat->DecoderID && dat->DecoderID!=DEC_OGG) {
+    dat->Unlock();
+    dat=0;
+    }
   if(dat) {
     Set(dat); dat->Unlock();
     ConvertToSys();
@@ -166,16 +171,16 @@ bool cOggInfo::DoScan(bool KeepOpen)
       if(p) {
         const int len=p-cc;
         p++;
-        if(!strncasecmp(cc,"TITLE",len)) {
+        if(len==5 && !strncasecmp(cc,"TITLE",len)) {
           if(!Title) Title=strdup(p);
           }
-        else if(!strncasecmp(cc,"ARTIST",len)) {
+        else if(len==6 && !strncasecmp(cc,"ARTIST",len)) {
           if(!Artist) Artist=strdup(p);
           }
-        else if(!strncasecmp(cc,"ALBUM",len)) {
+        else if(len==5 && !strncasecmp(cc,"ALBUM",len)) {
           if(!Album) Album=strdup(p);
           }
-        else if(!strncasecmp(cc,"YEAR",len)) {
+        else if(len==4 && (!strncasecmp(cc,"YEAR",len) || !strncasecmp(cc,"DATE",len))) {
           if(Year<0) {
             Year=atoi(p);
             if(Year<1800 || Year>2100) Year=-1;
@@ -187,7 +192,7 @@ bool cOggInfo::DoScan(bool KeepOpen)
   if(!Title) FakeTitle(file->Filename);
 
   vorbis_info *vi=ov_info(&file->vf,-1);
-  if(!vi) Abort(false);
+  if(!vi) return Abort(false);
   d(printf("ogg: info ch=%d srate=%ld brate_low=%ld brate_high=%ld brate_avg=%ld\n",
             vi->channels,vi->rate,vi->bitrate_lower,vi->bitrate_upper,vi->bitrate_nominal))
   Channels=vi->channels;
