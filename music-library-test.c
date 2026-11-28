@@ -67,6 +67,30 @@ int main() {
   assert(sqlite3_open(foreign,&db)==SQLITE_OK);
   assert(sqlite3_exec(db,"CREATE TABLE unrelated(value TEXT)",nullptr,nullptr,nullptr)==SQLITE_OK);
   sqlite3_close(db); assert(!c.Open(foreign)); unlink(foreign);
+  // Explicit version 1 fixture, matching the original catalog schema.
+  char legacy[]="/tmp/vdr-mp3-v1-test-XXXXXX";
+  fd=mkstemp(legacy); assert(fd>=0); close(fd);
+  assert(sqlite3_open(legacy,&db)==SQLITE_OK);
+  const char *v1="CREATE TABLE tracks(id INTEGER PRIMARY KEY,source TEXT NOT NULL,path TEXT NOT NULL,"
+    "title TEXT NOT NULL,artist TEXT NOT NULL,album TEXT NOT NULL,album_artist TEXT NOT NULL,genre TEXT NOT NULL,"
+    "disc INTEGER NOT NULL,track INTEGER NOT NULL,year INTEGER NOT NULL,duration_ms INTEGER NOT NULL,"
+    "size INTEGER NOT NULL,mtime INTEGER NOT NULL,UNIQUE(source,path));"
+    "INSERT INTO tracks VALUES(42,'nas','old.flac','Old','Artist','Album','','',1,1,2024,1000,50,10);"
+    "PRAGMA application_id=1447907920; PRAGMA user_version=1;";
+  assert(sqlite3_exec(db,v1,nullptr,nullptr,nullptr)==SQLITE_OK);
+  sqlite3_close(db);
+  assert(c.Open(legacy)); assert(c.Count(n) && n==1);
+  bool current=true;
+  assert(c.IsCurrent("nas","old.flac","fp1",current) && !current);
+  assert(c.List("nas","","","","",10,0,rows) && rows[0].id==42);
+  mp3library::Track migrated=rows[0]; migrated.fingerprint="fp1";
+  assert(c.Upsert(migrated));
+  assert(c.IsCurrent("nas","old.flac","fp1",current) && current);
+  assert(c.IsCurrent("nas","old.flac","fp2",current) && !current);
+  c.Close(); assert(c.Open(legacy));
+  assert(c.List("nas","","","","",10,0,rows) && rows.size()==1 && rows[0].id==42);
+  assert(c.IsCurrent("nas","old.flac","fp1",current) && current);
+  c.Close(); unlink(legacy);
   assert(c.Open(":memory:")); assert(!c.Upsert(mp3library::Track())); c.Close();
   std::puts("music library smoke test passed");
 }
