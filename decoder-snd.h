@@ -54,6 +54,7 @@ public:
   ~cSndFile();
   bool Open(bool log=true);
   void Close(void);
+  const char *Tag(int type) const { return sf ? sf_get_string(sf,type) : 0; }
   sf_count_t Seek(sf_count_t frames=0, bool relativ=false);
   sf_count_t Stream(int *buffer, sf_count_t frames);
   };
