@@ -19,11 +19,13 @@ struct Track {
   bool favorite=false;
 };
 
-enum class GroupKind { Artist, Album, Genre };
+enum class GroupKind { Artist, Album, Genre, Playlist };
 struct Group {
   std::string name, artist, source;
-  sqlite3_int64 count=0;
+  sqlite3_int64 count=0,id=0;
 };
+
+enum class PlaylistEdit { Create, Append, Remove, Rename, Delete, MoveUp, MoveDown };
 
 class Catalog {
   sqlite3 *db=nullptr;
@@ -54,6 +56,7 @@ public:
   }
   void Close() { if(db) sqlite3_close(db); db=nullptr; schema=0; }
   bool SupportsFavorites() const { return schema>=3; }
+  bool SupportsPlaylists() const { return schema>=4; }
   bool Open(const std::string &path) {
     Close(); error.clear();
     if(path.empty()) return Fail("empty catalog path");
@@ -75,13 +78,20 @@ public:
         "CREATE INDEX tracks_album ON tracks(album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,track);"
         "CREATE INDEX tracks_genre ON tracks(genre COLLATE NOCASE);"
         "PRAGMA application_id=1447907920; PRAGMA user_version=1;");
-    } else if(ok && (id!=1447907920 || (version<1 || version>3))) ok=Fail("unsupported catalog identity or schema version");
+    } else if(ok && (id!=1447907920 || (version<1 || version>4))) ok=Fail("unsupported catalog identity or schema version");
     if(ok && version<2) ok=Exec("ALTER TABLE tracks ADD COLUMN fingerprint TEXT NOT NULL DEFAULT ''; PRAGMA user_version=2;");
     if(ok && version<3) ok=Exec(
       "CREATE TABLE favorites(track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE);"
       "PRAGMA user_version=3;");
+    if(ok && version<4) ok=Exec(
+      "CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE);"
+      "CREATE TABLE playlist_tracks(playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,"
+      "track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,position INTEGER NOT NULL,"
+      "PRIMARY KEY(playlist_id,track_id));"
+      "CREATE INDEX playlist_order ON playlist_tracks(playlist_id,position);"
+      "PRAGMA user_version=4;");
     if(ok) ok=Exec("COMMIT");
-    if(ok) schema=3;
+    if(ok) schema=4;
     if(!ok) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); Close(); }
     return ok;
   }
@@ -100,8 +110,8 @@ private:
     sqlite3_busy_timeout(db,1000);
     sqlite3_int64 id=0,version=0;
     bool ok=Exec("PRAGMA foreign_keys=ON") && Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
-    if(ok && (id!=1447907920 || (version!=2 && version!=3))) ok=Fail("unsupported catalog identity or schema version");
-    if(ok && writable && version!=3) ok=Fail("scan to upgrade catalog for favorites");
+    if(ok && (id!=1447907920 || (version<2 || version>4))) ok=Fail("unsupported catalog identity or schema version");
+    if(ok && writable && version<3) ok=Fail("scan to upgrade catalog for favorites");
     if(ok) schema=static_cast<int>(version);
     else Close();
     return ok;
@@ -134,6 +144,92 @@ public:
       if(error.empty()) Fail(sqlite3_errmsg(db));
       sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);
     }
+    return ok;
+  }
+  // All edits are explicit, serialized transactions. A playlist contains
+  // unique tracks in insertion order. Removing an entry never removes audio.
+  bool EditPlaylist(PlaylistEdit action,sqlite3_int64 id,sqlite3_int64 track,
+                    const std::string &name) {
+    error.clear();
+    if(!db || !SupportsPlaylists()) return Fail("scan to upgrade catalog for playlists");
+    if(sqlite3_db_readonly(db,"main")!=0) return Fail("catalog is read-only");
+    if((action==PlaylistEdit::Create || action==PlaylistEdit::Append || action==PlaylistEdit::Rename) &&
+       (name.empty() || name.size()>255 || name.find_first_not_of(" \t\r\n")==std::string::npos ||
+        name.find('\0')!=std::string::npos)) return Fail("invalid playlist name");
+    if(!Exec("BEGIN IMMEDIATE")) return false;
+    auto statement=[&](const char *sql,sqlite3_int64 a,sqlite3_int64 b,const std::string &n,int bindings) {
+      sqlite3_stmt *s=nullptr;
+      bool ok=sqlite3_prepare_v2(db,sql,-1,&s,nullptr)==SQLITE_OK;
+      if(ok && bindings>=1) ok=sqlite3_bind_int64(s,1,a)==SQLITE_OK;
+      if(ok && bindings>=2) ok=sqlite3_bind_int64(s,2,b)==SQLITE_OK;
+      if(ok && bindings>=3) ok=sqlite3_bind_text(s,3,n.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
+      if(ok) ok=sqlite3_step(s)==SQLITE_DONE;
+      if(!ok) Fail(sqlite3_errmsg(db));
+      sqlite3_finalize(s);
+      return ok;
+    };
+    auto lookup=[&](const char *sql,sqlite3_int64 a,sqlite3_int64 b,sqlite3_int64 &value) {
+      sqlite3_stmt *s=nullptr;
+      bool ok=sqlite3_prepare_v2(db,sql,-1,&s,nullptr)==SQLITE_OK &&
+        sqlite3_bind_int64(s,1,a)==SQLITE_OK;
+      if(ok && sqlite3_bind_parameter_count(s)>1) ok=sqlite3_bind_int64(s,2,b)==SQLITE_OK;
+      if(ok) {
+        int rc=sqlite3_step(s);
+        if(rc==SQLITE_ROW) value=sqlite3_column_int64(s,0);
+        else ok=Fail(rc==SQLITE_DONE?"playlist entry no longer exists":sqlite3_errmsg(db));
+      } else Fail(sqlite3_errmsg(db));
+      sqlite3_finalize(s);
+      return ok;
+    };
+    bool ok=true;
+    if(action==PlaylistEdit::Create || action==PlaylistEdit::Append) {
+      if(action==PlaylistEdit::Create)
+        ok=statement("INSERT INTO playlists(name) VALUES(?3)",0,0,name,3);
+      else {
+        ok=statement("INSERT OR IGNORE INTO playlists(name) VALUES(?3)",0,0,name,3);
+        // Foreign keys reject a vanished track; a duplicate append is idempotent.
+        if(ok) ok=statement("INSERT OR IGNORE INTO playlist_tracks(playlist_id,track_id,position) "
+          "SELECT id,?2,COALESCE((SELECT max(position) FROM playlist_tracks WHERE playlist_id=playlists.id),0)+1 "
+          "FROM playlists WHERE name=?3",0,track,name,3);
+      }
+    } else {
+      sqlite3_int64 exists=0;
+      ok=lookup("SELECT id FROM playlists WHERE id=?1",id,0,exists);
+      if(ok) switch(action) {
+        case PlaylistEdit::Rename:
+          ok=statement("UPDATE playlists SET name=?3 WHERE id=?1",id,0,name,3); break;
+        case PlaylistEdit::Delete:
+          ok=statement("DELETE FROM playlists WHERE id=?1",id,0,"",1); break;
+        case PlaylistEdit::Remove:
+          ok=statement("DELETE FROM playlist_tracks WHERE playlist_id=?1 AND track_id=?2",id,track,"",2); break;
+        case PlaylistEdit::MoveUp:
+        case PlaylistEdit::MoveDown: {
+          sqlite3_int64 pos=0;
+          ok=lookup("SELECT position FROM playlist_tracks WHERE playlist_id=?1 AND track_id=?2",id,track,pos);
+          if(ok) {
+            // Use a materialized pair of positions before either row is updated.
+            sqlite3_int64 other=0;
+            const char *neighbor=action==PlaylistEdit::MoveUp?
+              "SELECT COALESCE(max(position),0) FROM playlist_tracks WHERE playlist_id=?1 AND position<?2":
+              "SELECT COALESCE(min(position),0) FROM playlist_tracks WHERE playlist_id=?1 AND position>?2";
+            ok=lookup(neighbor,id,pos,other);
+            if(ok && other) {
+              sqlite3_stmt *s=nullptr;
+              ok=sqlite3_prepare_v2(db,"UPDATE playlist_tracks SET position=CASE WHEN position=?2 THEN ?3 ELSE ?2 END "
+                "WHERE playlist_id=?1 AND position IN (?2,?3)",-1,&s,nullptr)==SQLITE_OK &&
+                sqlite3_bind_int64(s,1,id)==SQLITE_OK && sqlite3_bind_int64(s,2,pos)==SQLITE_OK &&
+                sqlite3_bind_int64(s,3,other)==SQLITE_OK && sqlite3_step(s)==SQLITE_DONE;
+              if(!ok) Fail(sqlite3_errmsg(db));
+              sqlite3_finalize(s);
+            }
+          }
+          break;
+        }
+        default: ok=Fail("invalid playlist edit"); break;
+      }
+    }
+    if(ok) ok=Exec("COMMIT");
+    if(!ok) sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);
     return ok;
   }
   bool Upsert(const Track &t) {
@@ -201,12 +297,13 @@ public:
             const std::string &album, const std::string &genre,
             const std::string &search, int limit, int offset,
             std::vector<Track> &out, const std::string *albumArtist=nullptr,
-            bool wholeAlbum=false,bool favoritesOnly=false) {
+            bool wholeAlbum=false,bool favoritesOnly=false,sqlite3_int64 playlistId=0) {
     error.clear(); out.clear();
     if(!db) return Fail("catalog not open");
-    if(wholeAlbum && (source.empty() || album.empty() || !albumArtist || offset!=0))
+    if(wholeAlbum && ((!playlistId && (source.empty() || album.empty() || !albumArtist)) || offset!=0))
       return Fail("album playback requires exact album identity");
     if(limit<1 || limit>(wholeAlbum?4097:512) || offset<0) return Fail("invalid page");
+    if(playlistId && !SupportsPlaylists()) return Fail("scan to upgrade catalog for playlists");
     if(favoritesOnly && !SupportsFavorites()) return Fail("scan to upgrade catalog for favorites");
     const std::string sql=std::string("SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,")+
       (SupportsFavorites()?"EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id)":"0")+
@@ -216,7 +313,10 @@ public:
       "OR instr(lower(genre),lower(?5))>0) "
       "AND (?8 IS NULL OR COALESCE(NULLIF(album_artist,''),artist)=?8) "+
       (favoritesOnly?"AND EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id) ":"")+
-      "ORDER BY COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id LIMIT ?6 OFFSET ?7";
+      (playlistId?"AND EXISTS(SELECT 1 FROM playlist_tracks WHERE playlist_id=?9 AND track_id=tracks.id) "
+                  "ORDER BY (SELECT position FROM playlist_tracks WHERE playlist_id=?9 AND track_id=tracks.id),id ":
+                  "ORDER BY COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id ")+
+      "LIMIT ?6 OFFSET ?7";
     sqlite3_stmt *s=nullptr;
     if(sqlite3_prepare_v2(db,sql.c_str(),-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
     const std::string *filters[]={&source,&artist,&album,&genre,&search};
@@ -224,6 +324,7 @@ public:
     for(int i=0;i<5 && ok;i++) ok=sqlite3_bind_text(s,i+1,filters[i]->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     if(ok) ok=sqlite3_bind_int(s,6,limit)==SQLITE_OK && sqlite3_bind_int(s,7,offset)==SQLITE_OK
       && (albumArtist ? sqlite3_bind_text(s,8,albumArtist->c_str(),-1,SQLITE_TRANSIENT) : sqlite3_bind_null(s,8))==SQLITE_OK;
+    if(ok && playlistId) ok=sqlite3_bind_int64(s,9,playlistId)==SQLITE_OK;
     int rc=SQLITE_ERROR;
     if(ok) while((rc=sqlite3_step(s))==SQLITE_ROW) {
       Track t; t.id=sqlite3_column_int64(s,0);
@@ -249,6 +350,7 @@ public:
     error.clear(); out.clear();
     if(!db) return Fail("catalog not open");
     if(limit<1 || limit>512 || offset<0) return Fail("invalid page");
+    if(kind==GroupKind::Playlist && !SupportsPlaylists()) return Fail("scan to upgrade catalog for playlists");
     const char *sql=nullptr;
     switch(kind) {
       case GroupKind::Artist:
@@ -261,6 +363,10 @@ public:
         sql="SELECT album,COALESCE(NULLIF(album_artist,''),artist),source,count(*) FROM tracks "
           "WHERE album<>'' AND (?1='' OR source=?1) GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "
           "ORDER BY album COLLATE NOCASE,album,COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,COALESCE(NULLIF(album_artist,''),artist),source LIMIT ?2 OFFSET ?3"; break;
+      case GroupKind::Playlist:
+        sql="SELECT name,'','',count(playlist_tracks.track_id),playlists.id FROM playlists "
+          "LEFT JOIN playlist_tracks ON playlist_id=playlists.id WHERE ?1='' "
+          "GROUP BY playlists.id ORDER BY name COLLATE NOCASE,name,playlists.id LIMIT ?2 OFFSET ?3"; break;
       default: return Fail("invalid group kind");
     }
     sqlite3_stmt *s=nullptr;
@@ -276,6 +382,7 @@ public:
         if(v) *fields[i]=reinterpret_cast<const char*>(v);
       }
       g.count=sqlite3_column_int64(s,3);
+      if(kind==GroupKind::Playlist) g.id=sqlite3_column_int64(s,4);
       out.push_back(g);
     }
     ok=ok && rc==SQLITE_DONE;

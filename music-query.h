@@ -13,15 +13,16 @@
 
 namespace mp3library {
 struct Query {
-  enum class Kind { Artists, Albums, Genres, Tracks, AlbumPlayback };
+  enum class Kind { Artists, Albums, Genres, Tracks, AlbumPlayback, Playlists, PlaylistPlayback };
   Kind kind=Kind::Tracks;
   std::string source,artist,album,genre,search,albumArtist;
   bool exactAlbumArtist=false,favoritesOnly=false;
   int limit=101,offset=0;
+  sqlite3_int64 playlistId=0;
 };
 struct QueryResult {
   std::uint64_t id=0;
-  bool ok=false,supportsFavorites=false;
+  bool ok=false,supportsFavorites=false,supportsPlaylists=false;
   std::string error;
   std::vector<Track> tracks;
   std::vector<Group> groups;
@@ -64,13 +65,14 @@ class QueryWorker {
       return result;
     }
     result.supportsFavorites=catalog.SupportsFavorites();
+    result.supportsPlaylists=catalog.SupportsPlaylists();
     catalog.SetProgressHandler(1000,Cancellation::Check,&cancel);
     if(Cancellation::Check(&cancel)) { result.error="query cancelled"; return result; }
     const Query &q=request.query;
     switch(q.kind) {
       case Query::Kind::Tracks:
         result.ok=catalog.List(q.source,q.artist,q.album,q.genre,q.search,q.limit,q.offset,
-                               result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr,false,q.favoritesOnly);
+                               result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr,false,q.favoritesOnly,q.playlistId);
         break;
       case Query::Kind::AlbumPlayback:
         result.ok=catalog.List(q.source,"",q.album,"","",4097,0,result.tracks,
@@ -78,6 +80,16 @@ class QueryWorker {
         if(result.ok && result.tracks.size()>4096) {
           result.ok=false; result.tracks.clear();
           result.error="Album exceeds the 4096-track playback limit";
+        }
+        break;
+      case Query::Kind::Playlists:
+        result.ok=catalog.Groups(GroupKind::Playlist,"",q.limit,q.offset,result.groups);
+        break;
+      case Query::Kind::PlaylistPlayback:
+        if(q.playlistId<=0) { result.error="invalid playlist ID"; break; }
+        result.ok=catalog.List("","","","","",4097,0,result.tracks,nullptr,true,false,q.playlistId);
+        if(result.ok && result.tracks.size()>4096) {
+          result.ok=false; result.tracks.clear(); result.error="Playlist exceeds the 4096-track playback limit";
         }
         break;
       case Query::Kind::Artists:
