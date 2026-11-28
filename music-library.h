@@ -14,6 +14,8 @@ struct Track {
   std::string source, path, title, artist, album, albumArtist, genre;
   int disc=0, number=0, year=0;
   sqlite3_int64 durationMs=0, size=0, mtime=0;
+  // Unknown fingerprints (legacy or manually inserted tracks) must be rescanned.
+  std::string fingerprint;
 };
 
 enum class GroupKind { Artist, Album, Genre };
@@ -65,7 +67,8 @@ public:
         "CREATE INDEX tracks_album ON tracks(album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,track);"
         "CREATE INDEX tracks_genre ON tracks(genre COLLATE NOCASE);"
         "PRAGMA application_id=1447907920; PRAGMA user_version=1;");
-    } else if(ok && (id!=1447907920 || version!=1)) ok=Fail("unsupported catalog identity or schema version");
+    } else if(ok && (id!=1447907920 || (version!=1 && version!=2))) ok=Fail("unsupported catalog identity or schema version");
+    if(ok && version<2) ok=Exec("ALTER TABLE tracks ADD COLUMN fingerprint TEXT NOT NULL DEFAULT ''; PRAGMA user_version=2;");
     if(ok) ok=Exec("COMMIT");
     if(!ok) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); Close(); }
     return ok;
@@ -74,10 +77,10 @@ public:
     error.clear();
     if(!db) return Fail("catalog not open");
     if(t.source.empty() || t.path.empty() || t.size<0 || t.durationMs<0) return Fail("invalid track");
-    const char *sql="INSERT INTO tracks(source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime) "
-      "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source,path) DO UPDATE SET title=excluded.title,"
+    const char *sql="INSERT INTO tracks(source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,fingerprint) "
+      "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source,path) DO UPDATE SET title=excluded.title,"
       "artist=excluded.artist,album=excluded.album,album_artist=excluded.album_artist,genre=excluded.genre,"
-      "disc=excluded.disc,track=excluded.track,year=excluded.year,duration_ms=excluded.duration_ms,size=excluded.size,mtime=excluded.mtime";
+      "disc=excluded.disc,track=excluded.track,year=excluded.year,duration_ms=excluded.duration_ms,size=excluded.size,mtime=excluded.mtime,fingerprint=excluded.fingerprint";
     sqlite3_stmt *s=nullptr;
     if(sqlite3_prepare_v2(db,sql,-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
     const std::string *fields[]={&t.source,&t.path,&t.title,&t.artist,&t.album,&t.albumArtist,&t.genre};
@@ -85,7 +88,28 @@ public:
     for(int i=0;i<7 && ok;i++) ok=sqlite3_bind_text(s,i+1,fields[i]->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     sqlite3_int64 values[]={t.disc,t.number,t.year,t.durationMs,t.size,t.mtime};
     for(int i=0;i<6 && ok;i++) ok=sqlite3_bind_int64(s,i+8,values[i])==SQLITE_OK;
+    if(ok) ok=sqlite3_bind_text(s,14,t.fingerprint.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     if(ok) ok=sqlite3_step(s)==SQLITE_DONE;
+    if(!ok) Fail(sqlite3_errmsg(db));
+    sqlite3_finalize(s);
+    return ok;
+  }
+  // A fingerprint is opaque, includes the scanner/probe revision, and is
+  // valid only for this source and relative path.
+  bool IsCurrent(const std::string &source,const std::string &path,
+                 const std::string &fingerprint,bool &current) {
+    error.clear(); current=false;
+    if(!db) return Fail("catalog not open");
+    if(fingerprint.empty()) return true;
+    sqlite3_stmt *s=nullptr;
+    const char *sql="SELECT 1 FROM tracks WHERE source=?1 AND path=?2 AND fingerprint=?3";
+    if(sqlite3_prepare_v2(db,sql,-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
+    bool ok=sqlite3_bind_text(s,1,source.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK
+      && sqlite3_bind_text(s,2,path.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK
+      && sqlite3_bind_text(s,3,fingerprint.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
+    int rc=ok ? sqlite3_step(s) : SQLITE_ERROR;
+    current=rc==SQLITE_ROW;
+    ok=rc==SQLITE_ROW || rc==SQLITE_DONE;
     if(!ok) Fail(sqlite3_errmsg(db));
     sqlite3_finalize(s);
     return ok;
