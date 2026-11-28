@@ -152,6 +152,14 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - 978838e run 46167172369 catalog job 141047179058 failed on the fixture's two-row search assertion because the NAS identity copied the modified local path. The fixture identity is corrected by 427349f; verification pending.
 - 5f44921f950c64530e997193be0656d323dc042a: native converter-absent test isolates VDR PATH, removes ffmpeg symlink and uses distinct valid artwork bytes to force a cache miss. Verifies static fallback and full PCM. [run 46167401346](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46167401346) queued at documentation time. No phase closed; new preview path and physical rendering still open.
 
+## Progress: focused native Skin Designer artwork (2026-11-28)
+- e5a485b8a7d564652f54d91d17f7b55efbe2db81 [run 46167441686](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46167441686) 14/14. Actual catalog job 141048000618 confirms both catalog variants and independent bounded PNG preview/cache; native job 141048000809 confirms embedded/local 1920x1080 still, missing/corrupt fallback and native playback without ffmpeg with complete PCM. Prior corrected album fixture, preview and converter-absent runs also succeeded.
+- 969745e15504a465cafd720ce84688ef299729f7: private preview publication on artwork worker, unique filenames, two-file retention and shutdown cleanup; test checks exact bytes, mode and eviction. CI pending.
+- 8bfdd635ed37a3b989d1efade2460f260d00aba9: optional libskindesignerapi adapter for native cOsdMenu album focus and track details. Source matching and request submission only in OSD; completed preview path consumed on main thread, no timer/query polling. Native text fallback; menu destruction cancels without joining. Uses public ISDDisplayMenu and cTokenContainer interface. Build option intentionally explicit until tested.
+- 1040482453ad34c4057461c4cbccb11d2fbd44a1: reference XML examples in examples/skindesigner; user/skin author must integrate into chosen skin, no automatic skin modification. Only focused artwork; no grid/page-wide thumbnails yet. Actual skin-specific rendering, image sizing and lifecycle in third-party skin engine remain unverified.
+- c81098275f17d905780dfbd4cc192da4c804b819: added independent diagnostic CI build with pinned VDR 2.8.4 and actual SHA-256-pinned Skin Designer 1.3.1 upstream source tarball from yaVDR archive. CI pending; no required status gate. Local DNS unavailable, so no local real VDR/skin build claimed.
+- Remaining: optional skin build and native skin tests, real WARPy display, fast navigation acceptance, broader gapless/ReplayGain, services and packaging.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|

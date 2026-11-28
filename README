@@ -415,15 +415,33 @@ is paused before the cover is ready, the completed image is delivered
 after resume. Classic playback retains its original image converter.
 The worker retains one converted cover in memory, keyed by exact image
 bytes and resolution, so consecutive tracks with identical covers reuse
-the MPEG without another conversion. No persistent cache, library menu
-thumbnails, graphTFT propagation for the new path or remote lookups yet. No extra daemon. Returned image bytes and converter pixel count
+the MPEG without another conversion. No persistent replay cache, graphTFT propagation for the new path or remote lookups yet. No extra daemon. Returned image bytes and converter pixel count
 are bounded, but TagLib may allocate internally and blocked filesystem
 calls can still delay worker shutdown. Native SD still-picture delivery and worker cancellation tests passed.
 HD composition, all three output dimensions and native Full HD still-picture
 regressions passed on 3b7ff4e, including embedded/local cover output and
 complete audio delivery. Missing/corrupt cover playback and configured default-image retry passed
 on a2de627 (14/14 jobs). A further native playback regression with ffmpeg
-removed from the VDR process PATH has been added; CI verification pending.
+removed from the VDR process PATH passed on e5a485b (14/14 jobs).
 Physical WARPy rendering remains unverified.
 Physical output, WARPy, unavailable NAS and broader playback-control
 regressions remain open.
+
+Experimental Skin Designer library previews:
+------------------------------------------
+Build with WITH_MUSIC_LIBRARY=1 WITH_MUSIC_SKINDESIGNER=1 when the
+matching libskindesignerapi development library and pkg-config file are
+available. This is an explicit optional build; default/classic and SQLite-only
+builds do not link Skin Designer. The plugin registers native album and track
+detail list menus. A separate worker renders the focused album or detail cover
+(up to 512 pixels, PNG) and publishes private temporary files with two-file
+retention; no catalog or image conversion is performed by the OSD.
+Preview requests are superseded on selection changes, and the worker is
+joined only at plugin shutdown. The reference layouts in examples/skindesigner
+are named plug-mp3-albums.xml and plug-mp3-trackdetails.xml. A skin author
+can adapt/copy them into the active skin's xmlfiles directory; the registered
+string tokens are menuitemtext, coverpath, title and artist. A missing skin,
+template or preview uses native text/empty-image fallback. Only focused
+artwork is requested, not an entire page of covers. The skin itself controls
+image loading, sizing and caching; physical Skin Designer/WARPy output and
+reference XML rendering are not yet validated. CI optional API compile pending.

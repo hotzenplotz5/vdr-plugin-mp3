@@ -4,6 +4,14 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Optional native Skin Designer previews (MP3-6)
+
+- [c810982](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c81098275f17d905780dfbd4cc192da4c804b819): diagnostic optional API build against SHA-256-pinned Skin Designer 1.3.1 source and VDR 2.8.4, no required gate.
+- [1040482](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1040482453ad34c4057461c4cbccb11d2fbd44a1): reference album/detail XML templates and selectable detail title row.
+- [8bfdd63](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8bfdd635ed37a3b989d1efade2460f260d00aba9): optional native skin token adapter, focused album/detail requests, completion dispatch and native text fallback.
+- [969745e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/969745e15504a465cafd720ce84688ef299729f7): private temporary preview files written on worker, unique paths, two-file retention, regression and shutdown cleanup.
+- Actual CI on e5a485b, 14/14: native playback without ffmpeg, embedded/local Full HD still and corrupt/missing fallback, independent PNG preview/cache and corrected catalog tests passed. New adapter/physical output still unverified.
+
 ### 2026-11-28 — Native artwork fallback acceptance (MP3-6)
 
 - Add native converter-absent playback regression with a distinct valid cover to force a cache miss and a private test-only PATH ([5f44921](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5f44921f950c64530e997193be0656d323dc042a)); CI pending.
