@@ -408,6 +408,10 @@ bool cCacheData::Check8bit(const char *str)
 
 bool cCacheData::Upgrade(void)
 {
+  // Refresh old local sndfile entries that only contained fallback metadata.
+  // Keep removable-source caches (including CDDB) intact.
+  if(version<9 && DecoderID==DEC_SND && !FsID)
+    return false;
   if(version<8) {
     if(Check8bit(Title) || Check8bit(Artist) || Check8bit(Album))
       return false;              // Trash entries not 7bit clean
@@ -479,7 +483,7 @@ bool cCacheData::Load(FILE *f)
   while(fgets(buf,sizeof(buf),f)) {
     char *ptrptr;
     char *name =strtok_r(buf ,delimiters,&ptrptr);
-    char *value=strtok_r(0,delimiters,&ptrptr);
+    char *value=strtok_r(0,"\n",&ptrptr);
     if(name) {
       if(!strcasecmp(name,"##END")) break;
       if(value) {
