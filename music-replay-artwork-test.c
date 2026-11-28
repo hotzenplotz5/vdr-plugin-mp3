@@ -72,6 +72,28 @@ int main(int argc,char **argv) {
   assert(unlink((root+"/cover.png").c_str())==0);
   assert(rename((root+"/default.png").c_str(),(root+"/cover.png").c_str())==0);
   std::puts("music replay artwork missing, corrupt, default and stale completion regression passed");
+  // Thumbnails are ordinary bounded PNGs, not replay MPEG frames.
+  ReplayArtworkWorker previews;
+  id=previews.SubmitPreview(root,"song.mp3");
+  assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
+  assert(result.mpeg.empty() && PreviewDimensions(result.png,width,height));
+  assert(width==512 || height==512);
+  const auto firstPreview=result.png;
+  id=previews.SubmitPreview(root,"song.mp3");
+  assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
+  assert(result.cacheHit && result.png==firstPreview && result.mpeg.empty());
+  id=previews.SubmitPreview(root,"missing.mp3");
+  assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
+  assert(result.png.empty() && result.mpeg.empty());
+  // A separate preview request must not invalidate pending replay artwork.
+  const auto replay=worker.Submit(root,"song.mp3");
+  id=previews.SubmitPreview(root,"song.mp3");
+  assert(worker.Wait(replay,std::chrono::seconds(12)) && worker.Take(replay,result));
+  assert(!result.mpeg.empty() && result.png.empty());
+  assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
+  assert(result.png==firstPreview && result.mpeg.empty());
+  previews.Stop();
+  std::puts("music artwork independent bounded PNG preview and cache passed");
   worker.Stop();
   assert(!worker.Submit(root,"song.mp3"));
   // A test-only wrapper rejects HD filters but delegates SD to the real

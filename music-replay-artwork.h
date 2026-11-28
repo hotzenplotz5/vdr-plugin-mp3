@@ -50,9 +50,24 @@ inline bool StillDimensions(const std::vector<unsigned char> &mpeg,int &width,in
   height=((mpeg[5]&15)<<8)|mpeg[6];
   return width>0 && height>0;
 }
+// Validate the PNG header before exposing a generated thumbnail to a skin.
+inline bool PreviewDimensions(const std::vector<unsigned char> &png,int &width,int &height) {
+  if(png.size()<24 || !ArtworkMime(png.data(),png.size()) ||
+     std::memcmp(png.data()+12,"IHDR",4)!=0 ||
+     png[8]!=0 || png[9]!=0 || png[10]!=0 || png[11]!=13 ||
+     std::memcmp(png.data(),"\x89PNG\r\n\x1a\n",8)!=0) return false;
+  auto read32=[&](std::size_t i) {
+    return (std::uint32_t(png[i])<<24)|(std::uint32_t(png[i+1])<<16)|
+           (std::uint32_t(png[i+2])<<8)|std::uint32_t(png[i+3]);
+  };
+  const auto w=read32(16),h=read32(20);
+  if(!w || !h || w>512 || h>512) return false;
+  width=static_cast<int>(w); height=static_cast<int>(h);
+  return true;
+}
 struct ReplayArtworkResult {
   std::uint64_t id=0;
-  std::vector<unsigned char> mpeg;
+  std::vector<unsigned char> mpeg,png;
   bool cacheHit=false;
 };
 class ReplayArtworkWorker {
@@ -60,6 +75,7 @@ class ReplayArtworkWorker {
     std::uint64_t id=0;
     std::string root,relative,fallback;
     CoverMode mode=CoverMode::FullHD;
+    bool preview=false;
   };
   std::mutex mutex;
   std::condition_variable changed;
@@ -74,7 +90,8 @@ class ReplayArtworkWorker {
   // Exact picture bytes and rendering mode identify it, not filename.
   Artwork cachedArt;
   CoverMode cachedMode=CoverMode::SD;
-  std::vector<unsigned char> cachedMpeg;
+  std::vector<unsigned char> cachedImage;
+  bool cachedPreview=false;
 
   struct Temp {
     std::string dir,input,output;
@@ -83,17 +100,17 @@ class ReplayArtworkWorker {
       if(!output.empty()) unlink(output.c_str());
       if(!dir.empty()) rmdir(dir.c_str());
     }
-    bool Create() {
+    bool Create(bool preview) {
       char path[]="/tmp/vdr-mp3-art-XXXXXX";
       if(!mkdtemp(path)) return false;
-      dir=path; input=dir+"/cover"; output=dir+"/still.m2v";
+      dir=path; input=dir+"/cover"; output=dir+(preview?"/preview.png":"/still.m2v");
       return true;
     }
   };
   bool Current(std::uint64_t id) const { return latest.load()==id; }
-  bool Convert(const Artwork &art,std::uint64_t id,CoverMode mode,std::vector<unsigned char> &out) {
+  bool Convert(const Artwork &art,std::uint64_t id,CoverMode mode,bool preview,std::vector<unsigned char> &out) {
     Temp tmp;
-    if(!Current(id) || !tmp.Create()) return false;
+    if(!Current(id) || !tmp.Create(preview)) return false;
     int fd=open(tmp.input.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
     if(fd<0) return false;
     std::size_t offset=0;
@@ -108,17 +125,23 @@ class ReplayArtworkWorker {
     // Optional external converter; no shell, no user-derived options, no
     // network input. A private directory holds only this request's files.
     const char *format=art.mime=="image/png"?"png_pipe":art.mime=="image/jpeg"?"jpeg_pipe":"gif";
-    const auto filter=CoverFilter(mode);
-    const char *args[]={"ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+    const auto filter=preview?std::string("scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1"):CoverFilter(mode);
+    std::vector<const char *> args={"ffmpeg","-nostdin","-hide_banner","-loglevel","error",
       "-max_alloc","67108864","-protocol_whitelist","file,pipe","-threads","1",
       "-max_pixels","16777216","-f",format,"-i",tmp.input.c_str(),"-an","-filter_threads","1","-vf",
-      filter.c_str(),
-      "-frames:v","1","-c:v","mpeg2video","-q:v","2","-pix_fmt","yuv420p","-r","25","-threads","1",
-      "-f","mpeg2video",tmp.output.c_str(),nullptr};
-    char *argv[sizeof(args)/sizeof(args[0])];
-    for(std::size_t i=0;i<sizeof(args)/sizeof(args[0]);++i) argv[i]=const_cast<char *>(args[i]);
+      filter.c_str(),"-frames:v","1"};
+    if(preview) {
+      const char *options[]={"-c:v","png","-pix_fmt","rgba","-threads","1","-f","image2","-update","1"};
+      args.insert(args.end(),options,options+sizeof(options)/sizeof(options[0]));
+    } else {
+      const char *options[]={"-c:v","mpeg2video","-q:v","2","-pix_fmt","yuv420p","-r","25","-threads","1","-f","mpeg2video"};
+      args.insert(args.end(),options,options+sizeof(options)/sizeof(options[0]));
+    }
+    args.push_back(tmp.output.c_str()); args.push_back(nullptr);
+    std::vector<char *> argv;
+    for(const auto *arg:args) argv.push_back(const_cast<char *>(arg));
     pid_t pid=0;
-    if(posix_spawnp(&pid,argv[0],nullptr,nullptr,argv,environ)!=0) return false;
+    if(posix_spawnp(&pid,argv[0],nullptr,nullptr,argv.data(),environ)!=0) return false;
     const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
     int status=0;
     for(;;) {
@@ -152,8 +175,9 @@ class ReplayArtworkWorker {
     close(fd);
     int width=0,height=0;
     const auto layout=Layout(mode);
-    ok=ok && offset==out.size() && Current(id) && StillDimensions(out,width,height) &&
-      width==layout.width && height==layout.height;
+    ok=ok && offset==out.size() && Current(id) &&
+      (preview?PreviewDimensions(out,width,height):
+       StillDimensions(out,width,height) && width==layout.width && height==layout.height);
     if(!ok) out.clear();
     return ok;
   }
@@ -177,26 +201,28 @@ class ReplayArtworkWorker {
         // Retry the configured default even if the primary image was
         // recognized by signature but failed to decode. Keep every attempt
         // on this worker and never publish a superseded request.
+        auto &output=request.preview?result.png:result.mpeg;
         auto render=[&](Artwork &image) {
           if(!Current(request.id)) return false;
-          if(!cachedMpeg.empty() && request.mode==cachedMode &&
+          if(!cachedImage.empty() && request.preview==cachedPreview && request.mode==cachedMode &&
              image.mime==cachedArt.mime && image.bytes==cachedArt.bytes) {
-            result.mpeg=cachedMpeg;
+            output=cachedImage;
             result.cacheHit=true;
             return true;
           }
-          if(Convert(image,request.id,request.mode,result.mpeg)) {
+          if(Convert(image,request.id,request.mode,request.preview,output)) {
             if(Current(request.id)) {
-              cachedArt=std::move(image); cachedMode=request.mode; cachedMpeg=result.mpeg;
+              cachedArt=std::move(image); cachedMode=request.mode;
+              cachedPreview=request.preview; cachedImage=output;
             }
             return true;
           }
-          result.mpeg.clear();
+          output.clear();
           // Conversion failure only: StillPicture returns void, so no
           // reliable device-level auto-negotiation is possible.
-          if(request.mode!=CoverMode::SD && Current(request.id))
-            if(Convert(image,request.id,CoverMode::SD,result.mpeg)) return true;
-          result.mpeg.clear();
+          if(!request.preview && request.mode!=CoverMode::SD && Current(request.id))
+            if(Convert(image,request.id,CoverMode::SD,false,output)) return true;
+          output.clear();
           return false;
         };
         const bool rendered=found && render(art);
@@ -207,7 +233,7 @@ class ReplayArtworkWorker {
              (!found || fallback.mime!=art.mime || fallback.bytes!=art.bytes))
             render(fallback);
         }
-      } catch(...) { result.mpeg.clear(); }
+      } catch(...) { result.mpeg.clear(); result.png.clear(); }
       {
         std::lock_guard<std::mutex> lock(mutex);
         if(!stopping && Current(request.id)) {
@@ -217,22 +243,30 @@ class ReplayArtworkWorker {
       changed.notify_all();
     }
   }
-public:
-  ReplayArtworkWorker()=default;
-  ~ReplayArtworkWorker() { Stop(); }
-  ReplayArtworkWorker(const ReplayArtworkWorker&)=delete;
-  ReplayArtworkWorker& operator=(const ReplayArtworkWorker&)=delete;
-  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD) {
+  std::uint64_t Enqueue(const std::string &root,const std::string &relative,const std::string &fallback,CoverMode mode,bool preview) {
     std::lock_guard<std::mutex> lock(mutex);
     if(stopping || root.empty() || relative.empty()) return 0;
     if(!thread.joinable()) {
       try { thread=std::thread([this]{Run();}); } catch(...) { return 0; }
     }
     if(++next==0) ++next;
-    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode;
+    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.preview=preview;
     latest=next; completed=ReplayArtworkResult(); ready=false;
     changed.notify_all();
     return next;
+  }
+public:
+  ReplayArtworkWorker()=default;
+  ~ReplayArtworkWorker() { Stop(); }
+  ReplayArtworkWorker(const ReplayArtworkWorker&)=delete;
+  ReplayArtworkWorker& operator=(const ReplayArtworkWorker&)=delete;
+  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD) {
+    return Enqueue(root,relative,fallback,mode,false);
+  }
+  // A menu must own a separate worker instance so navigation cannot
+  // supersede the audio player's artwork requests.
+  std::uint64_t SubmitPreview(const std::string &root,const std::string &relative,const std::string &fallback="") {
+    return Enqueue(root,relative,fallback,CoverMode::FullHD,true);
   }
   void Cancel(std::uint64_t id) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -260,7 +294,7 @@ public:
     }
     changed.notify_all();
     if(thread.joinable()) thread.join();
-    cachedArt=Artwork(); cachedMpeg.clear();
+    cachedArt=Artwork(); cachedImage.clear();
   }
 };
 }
