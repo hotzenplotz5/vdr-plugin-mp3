@@ -119,6 +119,13 @@ ifeq ($(WITH_MUSIC_LIBRARY),1)
     DEFINES += -DHAVE_MUSIC_LIBRARY
     LIBS    += -lsqlite3 -pthread
     CXXFLAGS += -pthread
+    # Preserve SQLite-only builds; enable richer tags when TagLib is available.
+    WITH_MUSIC_TAGLIB ?= $(shell pkg-config --exists taglib && echo 1)
+    ifeq ($(WITH_MUSIC_TAGLIB),1)
+      DEFINES += -DHAVE_MUSIC_TAGLIB
+      INCLUDES += $(shell pkg-config --cflags taglib)
+      LIBS += $(shell pkg-config --libs taglib)
+    endif
   endif
 endif
 

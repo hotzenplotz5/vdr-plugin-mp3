@@ -14,14 +14,14 @@ jobs:
       fail-fast: false
       matrix:
         vdr: ['2.6.0', '2.8.4']
-        options: [default, minimal, mp3-only, mplayer-only, music-library]
+        options: [default, minimal, mp3-only, mplayer-only, music-library, music-library-no-tags]
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev
-          dpkg-query -W vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev
+          sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev
+          dpkg-query -W vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev
           grep -E 'define (VDRVERSION|APIVERSION)' /usr/include/vdr/config.h
       - name: Prepare pinned VDR 2.8.4 source
         if: matrix.vdr == '2.8.4'
@@ -45,7 +45,8 @@ jobs:
             minimal) args+=(WITHOUT_LIBSNDFILE=1 WITHOUT_LIBVORBISFILE=1) ;;
             mp3-only) args+=(WITHOUT_MPLAYER=1) ;;
             mplayer-only) args+=(WITHOUT_MP3=1) ;;
-            music-library) args+=(WITH_MUSIC_LIBRARY=1 WITHOUT_MPLAYER=1) ;;
+            music-library) args+=(WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITHOUT_MPLAYER=1) ;;
+            music-library-no-tags) args+=(WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=0 WITHOUT_MPLAYER=1) ;;
           esac
           mkdir -p "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/plugin-locale"
           vdrdir=/usr
@@ -53,7 +54,7 @@ jobs:
           test "$(awk '/^#define VDRVERSION / {gsub(/"/, "", $3); print $3}' "$vdrdir/include/vdr/config.h")" = "$VDR_TARGET"
           make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" "${args[@]}"
           if [[ "$VARIANT" != mplayer-only ]]; then test -s libvdr-mp3.so; fi
-          if [[ "$VARIANT" != mp3-only && "$VARIANT" != music-library ]]; then test -s libvdr-mplayer.so; fi
+          if [[ "$VARIANT" != mp3-only && "$VARIANT" != music-library && "$VARIANT" != music-library-no-tags ]]; then test -s libvdr-mplayer.so; fi
           ls -l "$RUNNER_TEMP/plugin-lib"
 
   catalog:
@@ -63,8 +64,8 @@ jobs:
       - name: Install standalone catalog test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libsqlite3-dev
-          dpkg-query -W libsqlite3-dev
+          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev ffmpeg
+          dpkg-query -W libsqlite3-dev libtag1-dev ffmpeg
       - name: Build and run catalog tests without VDR
         run: |
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-library-test.c -lsqlite3 -o "$RUNNER_TEMP/music-library-test"
@@ -73,3 +74,12 @@ jobs:
           "$RUNNER_TEMP/music-scanner-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-worker-test.c -o "$RUNNER_TEMP/music-worker-test"
           "$RUNNER_TEMP/music-worker-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-tags-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-tags-test"
+          "$RUNNER_TEMP/music-tags-test"
+          tags=(-metadata 'title=Grüße = Test' -metadata 'artist=Künstler' -metadata 'album=Sampler' -metadata 'album_artist=Various Artists' -metadata 'genre=Jazz' -metadata 'track=3/12' -metadata 'disc=2/3' -metadata 'date=2024-03-01')
+          for pair in mp3:libmp3lame flac:flac ogg:libvorbis opus:libopus; do
+            ext=${pair%:*}
+            codec=${pair#*:}
+            ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 0.2 -c:a "$codec" "${tags[@]}" "$RUNNER_TEMP/tags.$ext"
+            "$RUNNER_TEMP/music-tags-test" "$RUNNER_TEMP/tags.$ext"
+          done

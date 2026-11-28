@@ -50,6 +50,9 @@
 #include <sys/vfs.h>
 #include "music-scanner.h"
 #include "music-worker.h"
+#ifdef HAVE_MUSIC_TAGLIB
+#include "music-tags.h"
+#endif
 #endif
 
 #ifdef DEBUG
@@ -1630,6 +1633,10 @@ static mp3library::ProbeResult LibraryProbe(cFileSource *source, const std::stri
   track.album=info->Album ? info->Album : "";
   track.year=info->Year>0 ? info->Year : 0;
   track.durationMs=(sqlite3_int64)info->Total*1000;
+#ifdef HAVE_MUSIC_TAGLIB
+  // Playback support/duration remain the responsibility of the selected decoder.
+  mp3library::ReadMusicTags(path,track);
+#endif
   return ProbeResult::Track;
 }
 
@@ -1655,7 +1662,10 @@ bool cPluginMp3::StartLibraryScan(bool force)
     for(cFileSource *src: sources) {
       std::string root=src->BaseDir();
       // Bump this revision when the metadata extraction contract changes.
-      std::string revision="native-probe-2";
+      std::string revision="native-probe-3";
+#ifdef HAVE_MUSIC_TAGLIB
+      revision+=";taglib";
+#endif
 #ifdef HAVE_SNDFILE
       revision+=";sndfile";
 #endif

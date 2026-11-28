@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#ifndef VDR_MP3_MUSIC_TAGS_H
+#define VDR_MP3_MUSIC_TAGS_H
+
+#include <climits>
+#include <string>
+#include <fileref.h>
+#include <tfile.h>
+#include <tpropertymap.h>
+#include "music-library.h"
+
+namespace mp3library {
+// Metadata enrichment is independent of decoder selection and the legacy cache.
+// Only call this from the catalog worker, never from OSD or playback.
+inline std::string MusicTag(const TagLib::PropertyMap &properties, const char *key)
+{
+  const TagLib::StringList values=properties.value(key);
+  for(const auto &value : values) {
+    std::string text=value.to8Bit(true);
+    for(char &ch : text)
+      if(ch=='\0' || ch=='\n' || ch=='\r') ch=' ';
+    const std::size_t first=text.find_first_not_of(" \t");
+    if(first!=std::string::npos)
+      return text.substr(first,text.find_last_not_of(" \t")-first+1);
+  }
+  return "";
+}
+
+inline int MusicTagNumber(const std::string &text)
+{
+  int number=0;
+  std::size_t i=0;
+  for(; i<text.size() && text[i]>='0' && text[i]<='9'; ++i) {
+    const int digit=text[i]-'0';
+    if(number>(INT_MAX-digit)/10) return 0;
+    number=number*10+digit;
+  }
+  if(i==0) return 0;
+  if(i<text.size()) {
+    if(text[i++]!='/' || i==text.size()) return 0;
+    for(; i<text.size(); ++i)
+      if(text[i]<'0' || text[i]>'9') return 0;
+  }
+  return number;
+}
+
+inline int MusicTagYear(const std::string &text)
+{
+  if(text.size()<4 || (text.size()>4 && text[4]!='-' && text[4]!='/')) return 0;
+  for(std::size_t i=0; i<4; ++i)
+    if(text[i]<'0' || text[i]>'9') return 0;
+  const int year=MusicTagNumber(text.substr(0,4));
+  return year>=1800 && year<=2100 ? year : 0;
+}
+
+inline void ApplyMusicTags(const TagLib::PropertyMap &properties, Track &track)
+{
+  struct Field { const char *key; std::string Track::*member; };
+  const Field fields[]={
+    {"TITLE",&Track::title},{"ARTIST",&Track::artist},{"ALBUM",&Track::album},
+    {"ALBUMARTIST",&Track::albumArtist},{"GENRE",&Track::genre}
+  };
+  for(const auto &field : fields) {
+    const std::string value=MusicTag(properties,field.key);
+    if(!value.empty()) track.*(field.member)=value;
+  }
+  const std::string compilation=MusicTag(properties,"COMPILATION");
+  if(track.albumArtist.empty() && (compilation=="1" || compilation=="true"))
+    track.albumArtist="Various Artists";
+  const int disc=MusicTagNumber(MusicTag(properties,"DISCNUMBER"));
+  const int number=MusicTagNumber(MusicTag(properties,"TRACKNUMBER"));
+  int year=MusicTagYear(MusicTag(properties,"DATE"));
+  if(!year) year=MusicTagYear(MusicTag(properties,"YEAR"));
+  if(disc) track.disc=disc;
+  if(number) track.number=number;
+  if(year) track.year=year;
+}
+
+inline bool ReadMusicTags(const std::string &path, Track &track)
+{
+  TagLib::FileRef ref(path.c_str(),false);
+  if(ref.isNull() || !ref.file() || !ref.file()->isValid()) return false;
+  ApplyMusicTags(ref.file()->properties(),track);
+  return true;
+}
+} // namespace mp3library
+#endif
