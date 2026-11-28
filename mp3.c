@@ -24,6 +24,10 @@
 #include <strings.h>
 #include <typeinfo>
 
+// TagLib templates use a member named d; include before legacy debug macros.
+#ifdef HAVE_MUSIC_TAGLIB
+#include "music-tags.h"
+#endif
 #include "common.h"
 
 #include <vdr/menuitems.h>
@@ -50,9 +54,6 @@
 #include <sys/vfs.h>
 #include "music-scanner.h"
 #include "music-worker.h"
-#ifdef HAVE_MUSIC_TAGLIB
-#include "music-tags.h"
-#endif
 #endif
 
 #ifdef DEBUG
