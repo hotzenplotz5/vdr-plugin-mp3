@@ -25,7 +25,7 @@ int main() {
   assert(c.Open(path));
   t.title="Updated"; assert(c.Upsert(t));
   sqlite3_int64 n=0; assert(c.Count(n) && n==1);
-  t.source="local"; assert(c.Upsert(t)); assert(c.Count(n) && n==2);
+  t.source="local"; t.path="A/02.flac"; assert(c.Upsert(t)); assert(c.Count(n) && n==2);
   std::vector<mp3library::Track> rows;
   assert(c.List("nas","","","","updated",10,0,rows) && rows.size()==1 && rows[0].id==1);
   assert(c.SupportsFavorites() && !rows[0].favorite);
@@ -66,6 +66,11 @@ int main() {
   assert(c.Groups(mp3library::GroupKind::Album,"",10,0,groups) && groups.size()==2);
   assert(c.Groups(mp3library::GroupKind::Album,"local",10,0,groups) && groups.size()==1);
   assert(groups[0].artist=="Various Artists" && groups[0].count==2);
+  assert(groups[0].artworkTrack=="A/02.flac");
+  // Same-name albums from separate sources keep their own artwork candidate.
+  assert(c.Groups(mp3library::GroupKind::Album,"nas",10,0,groups) && groups.size()==1);
+  assert(groups[0].source=="nas" && groups[0].artworkTrack=="A/01.flac");
+  assert(c.Groups(mp3library::GroupKind::Album,"local",10,0,groups) && groups.size()==1);
   assert(c.List(groups[0].source,"",groups[0].name,"","",10,0,rows,&groups[0].artist) && rows.size()==2);
   assert(!c.Groups(mp3library::GroupKind::Album,"",0,0,groups));
   // A separate read-only connection can browse an existing catalog without
@@ -74,6 +79,8 @@ int main() {
   assert(reader.OpenReadOnly(path));
   assert(reader.Count(n) && n==3);
   assert(reader.List("nas","","","","",10,0,rows) && rows.size()==1);
+  assert(reader.Groups(mp3library::GroupKind::Album,"nas",10,0,groups) && groups.size()==1);
+  assert(groups[0].artworkTrack=="A/01.flac");
   assert(reader.Groups(mp3library::GroupKind::Artist,"",10,0,groups) && groups.size()==1);
   int callbacks=0;
   reader.SetProgressHandler(1,[](void *ctx){++*static_cast<int *>(ctx); return 1;},&callbacks);
@@ -98,6 +105,7 @@ int main() {
   assert(c.EditPlaylist(PlaylistEdit::Append,0,2,"Mix"));
   assert(!c.EditPlaylist(PlaylistEdit::Append,0,999999,"Rollback"));
   assert(c.Groups(mp3library::GroupKind::Playlist,"",10,0,groups) && groups.size()==1 && groups[0].count==2);
+  assert(groups[0].artworkTrack.empty());
   auto pid=groups[0].id;
   assert(c.List("","","","","",10,0,rows,nullptr,false,false,pid) && rows.size()==2 && rows[0].id==2 && rows[1].id==1);
   assert(c.EditPlaylist(PlaylistEdit::MoveUp,pid,1,""));

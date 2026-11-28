@@ -23,6 +23,8 @@ struct Track {
 enum class GroupKind { Artist, Album, Genre, Playlist };
 struct Group {
   std::string name, artist, source;
+  // Deterministic candidate for asynchronous album artwork; not an absolute path.
+  std::string artworkTrack;
   sqlite3_int64 count=0,id=0;
 };
 
@@ -377,7 +379,7 @@ public:
         sql="SELECT genre,'','',count(*) FROM tracks WHERE genre<>'' AND (?1='' OR source=?1) "
           "GROUP BY genre ORDER BY genre COLLATE NOCASE,genre LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Album:
-        sql="SELECT album,COALESCE(NULLIF(album_artist,''),artist),source,count(*) FROM tracks "
+        sql="SELECT album,COALESCE(NULLIF(album_artist,''),artist),source,count(*),min(path) FROM tracks "
           "WHERE album<>'' AND (?1='' OR source=?1) GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "
           "ORDER BY album COLLATE NOCASE,album,COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,COALESCE(NULLIF(album_artist,''),artist),source LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Playlist:
@@ -400,6 +402,10 @@ public:
       }
       g.count=sqlite3_column_int64(s,3);
       if(kind==GroupKind::Playlist) g.id=sqlite3_column_int64(s,4);
+      if(kind==GroupKind::Album) {
+        const auto *path=sqlite3_column_text(s,4);
+        if(path) g.artworkTrack=reinterpret_cast<const char *>(path);
+      }
       out.push_back(g);
     }
     ok=ok && rc==SQLITE_DONE;
