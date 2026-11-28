@@ -27,7 +27,32 @@ int main() {
   std::vector<mp3library::Track> rows;
   assert(c.List("nas","","","","",10,0,rows) && rows.size()==1);
   assert(rows[0].path=="album/01.flac" && rows[0].size==5);
-  assert(scanner.Scan("nas",root,probe)==ScanResult::Complete);
+  int audioProbes=0;
+  auto counting=[&](const std::string &path,mp3library::Track &t) {
+    auto result=probe(path,t);
+    if(result==mp3library::ProbeResult::Track) ++audioProbes;
+    return result;
+  };
+  assert(scanner.Scan("nas",root,counting,{},"probe-v1")==ScanResult::Complete);
+  assert(audioProbes==1 && scanner.Stats().indexed==1);
+  assert(scanner.Scan("nas",root,counting,{},"probe-v1")==ScanResult::Complete);
+  assert(audioProbes==1 && scanner.Stats().unchanged==1 && scanner.Stats().indexed==0);
+  assert(scanner.Scan("nas",root,counting,{},"probe-v2")==ScanResult::Complete);
+  assert(audioProbes==2 && scanner.Stats().indexed==1);
+  assert(scanner.Scan("nas",root,counting,{},"probe-v2",true)==ScanResult::Complete);
+  assert(audioProbes==3 && scanner.Stats().indexed==1);
+  assert(scanner.Scan("nas",root,counting,{},"probe-v2")==ScanResult::Complete);
+  assert(audioProbes==3 && scanner.Stats().unchanged==1);
+  // A same-size edit with a subsecond timestamp change must be noticed.
+  struct stat st;
+  std::string audio=root+"/album/01.flac";
+  assert(stat(audio.c_str(),&st)==0);
+  std::ofstream(audio)<<"other";
+  struct timespec times[]={st.st_atim,st.st_mtim};
+  times[1].tv_nsec=(times[1].tv_nsec+1)%1000000000L;
+  assert(utimensat(AT_FDCWD,audio.c_str(),times,0)==0);
+  assert(scanner.Scan("nas",root,counting,{},"probe-v2")==ScanResult::Complete);
+  assert(audioProbes==4 && scanner.Stats().indexed==1);
   assert(c.Count(count) && count==1);
   assert(scanner.Scan("nas",root+"/missing",probe)==ScanResult::Unavailable);
   assert(c.Count(count) && count==1);
