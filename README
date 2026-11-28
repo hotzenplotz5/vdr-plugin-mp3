@@ -287,7 +287,11 @@ This is not a content hash or a forced reset of the legacy decoder cache.
 Status reports indexed and unchanged tracks separately.
 A cancellation preserves completed batches. The worker may wait for a
 blocking filesystem or decoder operation before it can exit, including at
-VDR shutdown. Use responsive local test sources for now.
+VDR shutdown. The legacy ID3 cache purge no longer holds the shared cache
+lock during filesystem checks and retains entries on transient I/O or access
+errors. This does not make blocked filesystem operations interruptible or
+prove that an unmounted share is still present. Use responsive local test
+sources for now.
 
 With the catalog configured and a UTF-8 locale, the MP3 main menu offers
 Music library and Classic browser and playlists. The classic menu is

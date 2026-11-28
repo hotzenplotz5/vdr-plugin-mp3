@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Cache concurrency hardening (MP3-1/2/10)
+
+- Copy converted tag text while holding the charset converter lock; correct unsigned cache size formatting/parsing and filesystem ID format arguments ([3b357fd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3b357fdd78f7d880a9d2cdc0bb7f611eb0c16fc8)).
+- Move legacy cache purge filesystem checks outside the shared lock; reject stale snapshots by entry revision, retain entries on transient I/O/access errors and destroy entries with their mutex unlocked ([300facd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/300facd74ea8561b2cc7c7e0c8c1ca8cd9fbc0a2)). Blocked NAS calls and native playback transition/shutdown tests remain open. CI results for these changes are not yet verified at documentation time.
+
 ### 2026-11-28 — Native OSD preview and VDR load validation (MP3-1/5)
 
 - Build complete VDR 2.8.4 and load both plugins with --version; inspect direct dependencies ([1b78c05](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1b78c05bb3abb99bc25f94c87ebc2223215f631d)). All 14 CI jobs passed; load log verified.
