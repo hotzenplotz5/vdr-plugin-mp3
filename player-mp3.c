@@ -1701,7 +1701,7 @@ next:
 #ifdef DEBUG_DELAY
       {
       if(lastwrite.TimedOut())
-        printf("mp3: write delayed %llu ms\n",lastwrite.Elapsed());
+        printf("mp3: write delayed %llu ms\n",(unsigned long long)lastwrite.Elapsed());
       lastwrite.Set(DEBUG_DELAY+50);
       }
 #endif
@@ -1770,7 +1770,7 @@ next:
 #endif
           struct Decode *ds=decoder->Decode();
 #ifdef DEBUG_DELAY
-          if(check.TimedOut()) printf("mp3: decode delayed %llu ms\n",check.Elapsed());
+          if(check.TimedOut()) printf("mp3: decode delayed %llu ms\n",(unsigned long long)check.Elapsed());
 #endif
           switch(ds->status) {
             case dsPlay:

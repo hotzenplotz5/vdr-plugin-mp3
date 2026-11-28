@@ -148,7 +148,7 @@ private:
   void AddEntry(cCacheData *dat);
   void DelEntry(cCacheData *dat);
   cCacheData *FirstEntry(int hash);
-  void Modified(void) { modified=true; }
+  void Modified(void) { modified=true; ++revision; }
 protected:
   virtual void Action(void);
 public:

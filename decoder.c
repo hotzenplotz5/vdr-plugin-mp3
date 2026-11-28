@@ -111,7 +111,10 @@ void cSongInfo::Clear(void)
 
 void cSongInfo::Set(cSongInfo *si, bool update)
 {
-  if(!update || si->Utf8Clean()) {
+  const bool sameDecoder=update && DecoderID==si->DecoderID;
+  const double previousLevel=sameDecoder?Level:0.0;
+  const double previousPeak=sameDecoder?Peak:0.0;
+  if(!sameDecoder || si->Utf8Clean()) {
     Clear();
     Title=si->Title ? strdup(si->Title):0;
     Artist=si->Artist ? strdup(si->Artist):0;
@@ -126,9 +129,14 @@ void cSongInfo::Set(cSongInfo *si, bool update)
   MaxBitrate=si->MaxBitrate;
   ChMode=si->ChMode;
   Year=si->Year;
-  if(si->Level>0.0) { // preserve old level
+  if(si->Level>0.0) {
     Level=si->Level;
     Peak=si->Peak;
+    } else {
+    // Clear() above may have reset the old level. Preserve normalization
+    // only for the same decoder, never inherit a different decoder's level.
+    Level=previousLevel;
+    Peak=previousPeak;
     }
   DecoderID=si->DecoderID;
   InfoDone();
@@ -663,27 +671,46 @@ char *cInfoCache::CacheFile(void)
 
 void cInfoCache::Save(bool force)
 {
-  if(modified && (force || (!Purge() && time(0)>lasttime))) {
+  {
+    cMutexLock guard(&lock);
+    if(!modified) return;
+  }
+  if(!force && Purge()) return;
+  char *buffer=0;
+  size_t length=0;
+  uint64_t snapshotRevision=0;
+  FILE *snapshot=0;
+  bool ok=false;
+  {
+    cMutexLock guard(&lock);
+    if(!modified || (!force && time(0)<=lasttime)) return;
+    snapshot=open_memstream(&buffer,&length);
+    if(snapshot) {
+      snapshotRevision=revision;
+      ok=fprintf(snapshot,"## This is a generated file. DO NOT EDIT!!\n"
+                          "## This file will be OVERWRITTEN WITHOUT WARNING!!\n")>=0;
+      for(int i=0; ok && i<CACHELINES; ++i)
+        for(cCacheData *dat=FirstEntry(i); ok && dat; dat=(cCacheData *)dat->Next())
+          ok=dat->Save(snapshot);
+    }
+  }
+  if(snapshot && fclose(snapshot)!=0) ok=false;
+  if(ok) {
+    // Serialization is complete. Filesystem writes and fsync must never
+    // hold the cache lock or prevent another decoder from using the cache.
     char *name=CacheFile();
     cSafeFile f(name);
     free(name);
-    if(f.Open()) {
-      lock.Lock();
-      fprintf(f,"## This is a generated file. DO NOT EDIT!!\n"
-                "## This file will be OVERWRITTEN WITHOUT WARNING!!\n");
-      for(int i=0 ; i<CACHELINES ; i++) {
-        cCacheData *dat=FirstEntry(i);
-        while(dat) {
-          if(!dat->Save(f)) { i=CACHELINES+1; break; }
-          dat=(cCacheData *)dat->Next();
-          }
-        }
-      lock.Unlock();
-      f.Close();
-      modified=false; lasttime=time(0)+CACHESAVETIMEOUT;
-      d(printf("cache: saved cache to file\n"))
-      }
-    }
+    ok=f.Open() && fwrite(buffer,1,length,f)==length && f.Close();
+  }
+  free(buffer);
+  {
+    cMutexLock guard(&lock);
+    if(ok && revision==snapshotRevision) modified=false;
+    lasttime=time(0)+CACHESAVETIMEOUT;
+  }
+  if(ok) { d(printf("cache: saved cache to file\n")) }
+  else esyslog("ERROR: mp3: failed to save metadata cache");
 }
 
 void cInfoCache::Load(void)

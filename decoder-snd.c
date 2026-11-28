@@ -180,7 +180,7 @@ bool cSndDecoder::Start(void)
   Init(); playing=true;
   if(file.Open() && info.DoScan(true)) {
     d(printf("snd: open rate=%d frames=%lld channels=%d format=0x%x seek=%d\n",
-             file.sfi.samplerate,file.sfi.frames,file.sfi.channels,file.sfi.format,file.sfi.seekable))
+             file.sfi.samplerate,(long long)file.sfi.frames,file.sfi.channels,file.sfi.format,file.sfi.seekable))
     if(file.sfi.channels<=2) {
       ready=false; run=true; softCount=0;
       cThread::Start();
@@ -296,7 +296,7 @@ bool cSndDecoder::Skip(int Seconds, float bsecs)
       index=frames;
 #ifdef DEBUG
       int i=frames/file.sfi.samplerate;
-      printf("snd: skipping to %02d:%02d (frame %lld)\n",i/60,i%60,frames);
+      printf("snd: skipping to %02d:%02d (frame %lld)\n",i/60,i%60,(long long)frames);
 #endif
       res=true;
       }
