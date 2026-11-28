@@ -53,6 +53,7 @@ inline bool StillDimensions(const std::vector<unsigned char> &mpeg,int &width,in
 struct ReplayArtworkResult {
   std::uint64_t id=0;
   std::vector<unsigned char> mpeg;
+  bool cacheHit=false;
 };
 class ReplayArtworkWorker {
   struct Request {
@@ -69,6 +70,11 @@ class ReplayArtworkWorker {
   std::uint64_t next=0;
   Request pending;
   ReplayArtworkResult completed;
+  // One worker-owned entry (at most 8 MiB input + 8 MiB output).
+  // Exact picture bytes and rendering mode identify it, not filename.
+  Artwork cachedArt;
+  CoverMode cachedMode=CoverMode::SD;
+  std::vector<unsigned char> cachedMpeg;
 
   struct Temp {
     std::string dir,input,output;
@@ -173,7 +179,15 @@ class ReplayArtworkWorker {
             found=ReadArtworkFile(actual,ArtworkOrigin::BackgroundFile,art);
         }
         if(found && Current(request.id)) {
-          if(!Convert(art,request.id,request.mode,result.mpeg)) {
+          if(!cachedMpeg.empty() && request.mode==cachedMode &&
+             art.mime==cachedArt.mime && art.bytes==cachedArt.bytes) {
+            result.mpeg=cachedMpeg;
+            result.cacheHit=true;
+          } else if(Convert(art,request.id,request.mode,result.mpeg)) {
+            if(Current(request.id)) {
+              cachedArt=std::move(art); cachedMode=request.mode; cachedMpeg=result.mpeg;
+            }
+          } else {
             result.mpeg.clear();
             // Conversion failure only: StillPicture returns void, so no
             // reliable device-level auto-negotiation is possible.
@@ -234,6 +248,7 @@ public:
     }
     changed.notify_all();
     if(thread.joinable()) thread.join();
+    cachedArt=Artwork(); cachedMpeg.clear();
   }
 };
 }

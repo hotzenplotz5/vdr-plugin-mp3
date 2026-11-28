@@ -63,7 +63,8 @@ if args.artwork:
     assert not args.reuse_cache and not args.specialized
     cover = work / "cover.png"
     subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-                    "-f", "lavfi", "-i", "color=c=blue:s=64x64", "-frames:v", "1",
+                    "-f", "lavfi", "-i", "color=c=blue:s=96x64", "-vf",
+                    "drawbox=x=0:y=0:w=48:h=64:color=red:t=fill", "-frames:v", "1",
                     "-threads", "1", str(cover)], check=True)
     tagged = work / "tagged.mp3"
     subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
@@ -93,6 +94,21 @@ if args.artwork:
     dimensions = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
                     "-show_entries", "stream=width,height", "-of", "csv=p=0", str(expected)], text=True).strip()
     assert dimensions == f"{width},{height}", dimensions
+    # Independently decode the still and check the uncropped foreground
+    # and dimmed colored background, rather than just comparing hashes.
+    if args.cover_mode:
+        pixels = subprocess.check_output(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-i", str(expected), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-threads", "1", "-"])
+        assert len(pixels) == width * height * 3
+        def pixel(x, y):
+            i = (y * width + x) * 3
+            return tuple(pixels[i:i+3])
+        left = pixel(width//2-size//4, height//2)
+        right = pixel(width//2+size//4, height//2)
+        ambient = pixel(width//8, height//2)
+        assert left[0] > 200 and left[2] < 50 and right[2] > 200 and right[0] < 50, (left, right)
+        assert ambient[0] < left[0]-20 and ambient[0] > 30, ambient
+        print(f"decoded {width}x{height} ambient cover layout verified", flush=True)
     expected_hash = 14695981039346656037
     for byte in expected.read_bytes():
         expected_hash = ((expected_hash ^ byte) * 1099511628211) & ((1 << 64) - 1)

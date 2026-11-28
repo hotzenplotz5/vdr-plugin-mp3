@@ -26,14 +26,18 @@ int main(int argc,char **argv) {
   assert(worker.Take(id,result) && result.mpeg.size()>4);
   int width=0,height=0;
   assert(StillDimensions(result.mpeg,width,height) && width==1920 && height==1080);
+  const auto firstMpeg=result.mpeg;
+  id=worker.Submit(root,"song.mp3");
+  assert(worker.Wait(id,std::chrono::seconds(10)));
+  assert(worker.Take(id,result) && result.cacheHit && result.mpeg==firstMpeg);
   for(const auto mode:{CoverMode::HD,CoverMode::SD}) {
     id=worker.Submit(root,"song.mp3","",mode);
     assert(worker.Wait(id,std::chrono::seconds(12)));
-    assert(worker.Take(id,result));
+    assert(worker.Take(id,result) && !result.cacheHit);
     const auto layout=Layout(mode);
     assert(StillDimensions(result.mpeg,width,height) && width==layout.width && height==layout.height);
   }
-  std::puts("music replay artwork full HD, HD and SD dimensions passed");
+  std::puts("music replay artwork full HD, HD and SD dimensions and cache reuse passed");
   const auto cancelled=worker.Submit(root,"song.mp3");
   worker.Cancel(cancelled);
   assert(!worker.Take(cancelled,result));
