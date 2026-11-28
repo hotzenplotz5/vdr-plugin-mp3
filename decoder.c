@@ -242,24 +242,26 @@ bool cFileInfo::FileInfo(bool log)
 
 // --- cDecoders ---------------------------------------------------------------
 
-cDecoder *cDecoders::FindDecoder(cFileObj *Obj)
+cDecoder *cDecoders::FindDecoder(cFileObj *Obj, bool LocalOnly)
 {
   const char *full=Obj->FullPath();
   cFileInfo fi(full);
   cCacheData *dat;
   cDecoder *decoder=0;
-  if(fi.FileInfo(false) && (dat=InfoCache.Search(&fi))) {
+  bool local=fi.FileInfo(false);
+  if(LocalOnly && !local) return 0;
+  if(local && (dat=InfoCache.Search(&fi))) {
     if(dat->DecoderID) {
       //d(printf("mp3: found DecoderID '%s' for %s from cache\n",cDecoders::ID2Str(dat->DecoderID),Filename))
       switch(dat->DecoderID) {
         case DEC_MP3:  decoder=new cMP3Decoder(full); break;
-        case DEC_MP3S: decoder=new cMP3StreamDecoder(full); break;
+        case DEC_MP3S: if(!LocalOnly) decoder=new cMP3StreamDecoder(full); break;
 #ifdef HAVE_SNDFILE
         case DEC_SND:  decoder=new cSndDecoder(full); break;
 #endif
 #ifdef HAVE_VORBISFILE
         case DEC_OGG:  decoder=new cOggDecoder(full); break;
-        case DEC_OGGS: decoder=new cOggStreamDecoder(full); break;
+        case DEC_OGGS: if(!LocalOnly) decoder=new cOggStreamDecoder(full); break;
 #endif
         default:       esyslog("ERROR: bad DecoderID '%s' from info cache: %s",cDecoders::ID2Str(dat->DecoderID),full); break;
         }
@@ -283,12 +285,12 @@ cDecoder *cDecoders::FindDecoder(cFileObj *Obj)
       decoder=new cOggDecoder(full);
       if(!decoder || !decoder->Valid()) { delete decoder; decoder=0; }
       }
-    if(!decoder) {
+    if(!decoder && !LocalOnly) {
       decoder=new cOggStreamDecoder(full);
       if(!decoder || !decoder->Valid()) { delete decoder; decoder=0; }
       }
 #endif
-    if(!decoder) {
+    if(!decoder && !LocalOnly) {
       decoder=new cMP3StreamDecoder(full);
       if(!decoder || !decoder->Valid()) { delete decoder; decoder=0; }
       }
