@@ -258,7 +258,8 @@ Rebuild cleanly when switching compile-time options. No VDR-Suite required.
 
 Enable catalog scanning by passing --library-db=/absolute/local/path/music.db
 to the MP3 plugin. Use a dedicated, VDR-writable local directory, not a network
-filesystem. No database is opened until an explicit scan is requested.
+filesystem. A database is created or migrated only by an explicit scan.
+Browsing opens an existing schema-v2 catalog read-only.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan
@@ -288,7 +289,21 @@ A cancellation preserves completed batches. The worker may wait for a
 blocking filesystem or decoder operation before it can exit, including at
 VDR shutdown. Use responsive local test sources for now.
 
-No automatic scans, OSD library menus or remote library API are enabled yet.
-Plugin compilation against VDR 2.8.4 has been verified for the baseline
-catalog integration; see ROADMAP.md for exact revisions and subsequent
-TagLib validation status. Native scan/playback and OSD acceptance remain open.
+With the catalog configured and a UTF-8 locale, the MP3 main menu offers
+Music library and Classic browser and playlists. The classic menu is
+unchanged when the catalog is disabled. Library navigation includes artists,
+albums, genres, all tracks and track metadata details; lists use 100-item
+pages. Red/green navigate pages and yellow refreshes. In the library home
+menu, red starts an incremental scan, green a full scan, yellow cancels and
+blue shows the current status. No automatic scanning or remote catalog API.
+Database queries run on a separate worker; the VDR main-thread hook consumes
+completed results without performing SQL or network calls. No periodic
+database queries are scheduled. Library playback is not enabled yet;
+use the classic browser/playlists for playback.
+
+CI verified the VDR 2.6.0 and 2.8.4 plugin builds with and without TagLib,
+standalone C++ catalog/scanner/query/worker tests, and generated MP3, FLAC,
+Vorbis and Opus tag fixtures. The complete VDR 2.8.4 executable was built
+and loaded both plugins using --version. See ROADMAP.md for exact revisions
+and job logs. Native scan/playback, OSD runtime acceptance and bounded shutdown
+on unavailable NAS sources remain unverified.

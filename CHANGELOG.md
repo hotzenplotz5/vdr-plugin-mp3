@@ -4,14 +4,22 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-28 — Native OSD preview and VDR load validation (MP3-1/5)
+
+- Build complete VDR 2.8.4 and load both plugins with --version; inspect direct dependencies ([1b78c05](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1b78c05bb3abb99bc25f94c87ebc2223215f631d)). All 14 CI jobs passed; load log verified.
+- Native opt-in music library OSD with asynchronous group/track navigation, detail views, pagination, scan controls and classic menu access ([fcb788b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fcb788bac0548859e1db8ec49892066d944233da)). All 13 CI jobs passed; OSD runtime acceptance and library playback remain open.
+- Add event-driven query worker and regression test ([459a617](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/459a617877a0d0a0e48ba5bdb6496d90473cff70)); 13/13 jobs passed, test output verified.
+- Add strict read-only catalog opening and rejection tests ([cd8af34](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/cd8af34227fb8f94725a3e61ca3ef1ad48cddb7f)); CI succeeded.
+- Fix legacy debug macro collision with TagLib headers ([f47b15f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f47b15f8e2778d88cc51b1e43954d3a7e3531b39)); all 13 CI jobs passed, including four real audio tag fixtures.
+
 ### 2026-11-28 — VDR 2.8.4 and embedded metadata (MP3-1/2/4)
 
-- MP3-4: optional TagLib catalog metadata extraction, explicit compilation handling, track/disc/year parsing, UTF-8 tag fixtures and SQLite-only build coverage ([5685e20](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5685e205e7d053f7dbbecd8878c46fbd7402030f)). CI pending at documentation time.
+- MP3-4: optional TagLib catalog metadata extraction, explicit compilation handling, track/disc/year parsing, UTF-8 tag fixtures and SQLite-only build coverage ([5685e20](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5685e205e7d053f7dbbecd8878c46fbd7402030f)). Initial CI had two TagLib-enabled build failures; standalone metadata tests passed. Build conflict fixed in f47b15f.
 - Refresh pre-v10 local Vorbis metadata; advance native catalog probe revision ([881ff05](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/881ff0502ba6aa6d494d3cbaff3fdb3e5528d027)).
 - Reject mismatched decoder cache metadata, fix Vorbis tag matching and DATE handling ([621874f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/621874f239d59059657a7c642aa3162ca506164a)).
 - Add pinned VDR 2.8.4/API 14 build matrix alongside Noble VDR 2.6.0 ([98c093c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/98c093c598e5b40001f3cfeb7c0d3f439e6dcd4c)). All 11 CI jobs passed; five target-version logs checked.
 
-Validation: original incremental C++ regression tests verified in CI on d2bde9f; VDR 2.8.4 plugin compilation verified on 98c093c. Native runtime acceptance and newer TagLib checks remain open. See ROADMAP.md for exact run IDs.
+Validation: original incremental C++ regression tests verified in CI on d2bde9f; VDR 2.8.4 plugin compilation verified on 98c093c. TagLib checks subsequently passed at f47b15f. Native runtime acceptance remains open. See ROADMAP.md for exact run IDs.
 
 ### 2026-11-28 — Incremental catalog scans (MP3-4)
 
@@ -24,7 +32,7 @@ Validation: original incremental C++ regression tests verified in CI on d2bde9f;
 - 14:20:32 — MP3-4: skip unchanged tracks with versioned filesystem fingerprints ([8b7bf1f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8b7bf1f288f97aa38da17ea0795dd91215a005cb))
 - 14:20:24 — MP3-4: migrate catalog to v2 and persist scan fingerprints ([299fe6d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/299fe6d3923ea1c860d3b64c07951a48e5b128a0))
 
-Validation: SQL-only migration, upsert and fingerprint check passed locally (SQLite 3.46.1). New C++ regression tests and native VDR build are not yet verified. Existing track IDs are preserved; no destructive reconciliation or automatic deletion.
+Validation: SQL-only migration, upsert and fingerprint check passed locally (SQLite 3.46.1). At that point new C++ regression tests and native VDR build were unverified; subsequently passed (see sections above). Existing track IDs are preserved; no destructive reconciliation or automatic deletion.
 
 ### 2026-11-28 — Documentation
 
@@ -88,7 +96,7 @@ Validation: SQL-only migration, upsert and fingerprint check passed locally (SQL
 ### Validation and limitations
 
 - The catalog, scanner and worker have standalone smoke-test evidence recorded in ROADMAP.md. The libsndfile format probe is a library-level test, not a VDR playback test.
-- Plugin compilation and CI job logs verified for VDR 2.6.0 and 2.8.4 at the revisions listed in ROADMAP.md; incremental skipping has C++ test evidence. Native catalog integration remains experimental and opt-in. Native OSD library navigation, complete metadata/runtime acceptance and hardware playback checks are pending.
+- Plugin compilation and CI job logs verified for VDR 2.6.0 and 2.8.4 at the revisions listed in ROADMAP.md; incremental skipping has C++ test evidence. Native catalog integration remains experimental and opt-in. Native OSD library navigation is implemented and compile-tested; native OSD/scan/playback acceptance, additional metadata edge cases and hardware playback checks are pending.
 - No release version bump has been made by the fork.
 
 ## Upstream baseline
