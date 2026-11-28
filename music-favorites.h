@@ -13,7 +13,9 @@
 namespace mp3library {
 struct FavoriteResult {
   sqlite3_int64 id=0;
-  bool favorite=false,ok=false;
+  bool favorite=false,ok=false,playlist=false;
+  PlaylistEdit action=PlaylistEdit::Create;
+  sqlite3_int64 playlistId=0;
   std::string error;
 };
 
@@ -23,7 +25,10 @@ class FavoriteWorker {
   struct Request {
     std::string path;
     sqlite3_int64 id=0;
-    bool favorite=false;
+    bool favorite=false,playlist=false;
+    PlaylistEdit action=PlaylistEdit::Create;
+    sqlite3_int64 playlistId=0;
+    std::string name;
   };
   std::mutex mutex;
   std::condition_variable changed;
@@ -37,15 +42,18 @@ class FavoriteWorker {
       Request request;
       {
         std::unique_lock<std::mutex> lock(mutex);
-        changed.wait(lock,[this]{return stopping || pending.id!=0;});
-        if(!pending.id && stopping) return;
+        changed.wait(lock,[this]{return stopping || (pending.id!=0 || pending.playlist);});
+        if(!pending.id && !pending.playlist && stopping) return;
         request=std::move(pending); pending=Request();
       }
       FavoriteResult result;
       result.id=request.id; result.favorite=request.favorite;
+      result.playlist=request.playlist; result.action=request.action; result.playlistId=request.playlistId;
       try {
         Catalog catalog;
-        result.ok=catalog.OpenForEdit(request.path) && catalog.SetFavorite(request.id,request.favorite);
+        result.ok=catalog.OpenForEdit(request.path) && (request.playlist?
+          catalog.EditPlaylist(request.action,request.playlistId,request.id,request.name):
+          catalog.SetFavorite(request.id,request.favorite));
         if(!result.ok) result.error=catalog.Error();
       } catch(const std::exception &e) { result.error=e.what(); }
       catch(...) { result.error="unknown favorites edit exception"; }
@@ -73,6 +81,17 @@ public:
     busy=true;
     changed.notify_all();
     return true;
+  }
+  bool SubmitPlaylist(const std::string &path,PlaylistEdit action,sqlite3_int64 playlistId,
+                      sqlite3_int64 trackId,const std::string &name) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if(stopping || busy || path.empty()) return false;
+    if(!thread.joinable()) {
+      try { thread=std::thread([this]{Run();}); } catch(...) { return false; }
+    }
+    pending.path=path; pending.playlist=true; pending.action=action;
+    pending.playlistId=playlistId; pending.id=trackId; pending.name=name;
+    busy=true; changed.notify_all(); return true;
   }
   bool HasCompletion() const { return ready.load(); }
   bool Take(FavoriteResult &result) {

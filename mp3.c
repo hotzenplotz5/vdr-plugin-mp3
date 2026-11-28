@@ -1451,20 +1451,35 @@ static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks)
   return true;
 }
 
+class cMenuPlaylistName : public cOsdMenu {
+public:
+  cMenuPlaylistName(char (&name)[256],const char *title,const char *button)
+    :cOsdMenu(title,18) {
+    Add(new cMenuEditStrItem(tr("Playlist name"),name,sizeof(name)));
+    Add(new cOsdItem(button,osUser2));
+  }
+};
+
 class cMenuMusicTrack : public cOsdMenu {
   mp3library::Track track;
-  const bool favoritesSupported;
+  const bool favoritesSupported,playlistsSupported;
+  const sqlite3_int64 playlistId;
+  char playlistName[256]={0};
+  std::function<bool(mp3library::PlaylistEdit,sqlite3_int64,sqlite3_int64,const std::string&)> editPlaylist;
   std::function<bool(sqlite3_int64,bool)> editFavorite;
   void Buttons() {
-    SetHelp(0,favoritesSupported?(track.favorite?tr("Remove favorite"):tr("Add favorite")):0,0,tr("Play"));
+    SetHelp(playlistsSupported?tr("Add to playlist"):0,favoritesSupported?(track.favorite?tr("Remove favorite"):tr("Add favorite")):0,
+            playlistId?tr("Remove from playlist"):0,tr("Play"));
   }
   void Field(const char *label,const std::string &value) {
     if(!value.empty()) Add(new cOsdItem((std::string(label)+": "+value).c_str(),osUnknown,false));
   }
 public:
-  cMenuMusicTrack(const mp3library::Track &track,bool supports,
-                   std::function<bool(sqlite3_int64,bool)> edit)
-    :cOsdMenu(tr("Track details")),track(track),favoritesSupported(supports),editFavorite(edit) {
+  cMenuMusicTrack(const mp3library::Track &track,bool supports,bool playlists,sqlite3_int64 pid,
+                   std::function<bool(sqlite3_int64,bool)> edit,
+                   std::function<bool(mp3library::PlaylistEdit,sqlite3_int64,sqlite3_int64,const std::string&)> editList)
+    :cOsdMenu(tr("Track details")),track(track),favoritesSupported(supports),playlistsSupported(playlists),
+     playlistId(pid),editPlaylist(editList),editFavorite(edit) {
     Field(tr("Title"),track.title);
     Field(tr("Artist"),track.artist);
     Field(tr("Album"),track.album);
@@ -1484,6 +1499,10 @@ public:
   }
   bool ApplyFavorite(const mp3library::FavoriteResult &result) {
     if(result.id!=track.id) return false;
+    if(result.playlist) {
+      SetStatus(result.ok?tr("Playlist saved"):result.error.c_str());
+      return true;
+    }
     if(result.ok) {
       track.favorite=result.favorite;
       Buttons();
@@ -1492,6 +1511,23 @@ public:
     return true;
   }
   virtual eOSState ProcessKey(eKeys Key) {
+    if(HasSubMenu()) {
+      eOSState state=cOsdMenu::ProcessKey(Key);
+      if(state==osUser2) {
+        CloseSubMenu();
+        SetStatus(editPlaylist(mp3library::PlaylistEdit::Append,0,track.id,playlistName)?
+                  tr("Saving playlist..."):tr("Playlist edit busy"));
+        return osContinue;
+      }
+      return state;
+    }
+    if(Key==kRed && playlistsSupported)
+      return AddSubMenu(new cMenuPlaylistName(playlistName,tr("Add to playlist"),tr("Save playlist")));
+    if(Key==kYellow && playlistId) {
+      SetStatus(editPlaylist(mp3library::PlaylistEdit::Remove,playlistId,track.id,"")?
+                tr("Saving playlist..."):tr("Playlist edit busy"));
+      return osContinue;
+    }
     if(Key==kGreen && favoritesSupported) {
       SetStatus(editFavorite(track.id,!track.favorite)?tr("Saving favorite..."):tr("Favorite edit busy"));
       return osContinue;
@@ -1537,7 +1573,9 @@ class cMenuMusicLibrary : public cOsdMenu {
   Result rows;
   std::uint64_t request=0;
   bool home=true,hasNext=false,albumPlayback=false;
-  char searchTerm[256]={0};
+  char searchTerm[256]={0},playlistName[256]={0};
+  sqlite3_int64 editPlaylistId=0;
+  mp3library::PlaylistEdit playlistAction=mp3library::PlaylistEdit::Create;
 
   void CancelQuery() {
     worker.Cancel(request);
@@ -1553,6 +1591,7 @@ class cMenuMusicLibrary : public cOsdMenu {
     Add(new cOsdItem(tr("All tracks")));
     Add(new cOsdItem(tr("Search music")));
     Add(new cOsdItem(tr("Favorites")));
+    Add(new cOsdItem(tr("Music playlists")));
     SetHelp(tr("Scan"),tr("Full scan"),tr("Cancel scan"),tr("Scan status"));
     if(display) Display();
   }
@@ -1584,6 +1623,7 @@ class cMenuMusicLibrary : public cOsdMenu {
   void OpenGroup(const mp3library::Group &group) {
     Query next;
     switch(view.query.kind) {
+      case Query::Kind::Playlists: next.playlistId=group.id; break;
       case Query::Kind::Artists: next.artist=group.name; break;
       case Query::Kind::Genres: next.genre=group.name; break;
       case Query::Kind::Albums:
@@ -1597,12 +1637,13 @@ class cMenuMusicLibrary : public cOsdMenu {
   void PlayAlbum(const mp3library::Group &group) {
     CancelQuery();
     Query query;
-    query.kind=Query::Kind::AlbumPlayback;
+    query.kind=view.query.kind==Query::Kind::Playlists?Query::Kind::PlaylistPlayback:Query::Kind::AlbumPlayback;
+    query.playlistId=group.id;
     query.source=group.source; query.album=group.name;
     query.albumArtist=group.artist; query.exactAlbumArtist=true;
     request=worker.Submit(db,query);
     albumPlayback=request!=0;
-    SetStatus(albumPlayback?tr("Preparing album..."):tr("Cannot start library query"));
+    SetStatus(albumPlayback?(query.playlistId?tr("Preparing playlist..."):tr("Preparing album...")):tr("Cannot start library query"));
   }
   void ShowScanStatus() {
     const ScanWorker::Snapshot state=scanWorker.Status();
@@ -1631,6 +1672,16 @@ public:
     if(active==this) active=nullptr;
   }
   void FavoriteChanged(const mp3library::FavoriteResult &result) {
+    if(result.playlist) {
+      if(result.ok && !home && (view.query.kind==Query::Kind::Playlists || view.query.playlistId))
+        reloadFavorites=true;
+      if(HasSubMenu()) {
+        auto *detail=dynamic_cast<cMenuMusicTrack*>(SubMenu());
+        if(detail) detail->ApplyFavorite(result);
+      } else if(reloadFavorites) Load();
+      else SetStatus(result.ok?tr("Playlist saved"):result.error.c_str());
+      return;
+    }
     if(result.ok) {
       for(auto &track:rows.tracks) if(track.id==result.id) track.favorite=result.favorite;
       if(!home && (view.query.favoritesOnly || (request && !albumPlayback)))
@@ -1648,7 +1699,7 @@ public:
       Result album;
       if(!worker.Take(request,album)) return;
       request=0; albumPlayback=false;
-      if(album.ok && LibraryPlayTracks(album.tracks)) SetStatus(tr("Album queued"));
+      if(album.ok && LibraryPlayTracks(album.tracks)) SetStatus(view.query.kind==Query::Kind::Playlists?tr("Playlist queued"):tr("Album queued"));
       else SetStatus(album.error.empty()?tr("Catalog source unavailable"):album.error.c_str());
       return;
     }
@@ -1680,12 +1731,39 @@ public:
     const char *play=0;
     if(rows.ok && view.query.kind==Query::Kind::Tracks && !rows.tracks.empty()) play=tr("Play");
     if(rows.ok && view.query.kind==Query::Kind::Albums && !rows.groups.empty()) play=tr("Play album");
+    if(rows.ok && view.query.kind==Query::Kind::Playlists && !rows.groups.empty()) play=tr("Play playlist");
+    if(rows.ok && view.query.kind==Query::Kind::Playlists) SetStatus(tr("0: Playlist options"));
+    if(rows.ok && view.query.playlistId) SetStatus(tr("0: Track options"));
     SetHelp(view.query.offset>0?tr("Previous page"):0,hasNext?tr("Next page"):0,tr("Refresh"),play);
     Display();
   }
   virtual eOSState ProcessKey(eKeys Key) {
     if(HasSubMenu()) {
       const eOSState state=cOsdMenu::ProcessKey(Key);
+      if(state==osUser3 || state==osUser4) {
+        CloseSubMenu();
+        playlistAction=state==osUser3?mp3library::PlaylistEdit::Create:mp3library::PlaylistEdit::Rename;
+        if(state==osUser3) { playlistName[0]=0; editPlaylistId=0; }
+        return AddSubMenu(new cMenuPlaylistName(playlistName,tr("Playlist name"),tr("Save playlist")));
+      }
+      if(state==osUser5 || state==osUser6 || state==osUser7) {
+        CloseSubMenu();
+        bool accepted=false;
+        if(state==osUser5) {
+          if(Interface->Confirm(tr("Delete playlist?")))
+            accepted=favoriteWorker.SubmitPlaylist(db,mp3library::PlaylistEdit::Delete,editPlaylistId,0,"");
+          else return osContinue;
+        } else if(Current()>=0 && static_cast<std::size_t>(Current())<rows.tracks.size())
+          accepted=favoriteWorker.SubmitPlaylist(db,state==osUser6?mp3library::PlaylistEdit::MoveUp:
+            mp3library::PlaylistEdit::MoveDown,view.query.playlistId,rows.tracks[Current()].id,"");
+        SetStatus(accepted?tr("Saving playlist..."):tr("Playlist edit busy"));
+        return osContinue;
+      }
+      if(state==osUser2) {
+        CloseSubMenu();
+        SetStatus(favoriteWorker.SubmitPlaylist(db,playlistAction,editPlaylistId,0,playlistName)?tr("Saving playlist..."):tr("Playlist edit busy"));
+        return osContinue;
+      }
       if(state==osUser1) {
         CloseSubMenu();
         Search();
@@ -1711,6 +1789,7 @@ public:
             case 3: Open(Query::Kind::Tracks,tr("All tracks")); break;
             case 4: return AddSubMenu(new cMenuMusicSearch(searchTerm));
             case 5: view=View(); view.query.favoritesOnly=true; view.title=tr("Favorites"); Load(); break;
+            case 6: Open(Query::Kind::Playlists,tr("Music playlists")); break;
             default: break;
           }
           return osContinue;
@@ -1725,6 +1804,25 @@ public:
       }
     }
     switch(Key) {
+      case k0:
+        if(rows.ok && rows.supportsPlaylists && view.query.kind==Query::Kind::Playlists) {
+          cOsdMenu *options=new cOsdMenu(tr("Playlist options"));
+          options->Add(new cOsdItem(tr("New playlist"),osUser3));
+          if(Current()>=0 && static_cast<std::size_t>(Current())<rows.groups.size()) {
+            editPlaylistId=rows.groups[Current()].id;
+            strn0cpy(playlistName,rows.groups[Current()].name.c_str(),sizeof(playlistName));
+            options->Add(new cOsdItem(tr("Rename playlist"),osUser4));
+            options->Add(new cOsdItem(tr("Delete playlist"),osUser5));
+          }
+          return AddSubMenu(options);
+        }
+        if(rows.ok && view.query.playlistId && Current()>=0 && static_cast<std::size_t>(Current())<rows.tracks.size()) {
+          cOsdMenu *options=new cOsdMenu(tr("Track options"));
+          options->Add(new cOsdItem(tr("Move up"),osUser6));
+          options->Add(new cOsdItem(tr("Move down"),osUser7));
+          return AddSubMenu(options);
+        }
+        return osContinue;
       case kRed:
         if(view.query.offset>0) { view.query.offset-=PageSize; Load(); }
         return osContinue;
@@ -1740,7 +1838,7 @@ public:
               if(!MP3Setup.KeepSelect) return osEnd;
               SetStatus(tr("Playback queued"));
             } else SetStatus(tr("Catalog source unavailable"));
-          } else if(view.query.kind==Query::Kind::Albums && i<rows.groups.size())
+          } else if((view.query.kind==Query::Kind::Albums || view.query.kind==Query::Kind::Playlists) && i<rows.groups.size())
             PlayAlbum(rows.groups[i]);
         }
         return osContinue;
@@ -1748,8 +1846,11 @@ public:
         if(rows.ok && Current()>=0 && Current()<PageSize) {
           const std::size_t i=static_cast<std::size_t>(Current());
           if(view.query.kind==Query::Kind::Tracks && i<rows.tracks.size())
-            return AddSubMenu(new cMenuMusicTrack(rows.tracks[i],rows.supportsFavorites,
-              [this](sqlite3_int64 id,bool favorite){return favoriteWorker.Submit(db,id,favorite);}));
+            return AddSubMenu(new cMenuMusicTrack(rows.tracks[i],rows.supportsFavorites,rows.supportsPlaylists,view.query.playlistId,
+              [this](sqlite3_int64 id,bool favorite){return favoriteWorker.Submit(db,id,favorite);},
+              [this](mp3library::PlaylistEdit action,sqlite3_int64 pid,sqlite3_int64 tid,const std::string &name){
+                return favoriteWorker.SubmitPlaylist(db,action,pid,tid,name);
+              }));
           if(view.query.kind!=Query::Kind::Tracks && i<rows.groups.size())
             OpenGroup(rows.groups[i]);
         }

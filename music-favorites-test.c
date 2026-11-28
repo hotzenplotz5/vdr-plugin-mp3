@@ -24,6 +24,8 @@ int main() {
   catalog.Close();
   assert(worker.Submit(path,999,false));
   assert(worker.Wait(std::chrono::seconds(5)) && worker.Take(result) && !result.ok);
+  assert(worker.SubmitPlaylist(path,PlaylistEdit::Append,0,1,"Mix"));
+  assert(worker.Wait(std::chrono::seconds(5)) && worker.Take(result) && result.ok && result.playlist);
   assert(worker.Submit(path,1,false));
   worker.Stop(); // accepted write is drained, even without taking the result
   assert(worker.Take(result) && result.ok && !result.favorite);

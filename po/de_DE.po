@@ -515,3 +515,60 @@ msgstr "Favorit wird gespeichert..."
 
 msgid "Favorite edit busy"
 msgstr "Favoritenänderung läuft bereits"
+
+msgid "Playlist name"
+msgstr "Name der Wiedergabeliste"
+
+msgid "Add to playlist"
+msgstr "Zur Wiedergabeliste"
+
+msgid "Remove from playlist"
+msgstr "Aus Liste entfernen"
+
+msgid "Playlist saved"
+msgstr "Wiedergabeliste gespeichert"
+
+msgid "Save playlist"
+msgstr "Liste speichern"
+
+msgid "Saving playlist..."
+msgstr "Wiedergabeliste wird gespeichert..."
+
+msgid "Playlist edit busy"
+msgstr "Listenänderung läuft bereits"
+
+msgid "Music playlists"
+msgstr "Musik-Wiedergabelisten"
+
+msgid "Preparing playlist..."
+msgstr "Wiedergabeliste wird vorbereitet..."
+
+msgid "Playlist queued"
+msgstr "Wiedergabeliste eingereiht"
+
+msgid "Play playlist"
+msgstr "Liste abspielen"
+
+msgid "0: Playlist options"
+msgstr "0: Listenoptionen"
+
+msgid "0: Track options"
+msgstr "0: Titeloptionen"
+
+msgid "Playlist options"
+msgstr "Listenoptionen"
+
+msgid "New playlist"
+msgstr "Neue Wiedergabeliste"
+
+msgid "Delete playlist"
+msgstr "Liste löschen"
+
+msgid "Track options"
+msgstr "Titeloptionen"
+
+msgid "Move up"
+msgstr "Nach oben"
+
+msgid "Move down"
+msgstr "Nach unten"
