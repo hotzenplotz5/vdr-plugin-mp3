@@ -316,8 +316,7 @@ bool cMP3Control::SetPlayList(cPlayList *plist)
   // is there a running MP3 player?
   if(control && typeid(*control)==typeid(cMP3Control)) {
     // add songs to running playlist
-    if(!MP3Setup.EnqueueSongs) mgr->Flush();
-    mgr->Add(plist);
+    mgr->Add(plist,!MP3Setup.EnqueueSongs);
     if(!MP3Setup.EnqueueSongs)
       static_cast<cMP3Control*>(control)->player->Play();
     res=true;
@@ -2073,6 +2072,7 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
   else if (!strcasecmp(Name, "HideMainMenu"))       MP3Setup.HideMainMenu  = atoi(Value);
   else if (!strcasecmp(Name, "KeepSelect"))         MP3Setup.KeepSelect    = atoi(Value);
   else if (!strcasecmp(Name, "TitleArtistOrder"))   MP3Setup.TitleArtistOrder = atoi(Value);
+  else if (!strcasecmp(Name, "EnqueueSongs"))       MP3Setup.EnqueueSongs    = atoi(Value)!=0;
   else return false;
   return true;
 }

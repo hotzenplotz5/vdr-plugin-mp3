@@ -87,7 +87,7 @@ public:
   ~cPlayManager();
   // Control interface (to be called from frontend thread only!)
   void Flush(void);
-  void Add(cPlayList *pl);
+  void Add(cPlayList *pl,bool replace=false);
   bool Next(void);
   bool Prev(void);
   void Goto(int num);

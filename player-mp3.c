@@ -985,9 +985,12 @@ bool cPlayManager::Info(int num, cMP3PlayInfo *pi)
   return res;
 }
 
-void cPlayManager::Add(cPlayList *pl)
+void cPlayManager::Add(cPlayList *pl,bool replace)
 {
   cMutexLock lock(&listMutex);
+  // Replace as one queue transaction, so the player never sees an empty
+  // intermediate queue between Flush and Add.
+  if(replace) Flush();
   bool real=false;
   for(cSong *song=pl->First(); song; song=pl->cList<cSong>::Next(song)) {
     cSong *ns=new cSong(song);
