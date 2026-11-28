@@ -22,6 +22,8 @@
 #ifndef ___DVB_MP3_H
 #define ___DVB_MP3_H
 
+#include <atomic>
+#include <thread>
 #include <vdr/thread.h>
 #include <vdr/player.h>
 
@@ -53,26 +55,31 @@ public:
 
 // -------------------------------------------------------------------
 
-class cPlayManager : public cThread {
+class cPlayManager {
 private:
   cMutex listMutex;
-  cCondVar fgCond, bgCond;
+  cCondVar bgCond;
   cList<cSong> list;
   cSong *curr;
   int currIndex, maxIndex;
   //
-  cSong *play;
+  // Playback owns a separate song/decoder; playEntry only identifies the queue row.
+  cSong *play, *playEntry;
   bool playNew, eol;
   //
   cShuffle *shuffle;
   bool shuffleMode, loopMode;
   //
+  // The scan worker owns its own decoder, never a queue-row decoder.
   cSong *scan;
-  bool stopscan, throttle, pass2, release;
+  bool stopscan, shutdown, scanRequested;
+  std::atomic<bool> throttle, release;
+  unsigned long long queueRevision;
+  int scanMode;
+  std::thread worker;
   //
-  virtual void Action(void);
-  void NoScan(cSong *nono);
-  void NoPlay(cSong *nono);
+  void Action(void);
+  void RequestScan(void);
   void ThrottleWait(void);
 public:
   cPlayManager(void);

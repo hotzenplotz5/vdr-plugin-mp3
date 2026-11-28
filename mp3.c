@@ -1683,8 +1683,9 @@ cPluginMp3::~cPluginMp3()
   libraryQuery.Stop();
   libraryWorker.Stop();
 #endif
-  InfoCache.Shutdown();
   delete mgr;
+  mgr=0;
+  InfoCache.Shutdown();
 }
 
 const char *cPluginMp3::CommandLineHelp(void)

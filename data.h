@@ -22,6 +22,7 @@
 #ifndef ___DATA_H
 #define ___DATA_H
 
+#include <atomic>
 #include <vdr/tools.h>
 
 // ----------------------------------------------------------------
@@ -99,7 +100,8 @@ private:
   char *description;
   char **include;
   bool needsmount;
-  int useCount, incCount;
+  std::atomic<int> useCount;
+  int incCount;
   // remember last browse position
   char *browsedir, *browseparent;
   //

@@ -112,7 +112,7 @@ OBJS     = $(PLUGIN).o $(COM_OBJS)\
             data-mp3.o setup-mp3.o player-mp3.o stream.o network.o\
             decoder.o decoder-mp3.o decoder-mp3-stream.o decoder-snd.o \
             decoder-ogg.o decoder-ogg-stream.o compat.o
-LIBS     = -lmad -lid3tag
+LIBS     = -lmad -lid3tag -pthread
 
 ifeq ($(WITH_MUSIC_LIBRARY),1)
   ifndef WITHOUT_MP3

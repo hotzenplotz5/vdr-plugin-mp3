@@ -791,9 +791,10 @@ cPlayManager *mgr=0;
 
 cPlayManager::cPlayManager(void)
 {
-  curr=0; currIndex=-1;
-  scan=0; stopscan=throttle=pass2=release=false;
-  play=0; playNew=eol=false;
+  curr=0; currIndex=maxIndex=-1;
+  scan=0; stopscan=true; shutdown=scanRequested=false;
+  throttle=false; release=false; queueRevision=0; scanMode=0;
+  play=playEntry=0; playNew=eol=false;
   shuffle=new cShuffle;
   loopMode=(MP3Setup.InitLoopMode>0);
   shuffleMode=(MP3Setup.InitShuffleMode>0);
@@ -801,134 +802,135 @@ cPlayManager::cPlayManager(void)
 
 cPlayManager::~cPlayManager()
 {
-  Flush();
+  {
+    cMutexLock guard(&listMutex);
+    shutdown=stopscan=true; release=true;
+    bgCond.Broadcast();
+  }
+  // Do not force-cancel a thread that still owns a decoder or source.
+  // An uninterruptible filesystem call can still delay plugin shutdown.
+  if(worker.joinable()) worker.join();
   Release();
-  listMutex.Lock();
-  stopscan=true; bgCond.Broadcast();
-  listMutex.Unlock();
-  Cancel(2);
+  list.Clear();
   delete shuffle;
+}
+
+void cPlayManager::RequestScan(void)
+{
+  // listMutex held by caller.
+  if(!shutdown && !stopscan && scanMode>0) {
+    scanRequested=true;
+    if(scan && scan==curr) release=true;
+    bgCond.Broadcast();
+  }
 }
 
 void cPlayManager::ThrottleWait(void)
 {
-  while(!stopscan && !release && throttle) {
-    db(printf("mgr: background scan throttled\n"))
+  while(!shutdown && !stopscan && !release && throttle)
     bgCond.Wait(listMutex);
-    db(printf("mgr: background scan throttle wakeup\n"))
-    }
 }
 
 void cPlayManager::Action(void)
 {
-  db(printf("mgr: background scan thread started (pid=%d)\n", getpid()))
+  dsyslog("mp3: background scan worker started");
   if(nice(5)<0);
   listMutex.Lock();
-  while(!stopscan) {
-    for(scan=list.First(); !stopscan && !release && scan; scan=list.Next(scan)) {
-      if(scan==curr || scan==play) continue;
-      ThrottleWait();
-      if(stopscan || release) break;
-      if(scan==curr || scan==play) continue;
-      listMutex.Unlock();
-      if(!(scan->user & SCANNED_ID3)) {
-        db(printf("mgr: scanning (id3) %s\n",scan->Name()))
-        cSongInfo *si=scan->Info(true);
-        scan->PublishInfo(si);
-        if(si && si->Level>0.0) scan->user|=SCANNED_LVL;
-        scan->user|=SCANNED_ID3;
-        }
-      listMutex.Lock();
-      }
-    if(MP3Setup.BgrScan>1) {
-      pass2=true;
-      for(scan=list.First(); !stopscan && !release && scan; scan=list.Next(scan)) {
-        if(scan==curr || scan==play) continue;
-        ThrottleWait();
-        if(stopscan || release) break;
-        if(scan==curr || scan==play) continue;
-        listMutex.Unlock();
-        if(!(scan->user & SCANNED_LVL)) {
-          cDecoder *dec=scan->Decoder();
-          if(dec) {
-            cSongInfo *si=scan->Info(false);
-            if(!dec->IsStream() && (!si || si->Level<=0.0) && dec->Start()) {
-              db(printf("mgr: scanning (lvl) %s\n",scan->Name()))
-              cLevel level;
-              level.Init();
-              bool go=true;
-              while(go && !release) {
-                if(throttle) {
-                  listMutex.Lock(); ThrottleWait(); listMutex.Unlock();
-                  continue;
-                  }
-                struct Decode *ds=dec->Decode();
-                switch(ds->status) {
-                  case dsPlay:
-                    level.GetPower(ds->pcm);
-                    break;
-                  case dsSkip:
-                  case dsSoftError:
-                    break;
-                  case dsEof:
-                    {
-                    double l=level.GetLevel();
-                    if(l>0.0) {
-                      cSongInfo *si=dec->SongInfo(false);
-                      cFileInfo *fi=dec->FileInfo();
-                      if(si && fi) {
-                        si->Level=l;
-                        si->Peak=level.GetPeak();
-                        InfoCache.Cache(si,fi);
-                        }
-                      }
-                    }
-                    //fall through
-                  case dsOK:
-                  case dsError:
-                    scan->user|=SCANNED_LVL;
-                    go=false;
-                    break;
-                  }
-                }
-              }
-            else scan->user|=SCANNED_LVL;
-            dec->Stop();
-            }
-          }
-        listMutex.Lock();
-        }
-      pass2=false;
-      }
-    do {
-      scan=0; release=false; fgCond.Broadcast();
-      db(printf("mgr: background scan idle\n"))
+  while(!shutdown) {
+    while(!shutdown && (!scanRequested || stopscan || throttle))
       bgCond.Wait(listMutex);
-      db(printf("mgr: background scan idle wakeup\n"))
-      } while(!stopscan && (release || throttle));
+    if(shutdown) break;
+    scanRequested=false; release=false;
+    const unsigned long long generation=queueRevision;
+    const int mode=scanMode;
+    for(int pass=1; pass<=mode && pass<=2 && !shutdown && !stopscan && !release; ++pass) {
+      const int mask=pass==1 ? SCANNED_ID3 : SCANNED_LVL;
+      for(cSong *entry=list.First(); entry; entry=list.Next(entry)) {
+        ThrottleWait();
+        if(shutdown || stopscan || release || generation!=queueRevision) break;
+        if(entry==curr || entry==playEntry || (entry->user & mask)) continue;
+        scan=entry;
+        // Queue rows are path/metadata objects only. The worker can continue
+        // owning this independent decoder even if the queue is replaced.
+        std::unique_ptr<cSong> work(new cSong(entry));
+        listMutex.Unlock();
+        cSongInfo *si=work->Info(true);
+        int scanned=SCANNED_ID3;
+        if(si && si->Level>0.0) scanned|=SCANNED_LVL;
+        if(pass==2 && !(scanned & SCANNED_LVL) && !release) {
+          cDecoder *dec=work->Decoder();
+          if(dec && !dec->IsStream() && dec->Start()) {
+            cLevel level;
+            level.Init();
+            bool go=true;
+            while(go && !release) {
+              if(throttle) {
+                listMutex.Lock(); ThrottleWait(); listMutex.Unlock();
+                if(release) break;
+              }
+              struct Decode *ds=dec->Decode();
+              switch(ds->status) {
+                case dsPlay: level.GetPower(ds->pcm); break;
+                case dsSkip:
+                case dsSoftError: break;
+                case dsEof:
+                  {
+                  double l=level.GetLevel();
+                  if(l>0.0) {
+                    cSongInfo *info=dec->SongInfo(false);
+                    cFileInfo *fi=dec->FileInfo();
+                    if(info && fi) {
+                      info->Level=l; info->Peak=level.GetPeak();
+                      InfoCache.Cache(info,fi);
+                    }
+                  }
+                  }
+                  // fall through
+                case dsOK:
+                case dsError:
+                  scanned|=SCANNED_LVL; go=false; break;
+              }
+            }
+            dec->Stop();
+          } else {
+            scanned|=SCANNED_LVL;
+          }
+          si=work->Info(false);
+        }
+        work->PublishInfo(si);
+        cSongInfo snapshot;
+        const bool valid=work->CopyDisplayInfo(snapshot);
+        listMutex.Lock();
+        if(generation==queueRevision && scan==entry) {
+          entry->user|=scanned;
+          if(valid) entry->PublishInfo(&snapshot);
+        }
+        scan=0;
+        // Decoder/source destruction also stays outside the shared lock.
+        listMutex.Unlock();
+        work.reset();
+        listMutex.Lock();
+        if(shutdown || stopscan || release || generation!=queueRevision) break;
+      }
     }
+  }
+  scan=0;
   listMutex.Unlock();
-  db(printf("mgr: background scan thread ended (pid=%d)\n", getpid()))
+  dsyslog("mp3: background scan worker ended");
 }
 
 void cPlayManager::Throttle(bool thr)
 {
-  if(MP3Setup.BgrScan) {
-    if(!thr && throttle) {
-      db(printf("mgr: bgr-scan -> run (%llu)\n",cTimeMs::Now()))
-      listMutex.Lock();
-      throttle=false; bgCond.Broadcast();
-      listMutex.Unlock();
-      }
-    if(thr && !throttle) {
-      db(printf("mgr: bgr-scan -> throttle (%llu)\n",cTimeMs::Now()))
-      throttle=true;
-      }
-    }
+  cMutexLock guard(&listMutex);
+  if(scanMode>0 && throttle!=thr) {
+    throttle=thr;
+    if(!thr) bgCond.Broadcast();
+  }
 }
 
 void cPlayManager::ToggleShuffle(void)
 {
+  cMutexLock guard(&listMutex);
   shuffleMode=!shuffleMode;
   d(printf("mgr: shuffle mode toggled : %d\n",shuffleMode))
   if(shuffleMode && !eol) {
@@ -940,6 +942,7 @@ void cPlayManager::ToggleShuffle(void)
 
 void cPlayManager::ToggleLoop(void)
 {
+  cMutexLock guard(&listMutex);
   loopMode=!loopMode;
   d(printf("mgr: loop mode toggled : %d\n",loopMode))
 }
@@ -961,7 +964,7 @@ bool cPlayManager::Info(int num, cMP3PlayInfo *pi)
     strn0cpy(pi->Title,s->Name(),sizeof(pi->Title));
     strn0cpy(pi->Filename,s->FullPath(),sizeof(pi->Filename));
     cSongInfo snapshot;
-    if(s->CopyDisplayInfo(snapshot)) {
+    if((s==playEntry && play && play->CopyDisplayInfo(snapshot)) || s->CopyDisplayInfo(snapshot)) {
       const cSongInfo *si=&snapshot;
       static const char *modestr[] = { "Mono","Dual","Joint-Stereo","Stereo" };
 
@@ -991,9 +994,17 @@ void cPlayManager::Add(cPlayList *pl)
     real=true;
     }
   if(real) {
-    if(MP3Setup.BgrScan) { stopscan=false; if(!Active()) Start(); }
-    else stopscan=true;
-    bgCond.Broadcast();
+    scanMode=MP3Setup.BgrScan;
+    stopscan=scanMode<=0;
+    if(!stopscan && !worker.joinable()) {
+      try {
+        worker=std::thread(&cPlayManager::Action,this);
+      } catch(const std::exception &e) {
+        esyslog("mp3: cannot start background scanner: %s",e.what());
+        stopscan=true;
+      }
+    }
+    RequestScan();
     maxIndex=list.Count()-1;
     if(shuffleMode) shuffle->Shuffle(maxIndex+1,currIndex);
     if(!curr) Next();
@@ -1002,39 +1013,23 @@ void cPlayManager::Add(cPlayList *pl)
 
 void cPlayManager::Flush(void)
 {
-  cMutexLock lock(&listMutex);
+  cMutexLock guard(&listMutex);
   Halt();
+  // Neither worker retains a queue-row pointer across this invalidation.
+  // Their independent song objects keep the source alive until I/O ends.
+  ++queueRevision; scan=playEntry=0;
   list.Clear();
+  maxIndex=-1;
   shuffle->Flush();
 }
 
 void cPlayManager::Halt(void)
 {
-  cMutexLock lock(&listMutex);
+  cMutexLock guard(&listMutex);
   curr=0; currIndex=-1;
-  playNew=true;
-  stopscan=true; bgCond.Broadcast();
-  NoScan(0);
-  NoPlay(0);
-}
-
-void cPlayManager::NoScan(cSong *nono)
-{
-  // call with listMutex locked!!
-  while((nono && scan==nono) || (!nono && scan)) {
-    release=true; bgCond.Broadcast();
-    d(printf("mgr: waiting for bgr release ... (pass2=%d nono=%p scan=%p)\n",pass2,nono,scan))
-    fgCond.Wait(listMutex);
-    }
-}
-
-void cPlayManager::NoPlay(cSong *nono)
-{
-  // call with listMutex locked!!
-  while((nono && play==nono) || (!nono && play)) {
-    playNew=true;
-    fgCond.Wait(listMutex);
-    }
+  playNew=true; eol=false;
+  stopscan=true; release=true; scanRequested=false;
+  bgCond.Broadcast();
 }
 
 bool cPlayManager::Next(void)
@@ -1072,6 +1067,7 @@ bool cPlayManager::Next(void)
   if(n) {
     curr=n; currIndex=ni;
     playNew=true; eol=false;
+    RequestScan();
     d(printf("mgr: next -> %d\n",currIndex))
     return true;
     }
@@ -1094,6 +1090,7 @@ bool cPlayManager::Prev(void)
   if(n) {
     curr=n; currIndex=ni;
     playNew=true; eol=false;
+    RequestScan();
     d(printf("mgr: prev -> %d\n",currIndex))
     return true;
     }
@@ -1117,6 +1114,7 @@ void cPlayManager::Goto(int num)
       currIndex=idx;
     curr=(currIndex>=0) ? list.Get(currIndex) : 0;
     playNew=true; eol=false;
+    RequestScan();
     d(printf("mgr: goto -> %d\n",currIndex))
     }
 }
@@ -1125,12 +1123,12 @@ cSong *cPlayManager::Current(void)
 {
   cMutexLock lock(&listMutex);
   if(!play) {
-    NoScan(curr);
-    play=curr;
+    playEntry=curr;
+    play=curr ? new cSong(curr) : 0;
     playNew=false;
+    RequestScan();
     if(play) d(printf("mgr: playing %s\n",play->Name()))
     else d(printf("mgr: nothing to play\n"))
-    fgCond.Broadcast();
     }
   return play;
 }
@@ -1143,14 +1141,20 @@ bool cPlayManager::NextCurrent(void)
 
 bool cPlayManager::NewCurrent(void)
 {
+  cMutexLock guard(&listMutex);
   return playNew;
 }
 
 void cPlayManager::Release(void)
 {
-  cMutexLock lock(&listMutex);
-  play=0;
-  fgCond.Broadcast();
+  cSong *old;
+  {
+    cMutexLock guard(&listMutex);
+    old=play;
+    play=playEntry=0;
+    RequestScan();
+  }
+  delete old;
 }
 
 // --- cOutput -----------------------------------------------------------------
