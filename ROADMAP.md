@@ -28,6 +28,14 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - 9b94be057e00c85e68158cef8fcf59e5e00035b2: CI includes independent catalog test; job execution not verified. No required status gates.
 - Next: bounded catalog queries, transactions for scan batches, schema validation/migrations, optional build linkage and runtime lifecycle, then source scanning. Missing-source reconciliation must not remove tracks when a NAS is offline. Full native VDR build and hardware runtime checks remain open.
  
+## Progress: catalog navigation and scanner core (2026-11-28)
+- 942ee58d39556f553091117f4ae7e90fc6e07845 / 8e8eb921bd8561acfbfff80e199c445d33f48f3e: bounded track queries, deterministic pagination, exact source/artist/album/genre filters, literal substring search with bound parameters, atomic batches (max 512). Failed batches roll back; empty scans never delete rows.
+- 1a486a3994d104696b97cfaef2eca7acb946270b / c46749c409e7802a73c392b8b03a85ecaafb441f / 9529176d01fc4deb201bceb3ded1f4eaa7b72300: grouped artists, albums and genres with track counts; album grouping by source, album and effective album artist (album artist tag preferred, artist fallback); exact drilldown. Same-name releases with same artist/source still require release identity work. Untagged tracks remain in all-tracks listing; Unicode case-folding and search indexing are still pending.
+- 14c4de36f7498d877448f9dc54da1dc2f4d94da9 / 2a566f45e8b7ee22da1623df270b87d201e7bc11: standalone Linux directory traversal with cooperative cancellation, bounded recursion, no symlink traversal, file-change check and 128-track write batches. No destructive reconciliation: unavailable, cancelled and failed scans preserve catalog rows; completed earlier batches remain on cancellation. Metadata probe is injected; tests use synthetic metadata, not audio decoding. No VDR worker lifecycle, incremental skip, mount identity validation, or safe deletion implemented yet. Blocking filesystem/metadata operations are not interruptible by this cooperative cancellation; probe uses a path and is not an adversarial filesystem sandbox.
+- Exact local builds (SQLite 3.46.1): `g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-library-test.c -lsqlite3 -o test && ./test` -> `music library smoke test passed`; same flags for music-scanner-test.c -> `music scanner smoke test passed`. Git blob hashes matched remote: catalog header 700673e2be5ba560dcf4496b0ebe9ceaa297708a; test 4b16081f553a44da21e2f7f3cfcf6064e8f22fd0; scanner header 2ef8ff0697df06888a74fe33ce0b01d6e8efe186; test 3e1649db78281a2fcfe882b3fa1f1c45372e2bbe.
+- cd8eea559125121e072b882912240f9a610dd08c: scanner test added to standalone CI job. CI logs not available via current connector, full VDR build still unverified.
+- Next: optional build linkage, worker lifecycle and actual decoder/metadata adapter with source identity checks, incremental change detection and read-only OSD access; verify native VDR builds and playback before claiming integration.
+ 
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
@@ -35,7 +43,7 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 | MP3-1 | Verified modern VDR build, compatibility fixes, both plugin targets | In progress |
 | MP3-2 | Audio format matrix; extend only missing decoder/metadata capabilities | In progress |
 | MP3-3 | Optional local SQLite catalog, schema migrations, legacy fallback | In progress |
-| MP3-4 | Cancellable incremental scanner, source identity, tags, missing/removable source handling | Pending |
+| MP3-4 | Cancellable incremental scanner, source identity, tags, missing/removable source handling | In progress |
 | MP3-5 | Native OSD artist, album, genre and track navigation | Pending |
 | MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | Pending |
 | MP3-7 | Library search, global playlists/favorites; preserve classic playlists | Pending |
