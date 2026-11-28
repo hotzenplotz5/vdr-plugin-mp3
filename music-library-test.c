@@ -26,7 +26,26 @@ int main() {
   t.title="Updated"; assert(c.Upsert(t));
   sqlite3_int64 n=0; assert(c.Count(n) && n==1);
   t.source="local"; assert(c.Upsert(t)); assert(c.Count(n) && n==2);
-  c.Close(); assert(c.Open(path)); assert(c.Count(n) && n==2); c.Close();
+  std::vector<mp3library::Track> rows;
+  assert(c.List("nas","","","","updated",10,0,rows) && rows.size()==1 && rows[0].id==1);
+  assert(c.List("","Künstler","Album","Jazz","",1,0,rows) && rows.size()==1);
+  sqlite3_int64 first=rows[0].id;
+  assert(c.List("","Künstler","Album","Jazz","",1,1,rows) && rows.size()==1 && rows[0].id!=first);
+  assert(c.List("","","","","%",10,0,rows) && rows.empty());
+  assert(c.List("","","","","' OR 1=1",10,0,rows) && rows.empty());
+  assert(!c.List("","","","","",513,0,rows));
+  mp3library::Track extra=t; extra.path="B/02.flac"; extra.title="100% Jazz";
+  mp3library::Track invalid;
+  assert(!c.ApplyBatch({extra,invalid}));
+  assert(c.Count(n) && n==2);
+  assert(c.ApplyBatch({extra}));
+  assert(c.Count(n) && n==3);
+  assert(c.List("","","","","%",10,0,rows) && rows.size()==1 && rows[0].title=="100% Jazz");
+  // An empty scan batch must not remove an offline source or any of its tracks.
+  assert(c.ApplyBatch({}));
+  assert(c.List("nas","","","","",10,0,rows) && rows.size()==1);
+  assert(!c.ApplyBatch(std::vector<mp3library::Track>(513,extra)));
+  c.Close(); assert(c.Open(path)); assert(c.Count(n) && n==3); c.Close();
   assert(sqlite3_open(path,&db)==SQLITE_OK);
   s=nullptr;
   assert(sqlite3_prepare_v2(db,"SELECT id,title,size FROM tracks WHERE source='nas'",-1,&s,nullptr)==SQLITE_OK);
