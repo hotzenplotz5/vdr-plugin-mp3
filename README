@@ -407,8 +407,9 @@ HD conversion failure retries SD; StillPicture has no error return so
 device-level failure cannot automatically trigger SD. Select SD manually
 for an output device that cannot display HD. A static fallback is shown
 at track change; absent/invalid cover, absent ffmpeg or failed conversion
-leaves the fallback. The existing user-supplied default image is also
-considered if no local cover is found. Obsolete requests are cancelled,
+leaves the static fallback. The existing user-supplied default image is also
+considered if no local cover is found or the selected cover cannot be decoded.
+This retry is asynchronous; a newer track request cancels the old result. Obsolete requests are cancelled,
 and conversion has a five-second child-process deadline. If playback
 is paused before the cover is ready, the completed image is delivered
 after resume. Classic playback retains its original image converter.
@@ -419,7 +420,9 @@ thumbnails, graphTFT propagation for the new path or remote lookups yet. No extr
 are bounded, but TagLib may allocate internally and blocked filesystem
 calls can still delay worker shutdown. Native SD still-picture delivery and worker cancellation tests passed.
 HD composition, all three output dimensions and native Full HD still-picture
-regressions have been added; see ROADMAP.md for verification status.
+regressions passed on 3b7ff4e, including embedded/local cover output and
+complete audio delivery. Missing/corrupt cover playback regressions and
+configured default-image retry have been added; CI verification is pending.
 Physical WARPy rendering remains unverified.
 Physical output, WARPy, unavailable NAS and broader playback-control
 regressions remain open.

@@ -6,6 +6,9 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ### 2026-11-28 — Modern HD replay covers (MP3-6)
 
+- Retry the configured default image when a signature-valid cover fails conversion; add missing/corrupt cover, stale completion and native fallback/full PCM regression ([a2de627](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a2de627c4eeee095cec3a7e83e291b9aaa956a60)); CI pending.
+- Verified [3b7ff4e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3b7ff4e14dec6d48b0f905819b9d1a6afa336eeb): all 14 CI jobs passed; actual native logs confirm decoded 1920x1080 layout, embedded/local Full HD still pictures and complete PCM; standalone logs confirm all resolutions, cache, cancellation, SD retry and missing ffmpeg. Physical WARPy remains unverified.
+
 - Add regression for forced HD converter failure (SD retry) and unavailable optional ffmpeg ([9f9fdeb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9f9fdeb61e771633cd741785adc64b22894141a5)); CI pending. Correct native probe to parse structured ffprobe JSON dimensions rather than assuming CSV contains no side-data columns.
 
 - Reuse one converted cover by exact source bytes and mode; test cache reuse and independently decoded HD foreground/background layout ([df8e02f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/df8e02f0c7da48be90299364d859c31ee548381a)); CI pending.

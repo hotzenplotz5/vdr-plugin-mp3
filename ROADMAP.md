@@ -140,6 +140,9 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - 9f9fdeb61e771633cd741785adc64b22894141a5: standalone tests for forced HD converter failure retrying SD and missing optional executable yielding empty result, [46166252007](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46166252007) pending.
 - Actual standalone job 141043787367 confirms full HD, HD and SD dimensions and cancellation passed.
 
+- [3b7ff4e14dec6d48b0f905819b9d1a6afa336eeb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3b7ff4e14dec6d48b0f905819b9d1a6afa336eeb): [Actions run 46166298568](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46166298568) completed 14/14. Actual catalog job 141044470314 confirms all three dimensions, cache reuse, SD retry, missing converter and cancellation; actual native job 141044470508 confirms decoded 1920x1080 ambient layout, embedded and local Full HD StillPicture output plus full PCM delivery. VDR 2.8.4 sink only, not physical WARPy rendering.
+- a2de627c4eeee095cec3a7e83e291b9aaa956a60: recover from signature-valid but undecodable artwork by trying a distinct configured default image on the existing worker; test missing and corrupt cover, default retry and stale completed request; native test checks fallback picture and full PCM after previous valid HD output. CI pending. Library thumbnails, gapless/ReplayGain and services/events remain open.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
