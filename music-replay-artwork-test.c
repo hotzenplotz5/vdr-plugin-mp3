@@ -92,7 +92,26 @@ int main(int argc,char **argv) {
   assert(!result.mpeg.empty() && result.png.empty());
   assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
   assert(result.png==firstPreview && result.mpeg.empty());
+  // Published previews use unique paths, bounded retention and private modes.
+  std::vector<std::string> published;
+  for(int i=0;i<3;++i) {
+    id=previews.SubmitPreview(root,"song.mp3","",true);
+    assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
+    assert(!result.previewPath.empty());
+    struct stat st;
+    assert(stat(result.previewPath.c_str(),&st)==0 && (st.st_mode&0777)==0600);
+    std::ifstream file(result.previewPath,std::ios::binary);
+    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),{});
+    assert(bytes==firstPreview);
+    published.push_back(result.previewPath);
+  }
+  assert(published[0]!=published[1] && published[1]!=published[2]);
+  assert(access(published[0].c_str(),F_OK)!=0);
+  assert(access(published[1].c_str(),F_OK)==0 && access(published[2].c_str(),F_OK)==0);
+  const std::string previewDirectory=published[2].substr(0,published[2].find_last_of('/'));
   previews.Stop();
+  assert(access(previewDirectory.c_str(),F_OK)!=0);
+  std::puts("music artwork private preview file lifecycle passed");
   std::puts("music artwork independent bounded PNG preview and cache passed");
   worker.Stop();
   assert(!worker.Submit(root,"song.mp3"));

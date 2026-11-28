@@ -68,6 +68,7 @@ inline bool PreviewDimensions(const std::vector<unsigned char> &png,int &width,i
 struct ReplayArtworkResult {
   std::uint64_t id=0;
   std::vector<unsigned char> mpeg,png;
+  std::string previewPath;
   bool cacheHit=false;
 };
 class ReplayArtworkWorker {
@@ -75,7 +76,7 @@ class ReplayArtworkWorker {
     std::uint64_t id=0;
     std::string root,relative,fallback;
     CoverMode mode=CoverMode::FullHD;
-    bool preview=false;
+    bool preview=false,publish=false;
   };
   std::mutex mutex;
   std::condition_variable changed;
@@ -92,6 +93,8 @@ class ReplayArtworkWorker {
   CoverMode cachedMode=CoverMode::SD;
   std::vector<unsigned char> cachedImage;
   bool cachedPreview=false;
+  std::string previewDir;
+  std::vector<std::string> previewFiles;
 
   struct Temp {
     std::string dir,input,output;
@@ -181,6 +184,36 @@ class ReplayArtworkWorker {
     if(!ok) out.clear();
     return ok;
   }
+  // Skin adapters consume a unique, private local file. All file creation,
+  // deletion and writing happen on the worker, never on the OSD thread.
+  // Keep a small grace window for the previous displayed preview.
+  bool PublishPreview(const std::vector<unsigned char> &png,std::uint64_t id,std::string &path) {
+    if(png.empty() || !Current(id)) return false;
+    if(previewDir.empty()) {
+      char dir[]="/tmp/vdr-mp3-preview-XXXXXX";
+      if(!mkdtemp(dir)) return false;
+      previewDir=dir;
+    }
+    const std::string name=previewDir+"/"+std::to_string(id)+".png";
+    const int fd=open(name.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
+    if(fd<0) return false;
+    std::size_t offset=0;
+    while(offset<png.size() && Current(id)) {
+      const ssize_t n=write(fd,png.data()+offset,png.size()-offset);
+      if(n>0) offset+=static_cast<std::size_t>(n);
+      else if(n<0 && errno==EINTR) continue;
+      else break;
+    }
+    const bool closed=close(fd)==0;
+    if(!closed || offset!=png.size() || !Current(id)) { unlink(name.c_str()); return false; }
+    try { previewFiles.push_back(name); } catch(...) { unlink(name.c_str()); throw; }
+    while(previewFiles.size()>2) {
+      unlink(previewFiles.front().c_str());
+      previewFiles.erase(previewFiles.begin());
+    }
+    path=name;
+    return true;
+  }
   void Run() {
     for(;;) {
       Request request;
@@ -233,7 +266,8 @@ class ReplayArtworkWorker {
              (!found || fallback.mime!=art.mime || fallback.bytes!=art.bytes))
             render(fallback);
         }
-      } catch(...) { result.mpeg.clear(); result.png.clear(); }
+        if(request.publish && !result.png.empty()) PublishPreview(result.png,request.id,result.previewPath);
+      } catch(...) { result.mpeg.clear(); result.png.clear(); result.previewPath.clear(); }
       {
         std::lock_guard<std::mutex> lock(mutex);
         if(!stopping && Current(request.id)) {
@@ -243,14 +277,14 @@ class ReplayArtworkWorker {
       changed.notify_all();
     }
   }
-  std::uint64_t Enqueue(const std::string &root,const std::string &relative,const std::string &fallback,CoverMode mode,bool preview) {
+  std::uint64_t Enqueue(const std::string &root,const std::string &relative,const std::string &fallback,CoverMode mode,bool preview,bool publish) {
     std::lock_guard<std::mutex> lock(mutex);
     if(stopping || root.empty() || relative.empty()) return 0;
     if(!thread.joinable()) {
       try { thread=std::thread([this]{Run();}); } catch(...) { return 0; }
     }
     if(++next==0) ++next;
-    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.preview=preview;
+    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.preview=preview; pending.publish=publish;
     latest=next; completed=ReplayArtworkResult(); ready=false;
     changed.notify_all();
     return next;
@@ -261,12 +295,12 @@ public:
   ReplayArtworkWorker(const ReplayArtworkWorker&)=delete;
   ReplayArtworkWorker& operator=(const ReplayArtworkWorker&)=delete;
   std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD) {
-    return Enqueue(root,relative,fallback,mode,false);
+    return Enqueue(root,relative,fallback,mode,false,false);
   }
   // A menu must own a separate worker instance so navigation cannot
   // supersede the audio player's artwork requests.
-  std::uint64_t SubmitPreview(const std::string &root,const std::string &relative,const std::string &fallback="") {
-    return Enqueue(root,relative,fallback,CoverMode::FullHD,true);
+  std::uint64_t SubmitPreview(const std::string &root,const std::string &relative,const std::string &fallback="",bool publish=false) {
+    return Enqueue(root,relative,fallback,CoverMode::FullHD,true,publish);
   }
   void Cancel(std::uint64_t id) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -295,6 +329,10 @@ public:
     changed.notify_all();
     if(thread.joinable()) thread.join();
     cachedArt=Artwork(); cachedImage.clear();
+    for(const auto &file:previewFiles) unlink(file.c_str());
+    previewFiles.clear();
+    if(!previewDir.empty()) rmdir(previewDir.c_str());
+    previewDir.clear();
   }
 };
 }
