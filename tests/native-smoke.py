@@ -317,6 +317,14 @@ with log_path.open("w") as log:
             print(f"native ReplayGain mode {args.gain_mode} PCM energy ratio {ratio:.6f} passed", flush=True)
 
         if args.reuse_cache and not args.specialized:
+            # Exercise repeated open/start/close with cached decoder identity.
+            for ext in ("opus","flac","opus","mp3","opus"):
+                before=bytes_received()
+                successful(f"PLUG mp3 PLAY {audio / ('fixture.' + ext)}")
+                wait_for(f"cached {ext} replay PCM", lambda: bytes_received()[0]-before[0]>50000)
+                wait_for(f"cached {ext} replay end", lambda: command("PLUG mp3 CURR")[0]==550)
+                assert bytes_received()[0]-before[0]==complete_pcm[ext], ext
+            print("native repeated cached Opus/FLAC/MP3 startup and complete PCM passed",flush=True)
             # Slow the test-only sink so key transitions happen during real I/O.
             # The normal background metadata/normalization worker is enabled.
             successful("PLUG mp3testoutput DELAY 20")

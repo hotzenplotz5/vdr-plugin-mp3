@@ -97,7 +97,8 @@ bool cSndDecoder::Valid(void)
 {
   bool res=false;
   if(TryLock()) {
-    if(playing || file.Open(false)) res=true;
+    if(playing) res=true;
+    else if(file.Open(false)) { res=true; file.Close(); }
     cDecoder::Unlock();
     }
   return res;
@@ -178,7 +179,10 @@ bool cSndDecoder::Start(void)
 {
   cDecoder::Lock(true);
   Init(); playing=true;
-  if(file.Open() && info.DoScan(true)) {
+  // DoScan opens the handle and retains it on success. Opening it here
+  // as well performs an unnecessary sf_seek(0) on a fresh decoder,
+  // including Opus where seek can be more expensive or fail.
+  if(info.DoScan(true)) {
     d(printf("snd: open rate=%d frames=%lld channels=%d format=0x%x seek=%d\n",
              file.sfi.samplerate,(long long)file.sfi.frames,file.sfi.channels,file.sfi.format,file.sfi.seekable))
     if(file.sfi.channels<=2) {
@@ -189,6 +193,7 @@ bool cSndDecoder::Start(void)
       }
     else esyslog("ERROR: cannot play sound file %s: more than 2 channels",filename);
     }
+  esyslog("ERROR: sndfile decoder start failed for %s",filename);
   cDecoder::Unlock();
   return Clean();
 }
