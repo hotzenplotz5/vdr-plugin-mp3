@@ -4,11 +4,13 @@
 
 #include <sqlite3.h>
 #include <string>
+#include <vector>
 
 // Standalone catalog core. Own and use each instance on one worker thread.
 // The caller supplies the local database path; no VDR or Suite dependency.
 namespace mp3library {
 struct Track {
+  sqlite3_int64 id=0;
   std::string source, path, title, artist, album, albumArtist, genre;
   int disc=0, number=0, year=0;
   sqlite3_int64 durationMs=0, size=0, mtime=0;
@@ -79,6 +81,61 @@ public:
     for(int i=0;i<6 && ok;i++) ok=sqlite3_bind_int64(s,i+8,values[i])==SQLITE_OK;
     if(ok) ok=sqlite3_step(s)==SQLITE_DONE;
     if(!ok) Fail(sqlite3_errmsg(db));
+    sqlite3_finalize(s);
+    return ok;
+  }
+  // Each batch is atomic; failed or cancelled scans never delete catalog rows.
+  // A scanner must not hold a transaction open during filesystem traversal.
+  bool ApplyBatch(const std::vector<Track> &tracks) {
+    error.clear();
+    if(!db) return Fail("catalog not open");
+    if(tracks.size()>512) return Fail("batch limit exceeded");
+    if(!Exec("BEGIN IMMEDIATE")) return false;
+    for(const Track &t: tracks)
+      if(!Upsert(t)) {
+        sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);
+        return false;
+      }
+    if(!Exec("COMMIT")) {
+      sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);
+      return false;
+    }
+    return true;
+  }
+  // Empty filters mean all values. Search is literal substring, not SQL LIKE.
+  // Unicode is preserved; SQLite's built-in lower() only folds ASCII.
+  bool List(const std::string &source, const std::string &artist,
+            const std::string &album, const std::string &genre,
+            const std::string &search, int limit, int offset,
+            std::vector<Track> &out) {
+    error.clear(); out.clear();
+    if(!db) return Fail("catalog not open");
+    if(limit<1 || limit>512 || offset<0) return Fail("invalid page");
+    const char *sql="SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime FROM tracks "
+      "WHERE (?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
+      "AND (?5='' OR instr(lower(title),lower(?5))>0 OR instr(lower(artist),lower(?5))>0 "
+      "OR instr(lower(album),lower(?5))>0 OR instr(lower(album_artist),lower(?5))>0) "
+      "ORDER BY album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id LIMIT ?6 OFFSET ?7";
+    sqlite3_stmt *s=nullptr;
+    if(sqlite3_prepare_v2(db,sql,-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
+    const std::string *filters[]={&source,&artist,&album,&genre,&search};
+    bool ok=true;
+    for(int i=0;i<5 && ok;i++) ok=sqlite3_bind_text(s,i+1,filters[i]->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
+    if(ok) ok=sqlite3_bind_int(s,6,limit)==SQLITE_OK && sqlite3_bind_int(s,7,offset)==SQLITE_OK;
+    int rc=SQLITE_ERROR;
+    if(ok) while((rc=sqlite3_step(s))==SQLITE_ROW) {
+      Track t; t.id=sqlite3_column_int64(s,0);
+      std::string *fields[]={&t.source,&t.path,&t.title,&t.artist,&t.album,&t.albumArtist,&t.genre};
+      for(int i=0;i<7;i++) {
+        const unsigned char *v=sqlite3_column_text(s,i+1);
+        if(v) *fields[i]=reinterpret_cast<const char*>(v);
+      }
+      t.disc=sqlite3_column_int(s,8); t.number=sqlite3_column_int(s,9); t.year=sqlite3_column_int(s,10);
+      t.durationMs=sqlite3_column_int64(s,11); t.size=sqlite3_column_int64(s,12); t.mtime=sqlite3_column_int64(s,13);
+      out.push_back(t);
+    }
+    ok=ok && rc==SQLITE_DONE;
+    if(!ok) { Fail(sqlite3_errmsg(db)); out.clear(); }
     sqlite3_finalize(s);
     return ok;
   }
