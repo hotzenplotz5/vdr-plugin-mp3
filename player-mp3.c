@@ -1677,7 +1677,13 @@ void cMP3Player::Action(void)
     ApplyCommands();
     if(!runRequested) { Unlock(); break; }
 
-next:
+    // Observe queue and control changes before sending another packet.
+    if(mgr->NewCurrent() && playMode==pmPlay && state!=msStart) {
+      Empty();
+      state=msRestart;
+      d(printf("mp3: stale song change, restart.\n"))
+    }
+
     if(!pframe && playing && !imageValid && imageCheck.Elapsed()) {
       unsigned char *mem;
       int len;
@@ -1701,7 +1707,7 @@ next:
         }
       }
 
-    if(pframe) {
+    if(pframe && playMode==pmPlay) {
 #ifdef DEBUG_DELAY
       {
       if(lastwrite.TimedOut())
@@ -1715,7 +1721,6 @@ next:
         if(pc<=0) {
           ringBuffer->Drop(pframe);
           pframe=0;
-          goto next;
           }
         }
       else if(w<0 && FATALERRNO) {
@@ -1724,12 +1729,6 @@ next:
         Unlock();
         goto abort;
         }
-      }
-
-    if(mgr->NewCurrent() && playMode==pmPlay && state!=msStart) {
-      Empty();
-      state=msRestart;
-      d(printf("mp3: stale song change, restart.\n"))
       }
 
     if(!rframe && playMode==pmPlay) {
@@ -1886,11 +1885,7 @@ next:
 
     Unlock();
 
-    if((rframe || state==msWait) && pframe) {
-      mgr->Throttle(false);
-      output->Poll();
-      }
-    else if(playMode!=pmPlay) {
+    if(playMode!=pmPlay) {
       mgr->Throttle(false);
       if(!imageValid)
         cCondWait::SleepMs(100);
@@ -1903,6 +1898,10 @@ next:
 #ifdef DEBUG_DELAY
       lastwrite.Set(2000000);
 #endif
+      }
+    else if((rframe || state==msWait) && pframe) {
+      mgr->Throttle(false);
+      output->Poll();
       }
     else if(state!=msWait && ringBuffer->Available()<(MP3BUFSIZE*50/100)) {
       mgr->Throttle(true);
@@ -2006,7 +2005,11 @@ void cMP3Player::DoSkip(int secs)
       d(printf("\nmp3: skipped play=%d skip=%d\n",playindex.load(),skipindex))
       }
     else {
-      if(decoder && decoder->Skip(secs,bufsecs)) levelgood=false;
+      if(decoder && decoder->Skip(secs,bufsecs)) {
+        levelgood=false;
+        // Any pending PCM belongs to the old position after a successful seek.
+        state=msDecode;
+      }
       Empty();
       }
     Unlock();

@@ -190,6 +190,9 @@ with log_path.open("w") as log:
             play_count, freeze_count = control_counts()
             key("Pause")
             wait_for("device freeze", lambda: control_counts()[1] > freeze_count)
+            paused_pcm = bytes_received()
+            time.sleep(0.3)
+            assert bytes_received() == paused_pcm, "PCM continued during pause"
             key("Play")
             wait_for("device resume", lambda: control_counts()[0] > play_count)
             play_count, freeze_count = control_counts()
@@ -200,6 +203,7 @@ with log_path.open("w") as log:
             wait_for("replacement resumes paused player", lambda: control_counts()[0] > play_count)
             wait_for("replacement decoded PCM", lambda: bytes_received()[0]-before[0] > 50000)
             wait_for("replacement end", lambda: command("PLUG mp3 CURR")[0] == 550, 40)
+            assert bytes_received()[0]-before[0] == complete_pcm["flac"], "old PCM leaked into replacement"
             successful("PLUG mp3testoutput DELAY 0")
             print("native pause/resume and paused queue replacement with background scan enabled passed", flush=True)
 
