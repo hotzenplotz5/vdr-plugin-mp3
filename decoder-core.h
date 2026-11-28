@@ -38,7 +38,7 @@ struct Decode {
 
 // ----------------------------------------------------------------
 
-#define CACHE_VERSION 8
+#define CACHE_VERSION 9
 
 class cCacheData : public cSongInfo, public cFileInfo, public cListObject {
 friend class cInfoCache;
