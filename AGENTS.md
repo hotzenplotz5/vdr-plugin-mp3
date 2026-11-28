@@ -11,3 +11,11 @@ Modernize the existing VDR MP3 plugin and bring Muggle-inspired library features
 - Keep changes on master unless the maintainer explicitly requests otherwise. Do not add mandatory CI gates or install on production systems.
 - Read relevant existing code and nested instructions before editing. Do not invent test results; record commands, exact revisions, actual results and remaining limitations. Keep ROADMAP.md current. Separate documentation, build changes and behavior changes into reviewable commits.
 - New features must degrade gracefully when optional dependencies are absent. No mandatory VDR-Suite packages or additional daemons.
+
+## Required documentation maintenance
+
+- Update CHANGELOG.md for every meaningful development change in the same development batch, under Unreleased until a release is explicitly made. Keep entries chronological (newest first), dated, and linked to implementation commit SHAs when available. Record features, fixes, compatibility changes, migrations, build/packaging changes and validation status. Do not invent release dates or successful tests.
+- Maintain README as the current user-facing guide: supported modes, requirements, build/install instructions, configuration, native usage, optional integrations, limitations and upgrade instructions. Update it whenever user-visible behavior or requirements change. Distinguish implemented, experimental and planned features.
+- Maintain ROADMAP.md for architecture, development phases, exact test evidence and remaining tasks. Do not use it as a substitute for the changelog or user documentation.
+- Preserve upstream HISTORY and attribution. Do not bump the release version merely because a development change was committed.
+- Before reporting a development batch finished, check that these documents agree with the actual code and verification status.
