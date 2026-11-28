@@ -155,6 +155,33 @@ cSongInfo *cSong::Info(bool get)
   return si;
 }
 
+void cSong::PublishInfo(cSongInfo *info)
+{
+  if(!info || !info->HasInfo()) return;
+  std::lock_guard<std::mutex> guard(displayMutex);
+  // Streams can update their tags while decoding. Avoid reallocating text
+  // for every audio frame when the visible metadata has not changed.
+  const cSongInfo *old=displayInfo.get();
+  const auto same=[](const char *a,const char *b) {
+    return a==b || (a && b && !strcmp(a,b));
+    };
+  if(old && same(old->Title,info->Title) && same(old->Artist,info->Artist) &&
+     same(old->Album,info->Album) && old->Year==info->Year &&
+     old->SampleFreq==info->SampleFreq && old->Bitrate==info->Bitrate &&
+     old->MaxBitrate==info->MaxBitrate && old->ChMode==info->ChMode)
+    return;
+  if(!displayInfo) displayInfo.reset(new cSongInfo);
+  displayInfo->Set(info);
+}
+
+bool cSong::CopyDisplayInfo(cSongInfo &info)
+{
+  std::lock_guard<std::mutex> guard(displayMutex);
+  if(!displayInfo) return false;
+  info.Set(displayInfo.get());
+  return true;
+}
+
 cDecoder *cSong::Decoder(void)
 {
   decLock.Lock();

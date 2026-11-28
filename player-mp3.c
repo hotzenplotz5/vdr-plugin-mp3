@@ -166,8 +166,8 @@ unsigned int cResample::ResampleBlock(unsigned int nsamples, const mad_fixed_t *
 // of a wav file, in case you want to know just how your
 // files are being munged:
 //
-// The volumes calculated are RMS amplitudes, which corre­
-// spond (roughly) to perceived volume. Taking the RMS ampli­
+// The volumes calculated are RMS amplitudes, which correÂ­
+// spond (roughly) to perceived volume. Taking the RMS ampliÂ­
 // tude of an entire file would not give us quite the measure
 // we want, though, because a quiet song punctuated by short
 // loud parts would average out to a quiet song, and the
@@ -182,10 +182,10 @@ unsigned int cResample::ResampleBlock(unsigned int nsamples, const mad_fixed_t *
 // power" signal varies too much to get a good measure of the
 // original signal's maximum sustained power, so we run a
 // smoothing algorithm over the power signal (specifically, a
-// mean filter with a window width of 100 elements). The max­
+// mean filter with a window width of 100 elements). The maxÂ­
 // imum point of the smoothed power signal turns out to be a
 // good measure of the maximum sustained power of the file.
-// We can then take the square root of the power to get maxi­
+// We can then take the square root of the power to get maxiÂ­
 // mum sustained RMS amplitude.
 
 class cLevel {
@@ -826,11 +826,15 @@ void cPlayManager::Action(void)
   listMutex.Lock();
   while(!stopscan) {
     for(scan=list.First(); !stopscan && !release && scan; scan=list.Next(scan)) {
+      if(scan==curr || scan==play) continue;
       ThrottleWait();
+      if(stopscan || release) break;
+      if(scan==curr || scan==play) continue;
       listMutex.Unlock();
       if(!(scan->user & SCANNED_ID3)) {
         db(printf("mgr: scanning (id3) %s\n",scan->Name()))
         cSongInfo *si=scan->Info(true);
+        scan->PublishInfo(si);
         if(si && si->Level>0.0) scan->user|=SCANNED_LVL;
         scan->user|=SCANNED_ID3;
         }
@@ -839,8 +843,10 @@ void cPlayManager::Action(void)
     if(MP3Setup.BgrScan>1) {
       pass2=true;
       for(scan=list.First(); !stopscan && !release && scan; scan=list.Next(scan)) {
-        if(scan==curr) continue;
+        if(scan==curr || scan==play) continue;
         ThrottleWait();
+        if(stopscan || release) break;
+        if(scan==curr || scan==play) continue;
         listMutex.Unlock();
         if(!(scan->user & SCANNED_LVL)) {
           cDecoder *dec=scan->Decoder();
@@ -940,6 +946,7 @@ void cPlayManager::ToggleLoop(void)
 
 bool cPlayManager::Info(int num, cMP3PlayInfo *pi)
 {
+  cMutexLock guard(&listMutex);
   cSong *s;
   int idx=num-1;
   if(idx<0) { idx=currIndex; s=curr; }
@@ -953,14 +960,16 @@ bool cPlayManager::Info(int num, cMP3PlayInfo *pi)
   if(s) {
     strn0cpy(pi->Title,s->Name(),sizeof(pi->Title));
     strn0cpy(pi->Filename,s->FullPath(),sizeof(pi->Filename));
-    cSongInfo *si=s->Info(false);
-    if(si && si->HasInfo()) {
+    cSongInfo snapshot;
+    if(s->CopyDisplayInfo(snapshot)) {
+      const cSongInfo *si=&snapshot;
       static const char *modestr[] = { "Mono","Dual","Joint-Stereo","Stereo" };
 
       if(si->Title)  strn0cpy(pi->Title,si->Title,sizeof(pi->Title));
       if(si->Artist) strn0cpy(pi->Artist,si->Artist,sizeof(pi->Artist));
       if(si->Album)  strn0cpy(pi->Album,si->Album,sizeof(pi->Album));
-      strn0cpy(pi->SMode,modestr[si->ChMode],sizeof(pi->SMode));
+      if(si->ChMode>=0 && si->ChMode<4)
+        strn0cpy(pi->SMode,modestr[si->ChMode],sizeof(pi->SMode));
       pi->Year=si->Year;
       pi->SampleFreq=si->SampleFreq;
       pi->Bitrate=si->Bitrate;
@@ -1012,7 +1021,7 @@ void cPlayManager::Halt(void)
 void cPlayManager::NoScan(cSong *nono)
 {
   // call with listMutex locked!!
-  while((nono && pass2 && scan==nono) || (!nono && scan)) {
+  while((nono && scan==nono) || (!nono && scan)) {
     release=true; bgCond.Broadcast();
     d(printf("mgr: waiting for bgr release ... (pass2=%d nono=%p scan=%p)\n",pass2,nono,scan))
     fgCond.Wait(listMutex);
@@ -1687,6 +1696,7 @@ next:
             if((decoder=playing->Decoder()) && decoder->Start()) {
               isStream=decoder->IsStream(); levelgood=!isStream; haslevel=false;
               cSongInfo *si=playing->Info(true);
+              playing->PublishInfo(si);
               if(si) {
                 if(si->Level>0.0) {
                   d(printf("mp3: found song level=%f peak=%f\n",si->Level,si->Peak))
@@ -1721,6 +1731,7 @@ next:
 #endif
           switch(ds->status) {
             case dsPlay:
+              if(isStream && playing) playing->PublishInfo(decoder->SongInfo(false));
               pcm=ds->pcm;
               readindex=ds->index;
               state=msNormalize;

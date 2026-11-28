@@ -23,6 +23,8 @@
 #define ___DATA_MP3_H
 
 #include <vdr/thread.h>
+#include <mutex>
+#include <memory>
 #include <vdr/tools.h>
 #include "data.h"
 
@@ -45,6 +47,8 @@ private:
   bool fromDOS, decoderFailed;
   cDecoder *decoder;
   cMutex decLock;
+  std::mutex displayMutex;
+  std::unique_ptr<cSongInfo> displayInfo;
   //
   const char *image;
   cImageConvert *conv;
@@ -64,6 +68,9 @@ public:
   bool Save(FILE *f, const char *reldir) const;
   void Convert(void);
   cSongInfo *Info(bool get=true);
+  // Publish only from the thread owning the decoder. Readers never probe files.
+  void PublishInfo(cSongInfo *info);
+  bool CopyDisplayInfo(cSongInfo &info);
   cDecoder *Decoder(void);
   bool Image(unsigned char * &mem, int &len);
   inline const char *Name(void) const { return obj->Name(); }

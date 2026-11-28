@@ -962,8 +962,7 @@ void cMenuPlayListItem::Set(bool showid3)
 void cMenuPlayListItem::Set(void)
 {
   char *buffer;
-  cSongInfo *si=song->Info(false);
-  if(showID3 && !si) si=song->Info();
+  cSongInfo *si=showID3 ? song->Info() : 0;
   if(showID3 && si && si->Title)
     buffer=aprintf("%d.\t%s",song->Index()+1,*TitleArtist(si->Title,si->Artist));
   else

@@ -37,6 +37,7 @@ extern int MakeHashBuff(const char *buff, int len);
 // ----------------------------------------------------------------
 
 class cSongInfo {
+  friend class cSong;
 private:
   bool infoDone, utf8clean;
 protected:
