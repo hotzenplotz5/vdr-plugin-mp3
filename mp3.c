@@ -265,6 +265,7 @@ public:
   virtual void Show(void) { ShowTimed(); }
   virtual void Hide(void);
   bool Visible(void) { return visible; }
+  bool Active(void) const { return player && player->Active(); }
   static bool SetPlayList(cPlayList *plist);
   };
 
@@ -308,7 +309,7 @@ bool cMP3Control::SetPlayList(cPlayList *plist)
   // Dispose a finished MP3 control before installing its replacement queue:
   // its destructor flushes the old manager state.
   if(control && typeid(*control)==typeid(cMP3Control) &&
-     !static_cast<cMP3Control*>(control)->player->Active()) {
+     !static_cast<cMP3Control*>(control)->Active()) {
     cControl::Shutdown();
     control=0;
   }
@@ -2198,7 +2199,8 @@ cString cPluginMp3::SVDRPCommand(const char *Command, const char *Option, int &R
 #else
     cControl *control=cControl::Control();
 #endif
-    if(control && typeid(*control)==typeid(cMP3Control)) {
+    if(control && typeid(*control)==typeid(cMP3Control) &&
+       static_cast<cMP3Control*>(control)->Active()) {
       cMP3PlayInfo mode;
       if(mgr->Info(-1,&mode)) return mode.Filename;
       else return "<unknown>";

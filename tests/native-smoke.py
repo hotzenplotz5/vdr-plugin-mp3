@@ -134,14 +134,17 @@ with log_path.open("w") as log:
         second = scan()
         print(second, flush=True)
         assert f"{len(formats)} unchanged" in second and "0 indexed" in second, second
+        complete_pcm = {}
         for ext in formats:
             before = bytes_received()
             print(successful(f"PLUG mp3 PLAY {audio / ('fixture.' + ext)}"), flush=True)
             def decoded():
                 after = bytes_received()
                 return after if after[0] - before[0] > 50000 and after[1] - before[1] > 1000 else None
-            after = wait_for(f"{ext} decoded PCM", decoded)
+            wait_for(f"{ext} decoded PCM", decoded)
             wait_for(f"{ext} end of replay", lambda: command("PLUG mp3 CURR")[0] == 550)
+            after = bytes_received()
+            complete_pcm[ext] = after[0]-before[0]
             print(f"native playback {ext}: {after[0]-before[0]} PCM bytes, "
                   f"{after[1]-before[1]} nonzero bytes", flush=True)
 
@@ -169,7 +172,9 @@ with log_path.open("w") as log:
         key("Blue")
         wait_for("complete album PCM", lambda: bytes_received()[0]-before[0] >= 1800000, 40)
         wait_for("album end", lambda: command("PLUG mp3 CURR")[0] == 550)
-        print("native library OSD complete album playback passed:", bytes_received()[0]-before[0], flush=True)
+        album_pcm = bytes_received()[0]-before[0]
+        assert album_pcm == sum(complete_pcm.values()), (album_pcm, complete_pcm)
+        print("native library OSD complete album playback passed:", album_pcm, flush=True)
     finally:
         if process.poll() is None:
             process.terminate()
