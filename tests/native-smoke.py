@@ -316,8 +316,30 @@ with log_path.open("w") as log:
             wait_for("local cover track end", lambda: command("PLUG mp3 CURR")[0] == 550)
             assert bytes_received()[0]-before[0] == complete_pcm["flac"]
             (audio / "fixture.png").unlink()
-            successful("PLUG mp3testoutput DELAY 0")
             print(f"native local cover {width}x{height} still picture and full audio playback passed", flush=True)
+
+            # Keep the audio fixture unchanged. The same selected FLAC track
+            # now has either no artwork or an undecodable PNG-signature file.
+            # The prior HD image must not be reused and audio must finish.
+            for broken_cover in (False, True):
+                if broken_cover:
+                    (audio / "fixture.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+                open_library()
+                key("Down"); key("Down"); key("Down"); key("Ok")
+                wait_for("fallback track list", lambda: osd_contains("All tracks", "Native mp3"))
+                key("Down")
+                wait_for("fallback track selected", lambda: osd_contains("All tracks", "Native flac"))
+                count, _, _, _ = still_picture()
+                before = bytes_received()
+                key("Blue")
+                wait_for("fallback picture delivered", lambda: still_picture()[0] > count)
+                wait_for("fallback audio end", lambda: command("PLUG mp3 CURR")[0] == 550)
+                assert bytes_received()[0]-before[0] == complete_pcm["flac"]
+                assert still_picture()[1] != expected_hash, "stale cover after missing or corrupt artwork"
+                if broken_cover:
+                    (audio / "fixture.png").unlink()
+            successful("PLUG mp3testoutput DELAY 0")
+            print("native missing and corrupt cover fallback with full audio playback passed", flush=True)
 
         # Drive the actual native OSD through VDR's remote-key interface.
         # No test-only playback command is used.

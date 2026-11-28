@@ -44,6 +44,34 @@ int main(int argc,char **argv) {
   id=worker.Submit(root,"missing.mp3");
   assert(worker.Wait(id,std::chrono::seconds(10)));
   assert(worker.Take(id,result) && result.mpeg.empty());
+  // An existing track with no cover must not reuse the last rendered image.
+  assert(rename((root+"/cover.png").c_str(),(root+"/default.png").c_str())==0);
+  id=worker.Submit(root,"song.mp3");
+  assert(worker.Wait(id,std::chrono::seconds(12)) && worker.Take(id,result));
+  assert(result.mpeg.empty() && !result.cacheHit);
+  // Signature recognition alone is not proof that an image decodes.
+  const unsigned char broken[]={137,80,78,71,13,10,26,10};
+  {
+    std::ofstream invalid(root+"/cover.png",std::ios::binary);
+    invalid.write(reinterpret_cast<const char *>(broken),sizeof(broken));
+    assert(invalid.good());
+  }
+  id=worker.Submit(root,"song.mp3");
+  assert(worker.Wait(id,std::chrono::seconds(12)) && worker.Take(id,result));
+  assert(result.mpeg.empty() && !result.cacheHit);
+  id=worker.Submit(root,"song.mp3",root+"/default.png");
+  assert(worker.Wait(id,std::chrono::seconds(20)) && worker.Take(id,result));
+  assert(result.mpeg==firstMpeg);
+  // A newer request must invalidate even an already completed result.
+  const auto oldCompleted=worker.Submit(root,"song.mp3",root+"/default.png");
+  assert(worker.Wait(oldCompleted,std::chrono::seconds(20)));
+  id=worker.Submit(root,"missing.mp3");
+  assert(!worker.Take(oldCompleted,result));
+  assert(worker.Wait(id,std::chrono::seconds(12)) && worker.Take(id,result));
+  assert(result.mpeg.empty() && !result.cacheHit);
+  assert(unlink((root+"/cover.png").c_str())==0);
+  assert(rename((root+"/default.png").c_str(),(root+"/cover.png").c_str())==0);
+  std::puts("music replay artwork missing, corrupt, default and stale completion regression passed");
   worker.Stop();
   assert(!worker.Submit(root,"song.mp3"));
   // A test-only wrapper rejects HD filters but delegates SD to the real

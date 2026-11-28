@@ -174,26 +174,38 @@ class ReplayArtworkWorker {
         char actual[PATH_MAX+1];
         bool found=realpath(request.root.c_str(),actual) && request.root==actual &&
                    ReadArtwork(request.root,request.relative,art);
-        if(!found && !request.fallback.empty() && Current(request.id)) {
-          if(realpath(request.fallback.c_str(),actual))
-            found=ReadArtworkFile(actual,ArtworkOrigin::BackgroundFile,art);
-        }
-        if(found && Current(request.id)) {
+        // Retry the configured default even if the primary image was
+        // recognized by signature but failed to decode. Keep every attempt
+        // on this worker and never publish a superseded request.
+        auto render=[&](Artwork &image) {
+          if(!Current(request.id)) return false;
           if(!cachedMpeg.empty() && request.mode==cachedMode &&
-             art.mime==cachedArt.mime && art.bytes==cachedArt.bytes) {
+             image.mime==cachedArt.mime && image.bytes==cachedArt.bytes) {
             result.mpeg=cachedMpeg;
             result.cacheHit=true;
-          } else if(Convert(art,request.id,request.mode,result.mpeg)) {
-            if(Current(request.id)) {
-              cachedArt=std::move(art); cachedMode=request.mode; cachedMpeg=result.mpeg;
-            }
-          } else {
-            result.mpeg.clear();
-            // Conversion failure only: StillPicture returns void, so no
-            // reliable device-level auto-negotiation is possible.
-            if(request.mode!=CoverMode::SD && Current(request.id))
-              if(!Convert(art,request.id,CoverMode::SD,result.mpeg)) result.mpeg.clear();
+            return true;
           }
+          if(Convert(image,request.id,request.mode,result.mpeg)) {
+            if(Current(request.id)) {
+              cachedArt=std::move(image); cachedMode=request.mode; cachedMpeg=result.mpeg;
+            }
+            return true;
+          }
+          result.mpeg.clear();
+          // Conversion failure only: StillPicture returns void, so no
+          // reliable device-level auto-negotiation is possible.
+          if(request.mode!=CoverMode::SD && Current(request.id))
+            if(Convert(image,request.id,CoverMode::SD,result.mpeg)) return true;
+          result.mpeg.clear();
+          return false;
+        };
+        const bool rendered=found && render(art);
+        if(!rendered && !request.fallback.empty() && Current(request.id)) {
+          Artwork fallback;
+          if(realpath(request.fallback.c_str(),actual) &&
+             ReadArtworkFile(actual,ArtworkOrigin::BackgroundFile,fallback) &&
+             (!found || fallback.mime!=art.mime || fallback.bytes!=art.bytes))
+            render(fallback);
         }
       } catch(...) { result.mpeg.clear(); }
       {
