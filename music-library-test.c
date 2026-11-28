@@ -45,6 +45,14 @@ int main() {
   assert(c.ApplyBatch({}));
   assert(c.List("nas","","","","",10,0,rows) && rows.size()==1);
   assert(!c.ApplyBatch(std::vector<mp3library::Track>(513,extra)));
+  std::vector<mp3library::Group> groups;
+  assert(c.Groups(mp3library::GroupKind::Artist,"",10,0,groups) && groups.size()==1 && groups[0].count==3);
+  assert(c.Groups(mp3library::GroupKind::Genre,"local",10,0,groups) && groups.size()==1 && groups[0].count==2);
+  assert(c.Groups(mp3library::GroupKind::Album,"",10,0,groups) && groups.size()==2);
+  assert(c.Groups(mp3library::GroupKind::Album,"local",10,0,groups) && groups.size()==1);
+  assert(groups[0].artist=="Various Artists" && groups[0].count==2);
+  assert(c.List(groups[0].source,"",groups[0].name,"","",10,0,rows,&groups[0].artist) && rows.size()==2);
+  assert(!c.Groups(mp3library::GroupKind::Album,"",0,0,groups));
   c.Close(); assert(c.Open(path)); assert(c.Count(n) && n==3); c.Close();
   assert(sqlite3_open(path,&db)==SQLITE_OK);
   s=nullptr;
