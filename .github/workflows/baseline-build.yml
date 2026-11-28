@@ -1,0 +1,42 @@
+name: Standalone baseline build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        options: [default, minimal, mp3-only, mplayer-only]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev
+          dpkg-query -W vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev
+          grep -E 'define (VDRVERSION|APIVERSION)' /usr/include/vdr/config.h
+      - name: Build without installation
+        shell: bash
+        env:
+          VARIANT: ${{ matrix.options }}
+        run: |
+          set -euo pipefail
+          args=()
+          case "$VARIANT" in
+            default) ;;
+            minimal) args+=(WITHOUT_LIBSNDFILE=1 WITHOUT_LIBVORBISFILE=1) ;;
+            mp3-only) args+=(WITHOUT_MPLAYER=1) ;;
+            mplayer-only) args+=(WITHOUT_MP3=1) ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/plugin-locale"
+          make -j2 all VDRDIR=/usr LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" "${args[@]}"
+          if [[ "$VARIANT" != mplayer-only ]]; then test -s libvdr-mp3.so; fi
+          if [[ "$VARIANT" != mp3-only ]]; then test -s libvdr-mplayer.so; fi
+          ls -l "$RUNNER_TEMP/plugin-lib"
