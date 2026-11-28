@@ -40,3 +40,17 @@ jobs:
           if [[ "$VARIANT" != mplayer-only ]]; then test -s libvdr-mp3.so; fi
           if [[ "$VARIANT" != mp3-only ]]; then test -s libvdr-mplayer.so; fi
           ls -l "$RUNNER_TEMP/plugin-lib"
+
+  catalog:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install standalone catalog test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsqlite3-dev
+          dpkg-query -W libsqlite3-dev
+      - name: Build and run catalog tests without VDR
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-library-test.c -lsqlite3 -o "$RUNNER_TEMP/music-library-test"
+          "$RUNNER_TEMP/music-library-test"
