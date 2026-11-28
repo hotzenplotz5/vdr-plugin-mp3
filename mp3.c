@@ -1417,7 +1417,7 @@ private:
 #ifdef HAVE_MUSIC_LIBRARY
   std::string libraryDb;
   mp3library::Worker libraryWorker;
-  bool StartLibraryScan(void);
+  bool StartLibraryScan(bool force);
 #endif
   bool ExternalPlay(const char *path, bool test);
 public:
@@ -1633,7 +1633,7 @@ static mp3library::ProbeResult LibraryProbe(cFileSource *source, const std::stri
   return ProbeResult::Track;
 }
 
-bool cPluginMp3::StartLibraryScan(void)
+bool cPluginMp3::StartLibraryScan(bool force)
 {
   using namespace mp3library;
   if(libraryDb.empty() || cCharSetConv::SystemCharacterTable()) return false;
@@ -1643,21 +1643,32 @@ bool cPluginMp3::StartLibraryScan(void)
        src->BaseDir()[1]) sources.push_back(src);
   if(sources.empty()) return false;
   std::string db=libraryDb;
-  return libraryWorker.Start([db,sources](const std::atomic<bool> &cancel) {
+  return libraryWorker.Start([db,sources,force](const std::atomic<bool> &cancel) {
     Worker::Snapshot result;
     Catalog catalog;
     if(!catalog.Open(db)) {
       result.state=Worker::State::Failed; result.detail=catalog.Error(); return result;
     }
     Scanner scanner(catalog);
-    sqlite3_int64 indexed=0;
+    sqlite3_int64 indexed=0, unchanged=0;
     unsigned failed=0;
     for(cFileSource *src: sources) {
       std::string root=src->BaseDir();
+      // Bump this revision when the metadata extraction contract changes.
+      std::string revision="native-probe-1";
+#ifdef HAVE_SNDFILE
+      revision+=";sndfile";
+#endif
+#ifdef HAVE_VORBISFILE
+      revision+=";vorbis";
+#endif
+      for(const char * const *pattern=src->Include(); pattern && *pattern; ++pattern)
+        revision+=";"+std::to_string(strlen(*pattern))+":"+*pattern;
       ScanResult status=scanner.Scan(root,root,
         [src,root](const std::string &path,Track &track){return LibraryProbe(src,root,path,track);},
-        [&cancel]{return cancel.load();});
+        [&cancel]{return cancel.load();},revision,force);
       indexed+=scanner.Stats().indexed;
+      unchanged+=scanner.Stats().unchanged;
       if(status==ScanResult::Cancelled || cancel.load()) {
         result.state=Worker::State::Cancelled; result.detail="scan cancelled"; return result;
       }
@@ -1667,7 +1678,7 @@ bool cPluginMp3::StartLibraryScan(void)
       }
     }
     result.state=failed ? Worker::State::Failed : Worker::State::Complete;
-    result.detail=std::to_string(indexed)+" indexed; "+std::to_string(failed)+" incomplete sources";
+    result.detail=std::to_string(indexed)+" indexed; "+std::to_string(unchanged)+" unchanged; "+std::to_string(failed)+" incomplete sources";
     isyslog("mp3: library scan: %s",result.detail.c_str());
     return result;
   });
@@ -1799,8 +1810,8 @@ const char **cPluginMp3::SVDRPHelpPages(void)
     "CURR\n"
     "    Returns filename of song currently being replayed.",
 #ifdef HAVE_MUSIC_LIBRARY
-    "LIBSCAN\n"
-    "    Start a manual music catalog scan.",
+    "LIBSCAN [FULL]\n"
+    "    Start an incremental music catalog scan (FULL rechecks every file).",
     "LIBSTATUS\n"
     "    Show the current catalog scan state.",
     "LIBCANCEL\n"
@@ -1815,10 +1826,12 @@ cString cPluginMp3::SVDRPCommand(const char *Command, const char *Option, int &R
 {
 #ifdef HAVE_MUSIC_LIBRARY
   if(!strcasecmp(Command,"LIBSCAN") || !strcasecmp(Command,"LIBSTATUS") || !strcasecmp(Command,"LIBCANCEL")) {
-    if(*Option) { ReplyCode=501; return "Unexpected arguments"; }
+    bool scan=!strcasecmp(Command,"LIBSCAN");
+    bool full=scan && !strcasecmp(Option,"FULL");
+    if(*Option && !full) { ReplyCode=501; return "Unexpected arguments"; }
     if(libraryDb.empty()) { ReplyCode=550; return "Music library not enabled"; }
     if(!strcasecmp(Command,"LIBSCAN")) {
-      if(StartLibraryScan()) return "Music library scan started";
+      if(StartLibraryScan(full)) return full ? "Full music library scan started" : "Incremental music library scan started";
       ReplyCode=550; return "Scan not started (busy, no eligible sources or non-UTF-8 locale)";
     }
     if(!strcasecmp(Command,"LIBCANCEL")) { libraryWorker.Cancel(); return "Cancellation requested"; }
