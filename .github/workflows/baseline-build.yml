@@ -54,3 +54,5 @@ jobs:
         run: |
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-library-test.c -lsqlite3 -o "$RUNNER_TEMP/music-library-test"
           "$RUNNER_TEMP/music-library-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-scanner-test.c -lsqlite3 -o "$RUNNER_TEMP/music-scanner-test"
+          "$RUNNER_TEMP/music-scanner-test"
