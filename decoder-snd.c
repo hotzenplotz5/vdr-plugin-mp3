@@ -935,6 +935,9 @@ bool cSndFile::Open(bool log)
   if(sf) return (Seek()>=0);
 
   if(FileInfo(log)) {
+    // sf_open requires format=0 for automatic input-format detection.
+    // Reset the entire output struct for every open, including after Valid().
+    sfi=SF_INFO{};
     sf=sf_open(Filename,SFM_READ,&sfi);
     if(!sf && log) Error("open");
     if(sf && (sfi.samplerate<=0 || sfi.channels<=0)) {
@@ -955,6 +958,7 @@ void cSndFile::Error(const char *action)
   char buff[128];
   sf_error_str(sf,buff,sizeof(buff));
   esyslog("ERROR: sndfile %s failed on %s: %s",action,Filename,buff);
+  d(printf("snd: %s failed on %s: %s\n",action,Filename,buff))
 }
 
 sf_count_t cSndFile::Seek(sf_count_t frames, bool relativ)
