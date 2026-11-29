@@ -482,3 +482,42 @@ a guarded last buffer at EOF; unrecognized or malformed tags retain the
 existing decoding path. Streams remain unchanged. Native dedicated MP3,
 mixed-rate, clipping and control regressions have been added; verification
 is pending. Physical gapless delivery through output hardware is still open.
+
+Native versioned services (experimental MP3-9):
+-----------------------------------------------
+The public ABI is declared in service.h, without SQLite, TagLib or Suite
+types. The original MP3-Play-v1 / MP3-Test-v1 and MPlayer ABI are unchanged.
+Use cPluginManager::GetPlugin("mp3")->Service(...) and initialize each
+payload's size to sizeof(payload). A null Data pointer probes the service
+name; MP3-Capabilities-v1 reports what the current build/config enables.
+MP3-PlaybackState-v1 returns an in-memory snapshot (position at last change,
+not a clock). MP3-PlaybackControl-v1 supports play, pause, stop, next,
+previous, relative seek, explicit loop and shuffle. Accepted means queued,
+not proof of playback or seek success.
+MP3-Event-v1 is broadcast on the VDR main thread, independent of OSD
+visibility. It carries a bounded sequence and a complete state snapshot
+for track starts, playback mode, queue selection, seek, scan and catalog
+changes. Copy data during the callback. A sequence gap signals overflow;
+resynchronize once with MP3-PlaybackState-v1, not periodic polling.
+MP3-CatalogQuery-v1 reads tracks/search, artists, albums, genres and named
+playlists asynchronously (1..128 rows per page, offset, MORE flag).
+MP3-CatalogPlay-v1 resolves a track ID, exact album identity or playlist ID
+on its own query worker; explicitly select replacement or enqueue.
+MP3-CatalogEdit-v1 edits favorites and ordered playlists via the same
+bounded writer as the OSD. MP3-CatalogArtwork-v1 resolves a track ID and
+returns a bounded PNG preview (up to 512x512) or an empty image.
+MP3-CatalogScan-v1 starts incremental/full scans or requests cancellation.
+All mutation and asynchronous submission calls require the VDR main
+thread; other callers receive WRONG_THREAD and must dispatch themselves.
+Read-only playback state may be queried from another thread. No network
+or database I/O is performed by these service calls. Query/play/artwork
+each have one independent outstanding request; edits share one writer.
+BUSY means no request was accepted. The matching Result-v1 service is
+broadcast exactly once for normal completion, including failure; IDs are
+local to the service family, and payloads/row/image pointers are borrowed
+only until the callback returns. Stop cancels outstanding reads/artwork;
+there is no completion guarantee during shutdown. See service.h for
+statuses, flags and fields. Truncated catalog row identities must not be
+used for exact matching. Native service-consumer CI is under verification.
+The implementation does not expose a remote HTTP endpoint or require
+VDR-Suite. Physical output and full gapless acceptance remain outstanding.

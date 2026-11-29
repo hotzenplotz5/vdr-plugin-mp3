@@ -4,6 +4,18 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Native service API groundwork (MP3-9)
+
+- [8849f68](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8849f6876069ecf60721b647d5c0231e2e0db996): zero SF_INFO on every sndfile open, including after validation; add debug error details. Intermittent WAV/Opus startup failure root cause still to be confirmed.
+- [762dfcd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/762dfcd67616f9fa3c486f1446a34139af474f7a): dispatch SVDRP test-consumer calls on the VDR main thread; synchronize test result capture; add scan and local PNG artwork service coverage.
+- [d390bd4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d390bd4cdf4aa71d5cea6881700e2c62edff5c37): asynchronous artwork by catalog ID and scan control, separate bounded query/conversion worker.
+- [0bb21be](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/0bb21beed5f78e29415ebe6b446c7f2dae600d88): native service consumer test for catalog paging, favorites, playlist edits and identity playback without OSD; separate control test after dedicated libmad.
+- [22501f9](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/22501f9edca06aa13a2f0869c91cd4cae2c214be): async track/album/playlist playback, explicit append/replace and bounded shared catalog edits.
+- [3a9afda](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3a9afda9d312de5f45e59198c482e5646fcb4287): separate catalog query worker and bounded page completion broadcast.
+- [196d2e6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/196d2e6c6c04f203c5e64a04291f0c53fa191885): native consumer and standalone event queue tests, explicit loop/shuffle controls, observe actual title start instead of selected queue row.
+- [5e0d524](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5e0d5245224d4e0e976f8e9d351064d5e659c310): versioned playback snapshot/control and main-thread event broadcast independent of OSD visibility; catalog identity, queue, seek, scan and write notifications.
+- CI compile matrix/catalog tests passed on intermediate revisions; native control test failed and service test confirmed WRONG_THREAD from SVDRP. Main-thread consumer dispatch added, full acceptance pending. Mixed-rate and peak protection tests independently passed.
+
 ### 2026-11-29 — Audio transition and loudness regression work (MP3-8)
 
 - [6cb0696](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6cb06966caba24d1d0092ac1040526771a05d567): native control regression for seek, next/previous, repeat, shuffle and stop, plus test-start observation fix.

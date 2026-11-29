@@ -177,6 +177,16 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - 59eb8972bd354cabf8167e2004acd1f0612888fe [run 46204385244](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46204385244): local libmad Xing/Info/LAME-style delay/padding window with frame-count checks, bounded guard buffer at EOF. No network stream trimming; no fabricated timing for unknown tags. Native acceptance pending.
 - e37fb733324bedf2080db0dafaa22e640a00c0b9 [run 46204498399](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46204498399) and 6cb06966caba24d1d0092ac1040526771a05d567 [run 46204626790](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46204626790): real MP3 tag fixture, mixed-rate counts, peak-limited output, dedicated libmad sample count, seek/shuffle/loop/next/previous/stop regressions. Full native results pending. Physical WARPy gaplessness and Skin Designer layouts remain unverified; existing output ring drain still precedes track transition.
 
+## Progress: native service ABI and audio follow-up (2026-11-29)
+- 6cb0696 [run 46204626790](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46204626790), native job 141164343507: split FLAC 768692 bytes/hash, mixed rates 994940 bytes, peak-limited gain peak 31547 with 0 clipped samples; boundary intervals 15267/15255/15255 us. Failed at subsequent seek observation. d06226b and 5e0d524 repeated that failure. A queue selection can precede actual decoder start; wait on actual track event and PCM before seeking. Physical hardware timing is not established.
+- 5e0d5245224d4e0e976f8e9d351064d5e659c310 [run 46205019001](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46205019001): generic service ABI for playback snapshot and controls, bounded 64-event queue, main-thread event delivery, track catalog ID and scan/edit notifications. 14/15; legacy control test failed.
+- 196d2e6c6c04f203c5e64a04291f0c53fa191885 [run 46205250261](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46205250261): independent consumer, loop/shuffle setter and standalone event queue regression. 14/15; native service control rejected before next-track transition. 3a9afda and 22501f9 compiled and passed catalog tests, same native rejection.
+- 3a9afda9d312de5f45e59198c482e5646fcb4287 and 22501f9edca06aa13a2f0869c91cd4cae2c214be: bounded independent catalog query/play worker, page size <=128, exact track/album/playlist identities and explicit enqueue/replace; shared native writer for favorites and playlist edits. No direct SQLite exposure.
+- 0bb21beed5f78e29415ebe6b446c7f2dae600d88 [run 46205573822](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46205573822), native job 141167364255: query from SVDRP returned status 4 (WRONG_THREAD); this proves thread-affinity rejection, not provider failure. 762dfcd67616f9fa3c486f1446a34139af474f7a [run 46205776828](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46205776828) routes test consumer submissions to main thread, guards test event capture and adds artwork/scan checks. Native full verification pending.
+- d390bd4cdf4aa71d5cea6881700e2c62edff5c37: optional local artwork lookup by ID, independent read and render worker, no arbitrary path input; scan control via existing worker. [run 46205654829](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46205654829) 14/15; native job 141167619827 failed WAV decoder startup (no successful sndfile open line).
+- 8849f6876069ecf60721b647d5c0231e2e0db996 [run 46205857100](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46205857100): reset SF_INFO before each sf_open (required auto-detection input format=0), debug error detail. Fix addresses a concrete initialization flaw; intermittent startup failure root cause not conclusively proven. CI pending.
+- MP3-9 remaining: full native acceptance including disabled library, malformed payloads, callback lifecycle, album play, queue replacement/append and wrong-thread rejection; verify actual hardware and performance. MP3-8 dedicated libmad split MP3, control and physical gapless acceptance remain open. No remote API or Suite integration yet.
+
 ## Phases
 | Phase | Deliverable | Status |
 |---|---|---|
@@ -189,7 +199,7 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 | MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | In progress |
 | MP3-7 | Library search, global playlists/favorites; preserve classic playlists | In progress |
 | MP3-8 | Gapless and ReplayGain after baseline audio regression tests | In progress |
-| MP3-9 | Generic versioned catalog/playback services and visibility-independent events | Pending |
+| MP3-9 | Generic versioned catalog/playback services and visibility-independent events | In progress |
 | MP3-10 | Native OSD responsiveness and skin/output-plugin compatibility | In progress |
 | MP3-11 | Standalone packaging and regression acceptance (Ubuntu/yaVDR, MLD) | Pending |
 | MP3-12 | Optional Suite integration, Public API v1, remote backend transport and SSE | Pending |
