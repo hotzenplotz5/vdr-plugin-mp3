@@ -145,6 +145,14 @@ int main() {
   assert(reader.List("","","","","",10,0,rows,nullptr,false,false,pid) && rows.size()==2 && !rows[0].replayGain.trackGain.valid);
   reader.Close();
   assert(c.Open(path)); c.Close(); // explicit transactional v4 -> v5 migration
+  // Remove v6 indexes to reconstruct v5; readers must not migrate it.
+  assert(sqlite3_open(path,&db)==SQLITE_OK);
+  assert(sqlite3_exec(db,"DROP INDEX tracks_browse_order; DROP INDEX tracks_album_identity; DROP INDEX tracks_artist_exact; DROP INDEX tracks_genre_exact; PRAGMA user_version=5;",nullptr,nullptr,nullptr)==SQLITE_OK);
+  sqlite3_close(db); db=nullptr;
+  assert(reader.OpenReadOnly(path));
+  assert(reader.List("","","","","",10,0,rows,nullptr,false,false,pid) && rows.size()==2);
+  reader.Close();
+  assert(c.Open(path)); c.Close();
   assert(c.OpenForEdit(path));
   assert(c.Groups(mp3library::GroupKind::Playlist,"",10,0,groups) && groups.size()==1 && groups[0].name=="New mix");
   assert(c.EditPlaylist(PlaylistEdit::Remove,pid,2,""));

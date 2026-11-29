@@ -96,7 +96,7 @@ public:
         "CREATE INDEX tracks_album ON tracks(album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,track);"
         "CREATE INDEX tracks_genre ON tracks(genre COLLATE NOCASE);"
         "PRAGMA application_id=1447907920; PRAGMA user_version=1;");
-    } else if(ok && (id!=1447907920 || (version<1 || version>5))) ok=Fail("unsupported catalog identity or schema version");
+    } else if(ok && (id!=1447907920 || (version<1 || version>6))) ok=Fail("unsupported catalog identity or schema version");
     if(ok && version<2) ok=Exec("ALTER TABLE tracks ADD COLUMN fingerprint TEXT NOT NULL DEFAULT ''; PRAGMA user_version=2;");
     if(ok && version<3) ok=Exec(
       "CREATE TABLE favorites(track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE);"
@@ -114,8 +114,16 @@ public:
       "ALTER TABLE tracks ADD COLUMN rg_album_gain REAL;"
       "ALTER TABLE tracks ADD COLUMN rg_album_peak REAL;"
       "PRAGMA user_version=5;");
+    // Index expressions must match the query's exact effective album artist
+    // and collation. No optional Unicode extension is needed to open v6.
+    if(ok && version<6) ok=Exec(
+      "CREATE INDEX IF NOT EXISTS tracks_browse_order ON tracks(COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id);"
+      "CREATE INDEX IF NOT EXISTS tracks_album_identity ON tracks(source,album,COALESCE(NULLIF(album_artist,''),artist),disc,track,title COLLATE NOCASE,id);"
+      "CREATE INDEX IF NOT EXISTS tracks_artist_exact ON tracks(artist);"
+      "CREATE INDEX IF NOT EXISTS tracks_genre_exact ON tracks(genre);"
+      "PRAGMA user_version=6;");
     if(ok) ok=Exec("COMMIT");
-    if(ok) schema=5;
+    if(ok) schema=6;
     if(!ok) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); Close(); }
     return ok;
   }
@@ -135,7 +143,7 @@ private:
     if(!RegisterSearch()) { Close(); return false; }
     sqlite3_int64 id=0,version=0;
     bool ok=Exec("PRAGMA foreign_keys=ON") && Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);
-    if(ok && (id!=1447907920 || (version<2 || version>5))) ok=Fail("unsupported catalog identity or schema version");
+    if(ok && (id!=1447907920 || (version<2 || version>6))) ok=Fail("unsupported catalog identity or schema version");
     if(ok && writable && version<3) ok=Fail("scan to upgrade catalog for favorites");
     if(ok) schema=static_cast<int>(version);
     else Close();
@@ -339,18 +347,23 @@ public:
     if(playlistId && !SupportsPlaylists()) return Fail("scan to upgrade catalog for playlists");
     if(favoritesOnly && !SupportsFavorites()) return Fail("scan to upgrade catalog for favorites");
     const std::string sql=std::string("SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,")+
-      (SupportsFavorites()?"EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id)":"0")+
+      (SupportsFavorites()?"EXISTS(SELECT 1 FROM favorites AS favorite_check WHERE favorite_check.track_id=tracks.id)":"0")+
       (schema>=5?",rg_track_gain,rg_track_peak,rg_album_gain,rg_album_peak":",NULL,NULL,NULL,NULL")+
-      (playlistId?" FROM playlist_tracks AS entries JOIN tracks ON tracks.id=entries.track_id WHERE entries.playlist_id=?9 AND ":
-                  " FROM tracks WHERE ")+
-      "(?1='' OR source=?1) AND (?2='' OR artist=?2) AND (?3='' OR album=?3) AND (?4='' OR genre=?4) "
-      "AND (?5='' OR instr(music_fold(title),?5)>0 OR instr(music_fold(artist),?5)>0 "
+      (playlistId?" FROM playlist_tracks AS entries JOIN tracks ON tracks.id=entries.track_id WHERE entries.playlist_id=?9 ":
+       favoritesOnly?" FROM favorites JOIN tracks ON tracks.id=favorites.track_id WHERE 1 ":
+                     " FROM tracks WHERE 1 ")+
+      (source.empty()?"":"AND source=?1 ")+
+      (artist.empty()?"":"AND artist=?2 ")+
+      (album.empty()?"":"AND album=?3 ")+
+      (genre.empty()?"":"AND genre=?4 ")+
+      (search.empty()?"":"AND (instr(music_fold(title),?5)>0 OR instr(music_fold(artist),?5)>0 "
       "OR instr(music_fold(album),?5)>0 OR instr(music_fold(album_artist),?5)>0 "
-      "OR instr(music_fold(genre),?5)>0) "
-      "AND (?8 IS NULL OR COALESCE(NULLIF(album_artist,''),artist)=?8) "+
+      "OR instr(music_fold(genre),?5)>0) ")+
+      (albumArtist?"AND COALESCE(NULLIF(album_artist,''),artist)=?8 ":"")+
       (trackId?"AND tracks.id=?10 ":"")+
-      (favoritesOnly?"AND EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id) ":"")+
+      (favoritesOnly && playlistId?"AND EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id) ":"")+
       (playlistId?"ORDER BY entries.position,id ":
+       wholeAlbum?"ORDER BY disc,track,title COLLATE NOCASE,id ":
                   "ORDER BY COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,album COLLATE NOCASE,disc,track,title COLLATE NOCASE,id ")+
       "LIMIT ?6 OFFSET ?7";
     sqlite3_stmt *s=nullptr;
@@ -360,7 +373,8 @@ public:
     bool ok=true;
     for(int i=0;i<5 && ok;i++) ok=sqlite3_bind_text(s,i+1,filters[i]->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     if(ok) ok=sqlite3_bind_int(s,6,limit)==SQLITE_OK && sqlite3_bind_int(s,7,offset)==SQLITE_OK
-      && (albumArtist ? sqlite3_bind_text(s,8,albumArtist->c_str(),-1,SQLITE_TRANSIENT) : sqlite3_bind_null(s,8))==SQLITE_OK;
+      ;
+    if(ok && albumArtist) ok=sqlite3_bind_text(s,8,albumArtist->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     if(ok && playlistId) ok=sqlite3_bind_int64(s,9,playlistId)==SQLITE_OK;
     if(ok && trackId) ok=sqlite3_bind_int64(s,10,trackId)==SQLITE_OK;
     int rc=SQLITE_ERROR;
