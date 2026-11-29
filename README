@@ -551,4 +551,8 @@ substring search continues to run on a cancellable background worker.
 ASCII-only metadata uses an equivalent case-folding fast path; non-ASCII
 metadata retains utf8proc normalization when enabled.
 A 100,000-track synthetic catalog test compares SQLite VM work and
-reports query timings. It is not a physical OSD or NAS benchmark.
+reports query timings. Reads superseded during SQLite lock waits can now
+cancel as well as during query execution. This is not a deadline for
+blocked network filesystem calls. Native OSD and unavailable-source
+regressions use disposable fixtures; physical NAS/TV acceptance remains
+open.

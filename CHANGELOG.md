@@ -4,6 +4,14 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Responsive catalog cancellation and unavailable-source acceptance (MP3-10)
+
+- [d5482c4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d5482c4a71aa518f8f94d71c0f832402b9776d66): native 100,002-entry OSD navigation, page changes, observed remote-key-to-menu latency, process RSS snapshots and recovery from an exclusive database lock. Synthetic entries are never played; no wall-clock performance gate. CI pending.
+- [b6b5a91](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b6b5a9116fbaeaf5ea867b74c0960b433fd3d5c9): correct cancellation test callback signature and require a new playback sequence for missing-file completion. Catalog job 141306675423 passed.
+- [065014d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/065014d92e2ebcbd6d590a6be60613d2b54e5835): unavailable-source regressions; preserve catalog IDs, favorites and playlists, restore source and replay without reimport. Standalone scanner regression passed; native acceptance pending.
+- [78019dd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/78019ddccb67edf3ea4b6bf7ceadd21503e4b3c0): cancellable SQLite busy handler for read requests, including schema validation. Superseded searches no longer wait out the full nominal one-second lock retry budget. Writer behavior unchanged. Initial test compilation failed; corrected by b6b5a91.
+- ASCII folding optimization 4ea4119 and documentation revision 95185a2 passed all 15 CI jobs in runs 46246522278 and 46246568896. Unicode reference equality and 100k search verified (48974/48951 us).
+
 ### 2026-11-29 — Large catalog optimization and service boundary tests (MP3-9/10)
 
 - [4ea4119](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4ea411996e7413dcb7a6b5b72c0df35052a9c565): bypass Unicode normalization allocation for ASCII-only search fields, retain utf8proc for non-ASCII text and existing fallback for malformed input. Exhaustive ASCII-reference comparison added; CI pending.
