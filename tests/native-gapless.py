@@ -16,9 +16,11 @@ parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
 parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd"),default="flac")
+parser.add_argument("--io-stall-shim",type=Path,help="test-only preload for one scanner syscall stall (services mode)")
 parser.add_argument("--osd-baseline",action="store_true",help="retain original VDR input wait for the A/B latency diagnostic")
 args=parser.parse_args()
 assert not args.osd_baseline or args.mode=="large-osd"
+assert not args.io_stall_shim or args.mode=="services"
 vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
     (work / name).mkdir(parents=True, exist_ok=True)
@@ -73,9 +75,16 @@ cmd=[str(vdr/"vdr"),"-D-","--no-kbd","-c",str(config),"-v",str(work/"video"),
      "-L",str(plugins),"-p",str(port),"-P","mp3testoutput","-P",
      f"mp3 --cache={work/'cache'}"+("" if args.mode=="disabled" else f" --library-db={work/'music.db'}")]
 log_path=work/"vdr.log"
+stall_env={}
+if args.io_stall_shim:
+    arm, fifo, entered=(work.resolve()/name for name in ("io-arm","io-fifo","io-entered"))
+    os.mkfifo(fifo,0o600)
+    stall_env={"LD_PRELOAD":str(args.io_stall_shim.resolve()),
+               "MP3_TEST_IO_ARM":str(arm),"MP3_TEST_IO_FIFO":str(fifo),
+               "MP3_TEST_IO_ENTERED":str(entered)}
 with log_path.open("w") as log:
     process=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
-                             env={**os.environ,"LC_ALL":"C.UTF-8",
+                             env={**os.environ,**stall_env,"LC_ALL":"C.UTF-8",
                                   "VDR_MP3_TEST_OSD_TIMING":("baseline" if args.osd_baseline else "fast") if args.mode=="large-osd" else ""})
     def command(line):
         with socket.create_connection(("127.0.0.1",port),timeout=3) as sock:
@@ -307,6 +316,45 @@ with log_path.open("w") as log:
             wait("append end",lambda:command("PLUG mp3 CURR")[0]==550,40)
             assert capture()[0]==expected_bytes,capture()
             print("native exact album playback and append to paused queue passed",flush=True)
+            if args.io_stall_shim:
+                # The FIFO read is deliberately blocked in a scanner syscall
+                # wrapper. This is not a real NFS mount or an uninterruptible
+                # kernel sleep. Release in finally, even when an assertion fails.
+                release_fd=os.open(fifo,os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC)
+                try:
+                    arm.touch(exist_ok=False)
+                    ok("PLUG mp3 LIBSCAN FULL")
+                    wait("scanner entered blocking syscall",entered.exists)
+                    assert ok("PLUG mp3 LIBSTATUS").startswith("running:")
+                    assert command("PLUG mp3 LIBSCAN")[0]==550
+                    start=time.monotonic()
+                    assert query(1)[0][-1]==2
+                    ok("PLUG mp3 MAIN",250)
+                    wait("blocked scan root",lambda:osd("MP3","Music library"))
+                    ok("HITK Ok",250)
+                    wait("blocked scan library",lambda:osd("Music library","Artists"))
+                    ok("HITK Back",250)
+                    wait("blocked scan root restored",lambda:osd("MP3","Music library"))
+                    ok("HITK Back",250)
+                    print(f"NATIVE_SCAN_STALL navigation_and_query_ms={(time.monotonic()-start)*1000:.1f}",flush=True)
+                    ok("PLUG mp3testoutput PCMCAPTURE 0")
+                    async_request(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
+                    wait("PCM while scanner blocked",lambda:capture()[0]>10000)
+                    assert ok("PLUG mp3testoutput MP3CMD 3 0")=="0"
+                    wait("stop while scanner blocked",lambda:playback_fields()[0]==0)
+                    start=time.monotonic()
+                    assert ok("PLUG mp3 LIBCANCEL")=="Cancellation requested"
+                    assert ok("PLUG mp3 LIBSTATUS").startswith("running:")
+                    print(f"NATIVE_SCAN_STALL cancel_request_and_status_ms={(time.monotonic()-start)*1000:.1f}",flush=True)
+                finally:
+                    arm.unlink(missing_ok=True)
+                    os.write(release_fd,b"R")
+                    os.close(release_fd)
+                wait("cancel after syscall release",lambda:ok("PLUG mp3 LIBSTATUS").startswith("cancelled:"))
+                ok("PLUG mp3 LIBSCAN")
+                wait("scan after release",lambda:"2 unchanged; 0 incomplete sources" in ok("PLUG mp3 LIBSTATUS"))
+                assert query(1)[0][-1]==2
+                print("NATIVE_SCAN_STALL=PASS",flush=True)
             # Simulate a vanished source (not a real NFS/CIFS hang).
             # The catalog is local and must stay readable, even after a failed
             # scan. Restore the directory to prove recovery without reimport.
