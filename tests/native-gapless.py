@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -14,7 +15,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
-parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled"),default="flac")
+parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd"),default="flac")
 args=parser.parse_args()
 vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
@@ -127,6 +128,51 @@ with log_path.open("w") as log:
             assert capture()[0]==output_counts[0]*4
             assert not (work/"music.db").exists()
             print("native disabled library service contract and classic PCM passed",flush=True)
+        elif args.mode=="large-osd":
+            # Only test metadata navigation. The synthetic entries are
+            # never played and exist solely in this disposable database.
+            with sqlite3.connect(work/"music.db") as db:
+                db.executemany(
+                    "INSERT INTO tracks(source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (("synthetic",f"{i:06d}.flac",f"Synthetic {i:06d}","AAA artist","AAA album","AAA artist",
+                      "Test",1,i+1,2026,1000,0,0) for i in range(100000)))
+                assert db.execute("SELECT count(*) FROM tracks").fetchone()[0]==100002
+            def rss_kib():
+                for line in Path(f"/proc/{process.pid}/status").read_text().splitlines():
+                    if line.startswith("VmRSS:"): return int(line.split()[1])
+                raise AssertionError("VmRSS missing")
+            def observed_key(key,title,selected,label):
+                start=time.monotonic()
+                ok("HITK "+key,250)
+                wait(label,lambda:osd(title,selected))
+                print(f"NATIVE_OSD_PERF {label} observed_ms={(time.monotonic()-start)*1000:.1f}",flush=True)
+            ok("PLUG mp3 MAIN",250)
+            wait("root",lambda:osd("MP3","Music library"))
+            observed_key("Ok","Music library","Artists","library_home")
+            ok("HITK Down",250); ok("HITK Down",250); ok("HITK Down",250)
+            wait("all tracks selection",lambda:osd("Music library","All tracks"))
+            before_rss=rss_kib()
+            observed_key("Ok","All tracks","Synthetic 000000","first_page_100k")
+            for page in range(1,6):
+                observed_key("Green","All tracks",f"Synthetic {page*100:06d}",f"page_{page+1}_100k")
+            for page in range(4,-1,-1):
+                observed_key("Red","All tracks",f"Synthetic {page*100:06d}",f"return_page_{page+1}_100k")
+            print(f"NATIVE_OSD_PERF rss_before_kib={before_rss} rss_after_kib={rss_kib()}",flush=True)
+            observed_key("Back","Music library","Artists","back_home")
+            ok("HITK Down",250); ok("HITK Down",250); ok("HITK Down",250)
+            wait("locked test selection",lambda:osd("Music library","All tracks"))
+            # The owner thread must remain responsive while SQLite cannot
+            # serve a worker's read, and old results must not replace Home.
+            with sqlite3.connect(work/"music.db",timeout=5) as locked:
+                locked.execute("BEGIN EXCLUSIVE")
+                observed_key("Ok","All tracks","","locked_catalog_open")
+                observed_key("Back","Music library","Artists","locked_catalog_back")
+                locked.rollback()
+            ok("HITK Down",250); ok("HITK Down",250); ok("HITK Down",250)
+            wait("recovery selection",lambda:osd("Music library","All tracks"))
+            observed_key("Ok","All tracks","Synthetic 000000","recovered_page")
+            print("NATIVE_OSD_100K=PASS",flush=True)
         elif args.mode=="services":
             assert int(ok("PLUG mp3testoutput MP3CAP")) & 511 == 511
             for check in range(1,9):
@@ -334,9 +380,9 @@ with log_path.open("w") as log:
         print(log_path.read_text(errors="replace")[-16000:],flush=True)
     assert process.returncode==0,process.returncode
 log_text=log_path.read_text(errors="replace")
-if args.mode!="disabled":
+if args.mode not in ("disabled","large-osd"):
     assert "using prefetched catalog decoder" in log_text,"next decoder was not prepared in time"
 if args.mode=="mp3":
     # Dedicated libmad run, not sndfile (which already trims MP3 padding).
     assert log_text.count("validated Xing/LAME audible samples=")>=2,log_text[-1000:]
-if args.mode!="disabled": print("native next catalog decoder prefetch verified",flush=True)
+if args.mode not in ("disabled","large-osd"): print("native next catalog decoder prefetch verified",flush=True)
