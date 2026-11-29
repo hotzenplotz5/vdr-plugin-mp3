@@ -303,7 +303,8 @@ Experimental online release covers (development, offline CI verified):
   changing files or upgrading old experimental assignments. Missing or
   stale assignments fall back without creating the enrichment DB. CAA
   cover requests still follow the existing cache and rate limit. Native
-  fixture CI for this integration is pending. Exact newly identified releases
+  fixture CI for this integration passed (including untagged cache hits and
+  local artwork precedence). Exact newly identified releases
   also retain optional MusicBrainz title/artist, release and original date,
   release-group ID, artist IDs, country, album type, labels, disc/track counts
   and retrieval time in the enrichment database (schema v2; explicit worker
@@ -317,8 +318,25 @@ Experimental online release covers (development, offline CI verified):
   authoritative; stale local evidence invalidates a candidate selection.
   The menu shows status and available supplemental metadata separately
   from the local track details. CI for the menu and manual selection is
-  pending. Explicit refresh of a known release, tagged-release enrichment,
-  runtime enable/disable and cover cache administration remain open. Active
+  pending. Blue explicitly refreshes metadata for a known tagged or assigned
+  release (LIBIDENTREFRESH <track-id>), never searches or changes an assignment.
+  A failed refresh leaves stored metadata unchanged. Red reads the saved
+  metadata of a tagged release when available; no implicit refresh occurs.
+
+  Setup -> Plugins -> mp3 -> Online music services enables/disables the
+  configured online features at runtime (save with OK). The CLI paths are
+  still required; this setting cannot opt in without them. LIBONLINE [ON|OFF]
+  exposes the same persisted control. Disabling cancels identification and
+  invalidates pending online artwork work cooperatively; previously displayed
+  artwork may remain until the next track/preview. Local artwork stays usable.
+  Yellow in plugin setup shows cache maintenance status; blue asks for
+  confirmation and clears existing online cover entries on a worker.
+  LIBCOVERCLEAR and LIBCOVERSTATUS expose the same maintenance job. Clear
+  deletes positive and negative cache rows, not the database file, local
+  artwork, catalog or assignments; freed SQLite pages are reusable, not
+  necessarily returned to the filesystem. Disable online services first if
+  the cache should remain empty; enabled requests may repopulate it. New
+  runtime controls and refresh CI pending. Active
   filesystem calls can still delay cancellation/shutdown. No new OSD or
   audio-thread network calls. No real-provider verification yet.
 
@@ -334,7 +352,8 @@ Experimental online release covers (development, offline CI verified):
   Conversion retains existing image dimension/format limits; no automatic
   remote artwork redistribution or source changes. Local playback works
   without network access. Real provider traffic, hardware/skin tests,
-  native setup toggle and untagged album matching remain unverified/open.
+  full native manual-selection flow and the new setup controls remain
+  unverified until the corresponding tests complete.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan
