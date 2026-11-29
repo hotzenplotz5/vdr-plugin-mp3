@@ -518,7 +518,20 @@ local to the service family, and payloads/row/image pointers are borrowed
 only until the callback returns. Stop cancels outstanding reads/artwork;
 there is no completion guarantee during shutdown. See service.h for
 statuses, flags and fields. Truncated catalog row identities must not be
-used for exact matching. Native catalog service-consumer tests passed in run 46232279728; the
-full workflow remains unverified because its final control event test failed.
+used for exact matching. Native catalog service-consumer tests and exact control event delivery
+passed in run 46235603093 (15/15 jobs).
 The implementation does not expose a remote HTTP endpoint or require
 VDR-Suite. Physical output and full gapless acceptance remain outstanding.
+
+
+Ubuntu / yaVDR development packages:
+-----------------------------------
+The optional catalog is enabled at build time in the Debian package,
+but not activated in a running VDR without the explicit --library-db
+argument. Both existing binary package names remain unchanged.
+The yaVDR packaging template is pinned in packaging/prepare-debian.py;
+the generated source is self-contained. See PACKAGING.md for source
+preparation, target ABI checks, artifacts and publication status.
+Noble and Resolute stock amd64 builds passed run 46236275108.
+Those packages are not approved for an installation with a different
+VDR ABI. No new daemon or VDR-Suite dependency is introduced.

@@ -4,6 +4,15 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Ubuntu development packaging (MP3-11, brought forward)
+
+- [6f23ca6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6f23ca6f793e314da122c33ada58fb40bc49ee49): installed VDR header directory support and Debian compiler/linker flags; adapted package build rules.
+- [89862f4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/89862f4a07d93806e67852cc6fe97441571125d4): reproducible snapshot source staging from the original checksum-pinned yaVDR 0.10.5-0yavdr0~focal Debian archive. Preserve original helpers, conffiles, attribution and split MP3/MPlayer packages; enable optional catalog build, retain runtime opt-in. Add state directory ownership, no database deletion, package service header and reference skin XML.
+- [f5ce7e7](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f5ce7e79a6eedcb03569e7312b6a8b30457b39e4): Noble/Resolute source package and binary build workflow, package contents and ELF dependencies checked. Run 46236275108 passed both distribution builds (amd64). Stock VDR ABI, not the target yaVDR 2.8.4 PPA.
+- [c8faa01](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c8faa0117a080ff03e56fa987b5bfcf4aa9b5c34): separate target PPA profile requiring actual 2.8.4 vdr-dev, isolated install/upgrade and configuration/state preservation tests; include source buildinfo in artifacts. Run 46236613613 pending at this writing.
+- Native service control test correction 0eb176b verified 15/15 in run 46235603093; actual event delivery and reentrant state passed. No production installation or Launchpad publication.
+
+
 ### 2026-11-29 — Native service API groundwork (MP3-9)
 
 - [0eb176b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/0eb176bf6721d7f58d1c620179653e836d4762f7): match exact event kind and mode in native seek/stop assertions. The previous wait [c5ce3fe](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c5ce3fe4374f9d437915b27c744cba11f3c16355) could match unrelated numeric fields. Full CI verification pending.
