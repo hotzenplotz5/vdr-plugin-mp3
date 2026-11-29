@@ -14,7 +14,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
-parser.add_argument("--mode",choices=("flac","mp3","mixed","clip"),default="flac")
+parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls"),default="flac")
 args=parser.parse_args()
 vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
@@ -30,11 +30,12 @@ for name in ("sources.conf", "channels.conf"):
     f"mp3.ReplayGainMode = {1 if args.mode=='clip' else 3}\n"
     "mp3.Only48kHz = 1\n"
     "mp3.AudioOutMode = 0\nmp3.AbortAtEOL = 1\nmp3.EnqueueSongs = 0\n"
-    "mp3.InitLoopMode = 0\nmp3.InitShuffleMode = 0\nmp3.KeepSelect = 0\n"
+    f"mp3.InitLoopMode = {1 if args.mode=='controls' else 0}\n"
+    "mp3.InitShuffleMode = 0\nmp3.KeepSelect = 0\n"
 )
 
 # A non-period-aligned split with nonzero samples on both sides.
-split, frames=96037,192173
+split, frames=(480037,960173) if args.mode=="controls" else (96037,192173)
 rates=(44100,32000) if args.mode=="mixed" else (48000,48000)
 counts=(split,frames-split)
 parts=[]
@@ -118,19 +119,45 @@ with log_path.open("w") as log:
         ok("HITK Down",250); ok("HITK Ok",250)
         wait("album",lambda:osd("Albums","Continuous"))
         ok("HITK Blue",250)
-        wait("continuous PCM",lambda:capture()[0]>=expected_bytes or command("PLUG mp3 CURR")[0]==550,40)
-        wait("end",lambda:command("PLUG mp3 CURR")[0]==550)
-        count,actual_hash,gap=capture()
-        assert count==expected_bytes,(args.mode,count,expected_bytes)
-        if args.mode=="flac": assert actual_hash==expected_hash,(actual_hash,expected_hash)
-        if args.mode=="clip":
-            peak,clipped=map(int,ok("PLUG mp3testoutput PCMPEAK").split())
-            assert abs(peak-round(30000*0.999/0.95))<=2 and clipped==0,(peak,clipped)
-            print(f"native peak-limited ReplayGain PCM peak {peak}, clipped {clipped} passed",flush=True)
-        # Synthetic packet timing only, not acoustic gaplessness. Allow
-        # normal runner scheduling jitter, but reject a stalled transition.
-        assert 0<=gap<250000,gap
-        print(f"native split {args.mode} transition passed: {count} bytes, boundary packet interval {gap} us",flush=True)
+        wait("first decoded PCM",lambda:capture()[0]>10000)
+        if args.mode=="controls":
+            def current(name):
+                code,filename=command("PLUG mp3 CURR")
+                return code==900 and filename.endswith(name)
+            def key(name):
+                ok("HITK "+name,250)
+            # A 10 second track leaves sufficient time for remote operations.
+            wait("part 1",lambda:current("part1.flac"))
+            key("Next"); wait("manual next",lambda:current("part2.flac"))
+            key("Prev"); wait("manual previous",lambda:current("part1.flac"))
+            # Jump display: set a position of 1 second using Red/Blue then
+            # digits and Play. Seek detection is test-sink DeviceClear.
+            before_clear=int(ok("PLUG mp3testoutput CLEARS"))
+            key("FastFwd")
+            wait("seek clears output",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before_clear)
+            # Verify loop wraps on natural EOF before toggling shuffle.
+            wait("second track after seek",lambda:current("part2.flac"),40)
+            wait("repeat wraps to first",lambda:current("part1.flac"),40)
+            # Green first toggles loop off, a second rapid Green enables
+            # shuffle. Check continued PCM and a live control, not an order
+            # assumption about the random shuffle.
+            key("Green"); key("Green")
+            before=capture()[0]
+            wait("shuffle playback continues",lambda:capture()[0]>before+10000)
+            key("Stop"); wait("stopped",lambda:command("PLUG mp3 CURR")[0]==550)
+            print("native catalog next, previous, seek, repeat, shuffle and stop passed",flush=True)
+        else:
+            wait("end",lambda:command("PLUG mp3 CURR")[0]==550,40)
+            count,actual_hash,gap=capture()
+            assert count==expected_bytes,(args.mode,count,expected_bytes)
+            if args.mode=="flac": assert actual_hash==expected_hash,(actual_hash,expected_hash)
+            if args.mode=="clip":
+                peak,clipped=map(int,ok("PLUG mp3testoutput PCMPEAK").split())
+                assert abs(peak-round(30000*0.999/0.95))<=2 and clipped==0,(peak,clipped)
+                print(f"native peak-limited ReplayGain PCM peak {peak}, clipped {clipped} passed",flush=True)
+            # Synthetic packet timing only, not acoustic gaplessness.
+            assert 0<=gap<250000,gap
+            print(f"native split {args.mode} transition passed: {count} bytes, boundary packet interval {gap} us",flush=True)
     finally:
         if process.poll() is None:
             process.terminate()

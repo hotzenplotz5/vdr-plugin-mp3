@@ -16,7 +16,7 @@
 static std::atomic<unsigned long long> pcmBytes{0};
 static std::atomic<unsigned long long> nonZeroPcmBytes{0};
 static std::atomic<unsigned long long> pcmEnergy{0};
-static std::atomic<unsigned> delayMs{0}, plays{0}, freezes{0};
+static std::atomic<unsigned> delayMs{0}, plays{0}, freezes{0}, clears{0};
 static std::atomic<unsigned long long> stillHash{0};
 static std::atomic<unsigned> stillCount{0};
 static std::atomic<int> stillWidth{0},stillHeight{0};
@@ -35,6 +35,7 @@ public:
   bool Flush(int) override { return true; }
   void Play(void) override { cDevice::Play(); ++plays; }
   void Freeze(void) override { cDevice::Freeze(); ++freezes; }
+  void Clear(void) override { cDevice::Clear(); ++clears; }
   int PlayVideo(const uchar *,int length) override { return length; }
   void StillPicture(const uchar *data,int length) override {
     std::uint64_t hash=14695981039346656037ULL;
@@ -125,6 +126,7 @@ public:
   cString SVDRPCommand(const char *command,const char *option,int &code) override {
     if(!strcasecmp(command,"OSD")) return status.Snapshot();
     if(!strcasecmp(command,"STILL")) return cString::sprintf("%u %llu %d %d",stillCount.load(),stillHash.load(),stillWidth.load(),stillHeight.load());
+    if(!strcasecmp(command,"CLEARS")) return cString::sprintf("%u",clears.load());
     if(!strcasecmp(command,"CONTROL")) return cString::sprintf("%u %u",plays.load(),freezes.load());
     if(!strcasecmp(command,"DELAY")) {
       const int ms=atoi(option);
