@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Native service contention and failure lifecycle (MP3-9/10)
+
+- [60788c6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/60788c6931b51cbe4226a4dd755e9b94ac302c7d): submit all four service request families and duplicate requests in a single native owner-thread dispatch; assert independent admission, BUSY/zero request ID for duplicates, exactly one completion per accepted request, missing-ID failures and local exclusive-SQLite-lock failures, then verify request slots recover with monotonically increasing IDs. Existing native test job only; CI pending. No provider ABI or production behavior change.
+
 ### 2026-11-29 — Native OSD dispatch latency (MP3-10)
 
 - [56a82c4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/56a82c4346417cc2dc0e4df810250da52abd7c45): use VDR's native NeedsFastResponse only for outstanding visible catalog queries; completion/cancellation restores normal input wait. Add opt-in native monotonic tracing of key entry, submission, worker execution, publication, main-thread delivery and menu display. No new polling loop or synthetic remote keys. Runtime verification pending.
