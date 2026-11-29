@@ -6,8 +6,13 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ### 2026-11-29 — Album identity matching (MB)
 
-- [39fff78](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/39fff781e259a942832f8fcec61210dc364cd187): separate versioned SQLite assignment store, manual precedence, stale local evidence detection, explicit correction/removal, reopen and foreign database fixtures; CI pending.
-- [2be573a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/2be573a61efc9baa195fd5e6c43982a3369196ef): fixed-origin MusicBrainz release search and lookup, bounded HTTPS/JSON with shared cover rate slot, cancellation and offline parsing/status fixtures; standalone only, CI pending.
+- [4f4e272](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4f4e27260b78d865a377f82fb02b5e4860d9115c): optional native identification worker and explicit SVDRP start/status/cancel; local tag precedence, opt-in build and separate database path. Native CI pending; no OSD or saved-ID artwork consumption yet.
+- [c79fb75](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c79fb7598fa79ffb689ca2b617d1a6b4a4ae3bc6): bounded catalog album adapter and fixtures; CI pending.
+- [fbde33c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fbde33c677b4001e6abc7b176131a2ea48d3cec5): fix C++11 lambda default argument in test after catalog build failure.
+- [d532aa6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d532aa619bd6336eb888089ce772ab261443df72): bounded identification orchestration, opt-in/tag/cache bypass, persisted exact matches, manual stale protection and offline fixtures; original test build failed, fix above.
+
+- [39fff78](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/39fff781e259a942832f8fcec61210dc364cd187): separate versioned SQLite assignment store, manual precedence, stale local evidence detection, explicit correction/removal, reopen and foreign database fixtures; MUSIC_ENRICHMENT=PASS verified in job 141499563014 (run 46311779715, 15/15 jobs successful).
+- [2be573a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/2be573a61efc9baa195fd5e6c43982a3369196ef): fixed-origin MusicBrainz release search and lookup, bounded HTTPS/JSON with shared cover rate slot, cancellation and offline parsing/status fixtures; standalone only, MUSIC_BRAINZ_POLICY=PASS verified in job 141499120211 (run 46311636166, 15/15 jobs successful).
 
 - [733d2fc](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/733d2fcd9e591f9300d3dbc44690f95f08f30590): pure deterministic release matcher, exact/likely/ambiguous/no-match/tagged states, track layout and compilation checks, ASCII and optional Unicode offline fixtures in the existing catalog CI job. At this revision no runtime lookup or enrichment database; both ASCII and Unicode matcher markers subsequently verified in catalog job 141498373992 (run 46311395671).
 
