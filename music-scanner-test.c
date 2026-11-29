@@ -54,8 +54,19 @@ int main() {
   assert(scanner.Scan("nas",root,counting,{},"probe-v2")==ScanResult::Complete);
   assert(audioProbes==4 && scanner.Stats().indexed==1);
   assert(c.Count(count) && count==1);
+  assert(c.SetFavorite(rows[0].id,true));
+  assert(c.EditPlaylist(mp3library::PlaylistEdit::Append,0,rows[0].id,"NAS mix"));
   assert(scanner.Scan("nas",root+"/missing",probe)==ScanResult::Unavailable);
   assert(c.Count(count) && count==1);
+  assert(c.List("nas","","","","",10,0,rows,nullptr,false,true) && rows.size()==1);
+  std::vector<mp3library::Group> playlists;
+  assert(c.Groups(mp3library::GroupKind::Playlist,"",10,0,playlists) && playlists.size()==1 && playlists[0].count==1);
+  // Failed traversal does not remove user state, even if the source is
+  // temporarily unavailable. A returning source reuses its track IDs.
+  const auto originalId=rows[0].id;
+  assert(scanner.Scan("nas",root,counting,{},"probe-v2")==ScanResult::Complete);
+  assert(c.List("nas","","","","",10,0,rows,nullptr,false,true) && rows.size()==1 && rows[0].id==originalId);
+  std::puts("missing source preserves catalog IDs, favorites and playlists");
   assert(scanner.Scan("nas",root,probe,[]{return true;})==ScanResult::Cancelled);
   assert(c.Count(count) && count==1);
   std::ofstream(root+"/album/02.flac")<<"audio";

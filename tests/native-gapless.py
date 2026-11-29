@@ -215,6 +215,41 @@ with log_path.open("w") as log:
             wait("append end",lambda:command("PLUG mp3 CURR")[0]==550,40)
             assert capture()[0]==expected_bytes,capture()
             print("native exact album playback and append to paused queue passed",flush=True)
+            # Simulate a vanished source (not a real NFS/CIFS hang).
+            # The catalog is local and must stay readable, even after a failed
+            # scan. Restore the directory to prove recovery without reimport.
+            edit(1,track=first,favorite=1)
+            missing_source=work/"audio-unavailable"
+            audio.rename(missing_source)
+            try:
+                assert ok("PLUG mp3testoutput MP3SCAN 1")=="0"
+                def scan_failed():
+                    return "1 incomplete sources" in ok("PLUG mp3 LIBSTATUS")
+                wait("unavailable source scan",scan_failed)
+                assert query(1)[0][-1]==2
+                values,rows=query(1,flags=2)
+                assert values[-1]==1 and rows[0].startswith(str(first)+",1,")
+                # No PCM must be output for a missing file. Playback service
+                # acceptance is queue admission, not successful decoding.
+                ok("PLUG mp3testoutput PCMCAPTURE 0")
+                async_request(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
+                def missing_finished():
+                    fields=list(map(int,ok("PLUG mp3testoutput MP3STATE").split("|",1)[0].split()))
+                    return fields[0]==0 and command("PLUG mp3 CURR")[0]==550
+                wait("missing track stops",missing_finished)
+                assert capture()[0]==0
+            finally:
+                missing_source.rename(audio)
+            assert ok("PLUG mp3testoutput MP3SCAN 1")=="0"
+            wait("restored source scan",lambda:"2 unchanged; 0 incomplete sources" in ok("PLUG mp3 LIBSTATUS"))
+            assert query(1,flags=2)[0][-1]==1
+            ok("PLUG mp3testoutput PCMCAPTURE 0")
+            async_request(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
+            wait("restored source PCM",lambda:capture()[0]>10000)
+            wait("restored source end",lambda:command("PLUG mp3 CURR")[0]==550)
+            assert capture()[0]==output_counts[0]*4
+            edit(1,track=first)
+            print("native missing source preserves catalog/favorite and restored playback passed",flush=True)
             flags,raw=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)
             assert flags=="1 1 1",flags
             events=[list(map(int,row.split(","))) for row in raw.split(";") if row]
