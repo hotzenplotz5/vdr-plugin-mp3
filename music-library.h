@@ -372,8 +372,7 @@ public:
     const std::string *filters[]={&source,&artist,&album,&genre,&folded};
     bool ok=true;
     for(int i=0;i<5 && ok;i++) ok=sqlite3_bind_text(s,i+1,filters[i]->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
-    if(ok) ok=sqlite3_bind_int(s,6,limit)==SQLITE_OK && sqlite3_bind_int(s,7,offset)==SQLITE_OK
-      ;
+    if(ok) ok=sqlite3_bind_int(s,6,limit)==SQLITE_OK && sqlite3_bind_int(s,7,offset)==SQLITE_OK;
     if(ok && albumArtist) ok=sqlite3_bind_text(s,8,albumArtist->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     if(ok && playlistId) ok=sqlite3_bind_int64(s,9,playlistId)==SQLITE_OK;
     if(ok && trackId) ok=sqlite3_bind_int64(s,10,trackId)==SQLITE_OK;

@@ -109,6 +109,8 @@ jobs:
           "$RUNNER_TEMP/music-worker-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-query-test.c -lsqlite3 -o "$RUNNER_TEMP/music-query-test"
           "$RUNNER_TEMP/music-query-test"
+          g++ -O2 -std=c++11 -Wall -Wextra -Werror -pedantic -pthread -DHAVE_MUSIC_UTF8PROC music-catalog-performance-test.c -lsqlite3 $(pkg-config --cflags --libs libutf8proc) -o "$RUNNER_TEMP/music-catalog-performance-test"
+          "$RUNNER_TEMP/music-catalog-performance-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-favorites-test.c -lsqlite3 -o "$RUNNER_TEMP/music-favorites-test"
           "$RUNNER_TEMP/music-favorites-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-path-test.c -o "$RUNNER_TEMP/music-path-test"
