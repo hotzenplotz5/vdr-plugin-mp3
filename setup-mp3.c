@@ -40,6 +40,9 @@ cMP3Setup::cMP3Setup(void)
 #ifdef HAVE_MUSIC_LIBRARY
   CoverMode = 2;
   ReplayGainMode = 0;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  OnlineEnabled = 1; // preserves existing explicit CLI opt-in
+#endif
 #endif
   MenuMode = 0;
   TargetLevel = DEFAULT_TARGET_LEVEL;

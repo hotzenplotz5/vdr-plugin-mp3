@@ -677,3 +677,6 @@ msgstr "Diese MusicBrainz-Veröffentlichung übernehmen?"
 
 msgid "Refresh metadata"
 msgstr "Metadaten aktualisieren"
+
+msgid "Setup.MP3$Online music services"
+msgstr "Online-Musikdienste"

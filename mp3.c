@@ -92,14 +92,29 @@ private:
   const char *cddb[3], *disp[2], *scan[3], *bgr[3];
   const char *aout[AUDIOOUTMODES];
   int amode, amodes[AUDIOOUTMODES];
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  bool onlineConfigured=false;
+  std::function<void()> applyOnline;
+#endif
 protected:
   virtual void Store(void);
 public:
-  cMenuSetupMP3(void);
+  cMenuSetupMP3(
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    bool configured,std::function<void()> apply
+#endif
+    );
   };
 
-cMenuSetupMP3::cMenuSetupMP3(void)
+cMenuSetupMP3::cMenuSetupMP3(
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    bool configured,std::function<void()> apply
+#endif
+    )
 {
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  onlineConfigured=configured;applyOnline=std::move(apply);
+#endif
   static const char allowed[] = { "abcdefghijklmnopqrstuvwxyz0123456789-_" };
   int numModes=0;
   aout[numModes]=trVDR("DVB"); amodes[numModes]=AUDIOOUTMODE_DVB; numModes++;
@@ -128,6 +143,9 @@ cMenuSetupMP3::cMenuSetupMP3(void)
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog cover resolution"), &data.CoverMode,3,coverModes));
   static const char *gainModes[]={tr("Legacy normalizer"),tr("ReplayGain track"),tr("ReplayGain album"),tr("disabled")};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Online music services"), &data.OnlineEnabled));
+#endif
 #endif
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial loop mode"),     &data.InitLoopMode));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial shuffle mode"),  &data.InitShuffleMode));
@@ -171,6 +189,10 @@ void cMenuSetupMP3::Store(void)
 #ifdef HAVE_MUSIC_LIBRARY
   SetupStore("CoverMode",        MP3Setup.CoverMode      );
   SetupStore("ReplayGainMode",   MP3Setup.ReplayGainMode );
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  SetupStore("OnlineEnabled", MP3Setup.OnlineEnabled);
+  if(applyOnline)applyOnline();
+#endif
 #endif
   SetupStore("MenuMode",         MP3Setup.MenuMode       );
   SetupStore("TargetLevel",      MP3Setup.TargetLevel    );
@@ -2328,6 +2350,10 @@ private:
   std::string libraryDb;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   std::string onlineCoverCache;
+  mp3library::Worker coverMaintenance;
+  bool OnlineConfigured() const;
+  void ApplyOnlineSettings();
+  bool ClearOnlineCovers();
 #endif
   mp3library::Worker libraryWorker;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
@@ -2391,6 +2417,9 @@ cPluginMp3::~cPluginMp3()
   serviceCatalog.Stop();
   libraryQuery.Stop();
   libraryWorker.Stop();
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  coverMaintenance.Stop();
+#endif
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   identificationWorker.Stop();
 #endif
@@ -2672,7 +2701,7 @@ bool cPluginMp3::StartLibraryScan(bool force)
 #ifdef HAVE_MUSIC_ONLINE_METADATA
 bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision,bool refresh)
 {
-  if(id<=0||libraryDb.empty()||enrichmentDb.empty()||enrichmentDb==libraryDb||
+  if(!MP3Setup.OnlineEnabled||id<=0||libraryDb.empty()||enrichmentDb.empty()||enrichmentDb==libraryDb||
      enrichmentDb==onlineCoverCache||cCharSetConv::SystemCharacterTable()) return false;
   std::vector<std::string> sources;
   for(cFileSource *src=MP3Sources.First();src;src=MP3Sources.Next(src))
@@ -2683,21 +2712,54 @@ bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id,bool review,const std
 }
 #endif
 
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+bool cPluginMp3::OnlineConfigured() const
+{
+  if(libraryDb.empty())return false;
+  if(!onlineCoverCache.empty()&&onlineCoverCache!=libraryDb)return true;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  if(!enrichmentDb.empty()&&enrichmentDb!=libraryDb&&enrichmentDb!=onlineCoverCache)return true;
+#endif
+  return false;
+}
+void cPluginMp3::ApplyOnlineSettings()
+{
+  const bool enabled=MP3Setup.OnlineEnabled&&OnlineConfigured();
+  const std::string covers=enabled&&onlineCoverCache!=libraryDb?onlineCoverCache:"";
+  libraryPreview.ConfigureOnlineCache(covers);
+  serviceArtwork.ConfigureOnlineCache(covers);
+  ConfigureReplayOnlineCache(covers);
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  const std::string assignments=enabled&&!covers.empty()&&enrichmentDb!=libraryDb&&
+    enrichmentDb!=onlineCoverCache?enrichmentDb:"";
+  libraryPreview.ConfigureAssignments(libraryDb,assignments);
+  serviceArtwork.ConfigureAssignments(libraryDb,assignments);
+  ConfigureReplayAssignments(libraryDb,assignments);
+  if(!enabled)identificationWorker.Cancel();
+#endif
+}
+bool cPluginMp3::ClearOnlineCovers()
+{
+  if(onlineCoverCache.empty()||onlineCoverCache==libraryDb)return false;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  if(onlineCoverCache==enrichmentDb)return false;
+#endif
+  const auto path=onlineCoverCache;
+  return coverMaintenance.Start([path](const std::atomic<bool> &cancel){
+    mp3library::Worker::Snapshot state;
+    if(cancel.load()){state.state=mp3library::Worker::State::Cancelled;return state;}
+    const bool ok=mp3library::OnlineCoverCache::ClearExisting(path);
+    state.state=ok?mp3library::Worker::State::Complete:mp3library::Worker::State::Failed;
+    state.detail=ok?"online cover entries cleared":"cache missing, busy or invalid";
+    return state;
+  });
+}
+#endif
+
 bool cPluginMp3::Start(void)
 {
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-  if(!onlineCoverCache.empty() && !libraryDb.empty() && onlineCoverCache!=libraryDb) {
-    libraryPreview.ConfigureOnlineCache(onlineCoverCache);
-    serviceArtwork.ConfigureOnlineCache(onlineCoverCache);
-    ConfigureReplayOnlineCache(onlineCoverCache);
-#ifdef HAVE_MUSIC_ONLINE_METADATA
-    if(!enrichmentDb.empty() && enrichmentDb!=libraryDb && enrichmentDb!=onlineCoverCache) {
-      libraryPreview.ConfigureAssignments(libraryDb,enrichmentDb);
-      serviceArtwork.ConfigureAssignments(libraryDb,enrichmentDb);
-      ConfigureReplayAssignments(libraryDb,enrichmentDb);
-    }
-#endif
-  }
+  ApplyOnlineSettings();
 #endif
 #ifdef HAVE_MUSIC_SKINDESIGNER
   if(!libraryDb.empty()) RegisterMusicSkin();
@@ -2713,6 +2775,9 @@ void cPluginMp3::Stop(void)
   serviceCatalog.Stop();
   libraryQuery.Stop();
   libraryWorker.Stop();
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  coverMaintenance.Stop();
+#endif
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   identificationWorker.Stop();
 #endif
@@ -2906,7 +2971,7 @@ cOsdObject *cPluginMp3::MainMenuAction(void)
   if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()){
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     MusicOnlineActions online;
-    if(!enrichmentDb.empty()&&enrichmentDb!=libraryDb&&enrichmentDb!=onlineCoverCache){
+    if(MP3Setup.OnlineEnabled&&!enrichmentDb.empty()&&enrichmentDb!=libraryDb&&enrichmentDb!=onlineCoverCache){
       online.worker=&identificationWorker;
       online.start=[this](sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision,bool refresh){return StartAlbumIdentification(id,review,selection,revision,refresh);};
     }
@@ -2924,7 +2989,11 @@ cOsdObject *cPluginMp3::MainMenuAction(void)
 
 cMenuSetupPage *cPluginMp3::SetupMenu(void)
 {
-  return new cMenuSetupMP3;
+  return new cMenuSetupMP3(
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    OnlineConfigured(),[this]{ApplyOnlineSettings();}
+#endif
+    );
 }
 
 bool cPluginMp3::SetupParse(const char *Name, const char *Value)
@@ -2941,6 +3010,9 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
     const int mode=atoi(Value);
     MP3Setup.CoverMode=(mode>=0 && mode<=2)?mode:2;
   }
+  #ifdef HAVE_MUSIC_ONLINE_COVERS
+  else if (!strcasecmp(Name, "OnlineEnabled")) MP3Setup.OnlineEnabled=atoi(Value)!=0;
+  #endif
   else if (!strcasecmp(Name, "ReplayGainMode")) {
     const int mode=atoi(Value);
     MP3Setup.ReplayGainMode=(mode>=0 && mode<=3)?mode:0;
@@ -3155,6 +3227,14 @@ const char **cPluginMp3::SVDRPHelpPages(void)
     "    Show the current catalog scan state.",
     "LIBCANCEL\n"
     "    Request cancellation of the current catalog scan.",
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    "LIBONLINE [ON|OFF]\n"
+    "    Show or change the runtime online opt-in (configured paths required).",
+    "LIBCOVERCLEAR\n"
+    "    Clear existing online cover cache entries asynchronously.",
+    "LIBCOVERSTATUS\n"
+    "    Show the cover cache maintenance state.",
+#endif
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     "LIBIDENTIFY <track-id>\n"
     "    Start explicit online album identification for a catalog track.",
@@ -3174,9 +3254,39 @@ const char **cPluginMp3::SVDRPHelpPages(void)
 cString cPluginMp3::SVDRPCommand(const char *Command, const char *Option, int &ReplyCode)
 {
 #ifdef HAVE_MUSIC_LIBRARY
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  if(!strcasecmp(Command,"LIBONLINE")){
+    if(!OnlineConfigured()){ReplyCode=550;return "Online services not configured";}
+    if(Option&&*Option){
+      if(strcasecmp(Option,"ON")&&strcasecmp(Option,"OFF")){ReplyCode=501;return "Expected ON or OFF";}
+      MP3Setup.OnlineEnabled=!strcasecmp(Option,"ON");
+      SetupStore("OnlineEnabled",MP3Setup.OnlineEnabled);
+      ApplyOnlineSettings();
+    }
+    return MP3Setup.OnlineEnabled?"enabled":"disabled";
+  }
+  if(!strcasecmp(Command,"LIBCOVERCLEAR")||!strcasecmp(Command,"LIBCOVERSTATUS")){
+    if(Option&&*Option){ReplyCode=501;return "Unexpected arguments";}
+    if(onlineCoverCache.empty()||onlineCoverCache==libraryDb){ReplyCode=550;return "Online cover cache not configured";}
+    if(!strcasecmp(Command,"LIBCOVERCLEAR")){
+      if(ClearOnlineCovers())return "Cover cache clear started";
+      ReplyCode=550;return "Cover cache clear not started";
+    }
+    const auto status=coverMaintenance.Status();
+    const char *state="unknown";
+    switch(status.state){
+      case mp3library::Worker::State::Idle:state="idle";break;
+      case mp3library::Worker::State::Running:state="running";break;
+      case mp3library::Worker::State::Complete:state="complete";break;
+      case mp3library::Worker::State::Cancelled:state="cancelled";break;
+      case mp3library::Worker::State::Failed:state="failed";break;
+    }
+    return cString::sprintf("%s: %s",state,status.detail.c_str());
+  }
+#endif
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   if(!strcasecmp(Command,"LIBIDENTIFY")||!strcasecmp(Command,"LIBIDENTREFRESH")||!strcasecmp(Command,"LIBIDENTSTATUS")||!strcasecmp(Command,"LIBIDENTCANCEL")){
-    if(enrichmentDb.empty()||libraryDb.empty()||enrichmentDb==libraryDb||enrichmentDb==onlineCoverCache){
+    if(!MP3Setup.OnlineEnabled||enrichmentDb.empty()||libraryDb.empty()||enrichmentDb==libraryDb||enrichmentDb==onlineCoverCache){
       ReplyCode=550;return "Online album identification not enabled";
     }
     if(!strcasecmp(Command,"LIBIDENTIFY")||!strcasecmp(Command,"LIBIDENTREFRESH")){

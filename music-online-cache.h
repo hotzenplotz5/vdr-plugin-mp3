@@ -73,6 +73,23 @@ public:
     ready=Exec("PRAGMA journal_mode=DELETE; PRAGMA max_page_count=20000;");
     return ready;
   }
+  // Explicit maintenance: never create a file or touch another DB schema.
+  // Delete only cache rows (including negative entries); retain reusable pages.
+  static bool ClearExisting(const std::string &path) {
+    if(path.empty())return false;
+    OnlineCoverCache cache;
+    if(sqlite3_open_v2(path.c_str(),&cache.db,SQLITE_OPEN_READWRITE|SQLITE_OPEN_PRIVATECACHE,nullptr)!=SQLITE_OK)return false;
+    if(sqlite3_busy_timeout(cache.db,100)!=SQLITE_OK||!cache.Exec("BEGIN IMMEDIATE"))return false;
+    bool ok=false;
+    {
+      Statement id;
+      ok=id.Prepare(cache.db,"PRAGMA application_id")&&sqlite3_step(id.s)==SQLITE_ROW&&
+        sqlite3_column_int(id.s,0)==0x4d503343;
+    }
+    if(ok)ok=cache.Exec("DELETE FROM caa_front500_v1");
+    if(ok&&cache.Exec("COMMIT"))return true;
+    cache.Exec("ROLLBACK");return false;
+  }
   OnlineCoverStatus Get(const std::string &mbid,Artwork &out,std::int64_t now) {
     out=Artwork();
     const auto id=NormalizeReleaseMbid(mbid);

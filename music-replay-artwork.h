@@ -84,6 +84,7 @@ class ReplayArtworkWorker {
     std::string root,relative,fallback;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
     std::string onlineCache;
+    std::uint64_t onlineRevision=0;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     std::string catalogPath,assignmentPath,source;
 #endif
@@ -101,6 +102,7 @@ class ReplayArtworkWorker {
   Request pending;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   std::string onlineCache;
+  std::atomic<std::uint64_t> onlineRevision{0};
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   std::string catalogPath,assignmentPath;
 #endif
@@ -251,27 +253,29 @@ class ReplayArtworkWorker {
         bool found=realpath(request.root.c_str(),actual) && request.root==actual &&
                    ReadArtwork(request.root,request.relative,art);
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-        if(!found && !request.onlineCache.empty() && Current(request.id)) {
+        auto onlineCurrent=[&]{return Current(request.id)&&request.onlineRevision==onlineRevision.load();};
+        bool onlineFound=false;
+        if(!found && !request.onlineCache.empty() && onlineCurrent()) {
           std::string dir,name;
           if(SplitTrackPath(request.relative,dir,name)) {
             const auto path=ArtworkJoin(request.root,request.relative);
             if(ArtworkRegular(path)) {
               auto release=ReadMusicReleaseMbid(path);
 #ifdef HAVE_MUSIC_ONLINE_METADATA
-              if(release.empty() && Current(request.id) && !request.assignmentPath.empty()) {
+              if(release.empty() && onlineCurrent() && !request.assignmentPath.empty()) {
                 // Malformed/conflicting explicit tags must not fall through.
                 TagLib::FileRef ref(path.c_str(),false);
                 if(!ref.isNull() && ref.file() && ref.file()->isValid() &&
                    ref.file()->properties().value("MUSICBRAINZ_ALBUMID").size()==0)
                   release=SavedAlbumRelease(request.catalogPath,request.assignmentPath,
-                    request.source,request.root,request.relative,[&]{return !Current(request.id);});
+                    request.source,request.root,request.relative,[&]{return !onlineCurrent();});
               }
 #endif
-              if(!release.empty() && Current(request.id)) {
+              if(!release.empty() && onlineCurrent()) {
                 OnlineCoverCache cache;
                 if(cache.Open(request.onlineCache)) {
-                  found=ResolveOnlineCover(true,cache,release,art,std::time(nullptr),CoverHttps::Fetch,
-                    [&]{return !Current(request.id);})==OnlineCoverStatus::Found;
+                  found=onlineFound=ResolveOnlineCover(true,cache,release,art,std::time(nullptr),CoverHttps::Fetch,
+                    [&]{return !onlineCurrent();})==OnlineCoverStatus::Found;
                 }
               }
             }
@@ -305,7 +309,13 @@ class ReplayArtworkWorker {
           output.clear();
           return false;
         };
-        const bool rendered=found && render(art);
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+        if(onlineFound&&!onlineCurrent())found=false;
+#endif
+        bool rendered=found && render(art);
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+        if(onlineFound&&!onlineCurrent()){output.clear();rendered=false;result.cacheHit=false;}
+#endif
         if(!rendered && !request.fallback.empty() && Current(request.id)) {
           Artwork fallback;
           if(realpath(request.fallback.c_str(),actual) &&
@@ -333,7 +343,7 @@ class ReplayArtworkWorker {
     if(++next==0) ++next;
     pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.preview=preview; pending.publish=publish;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-    pending.onlineCache=onlineCache;
+    pending.onlineCache=onlineCache; pending.onlineRevision=onlineRevision.load();
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     pending.catalogPath=catalogPath; pending.assignmentPath=assignmentPath; pending.source=source;
 #endif
@@ -348,13 +358,15 @@ public:
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   void ConfigureOnlineCache(const std::string &path) {
     std::lock_guard<std::mutex> lock(mutex);
-    onlineCache=path;
+    if(onlineCache!=path){onlineCache=path;onlineRevision.fetch_add(1);}
   }
 #endif
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   void ConfigureAssignments(const std::string &catalog,const std::string &assignments) {
     std::lock_guard<std::mutex> lock(mutex);
-    catalogPath=catalog; assignmentPath=assignments;
+    if(catalogPath!=catalog||assignmentPath!=assignments){
+      catalogPath=catalog; assignmentPath=assignments;onlineRevision.fetch_add(1);
+    }
   }
 #endif
   ~ReplayArtworkWorker() { Stop(); }

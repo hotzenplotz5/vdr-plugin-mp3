@@ -53,6 +53,9 @@ public:
 #ifdef HAVE_MUSIC_LIBRARY
   int CoverMode; // 0=SD, 1=HD, 2=Full HD
   int ReplayGainMode; // 0=legacy, 1=track, 2=album, 3=off (catalog only)
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  int OnlineEnabled; // only effective with explicit CLI paths
+#endif
 #endif
   int MenuMode;
   int TargetLevel;
