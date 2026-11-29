@@ -199,7 +199,7 @@ jobs:
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-gapless"
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-mixed-rates" --mode mixed
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-peak-gain" --mode clip
-          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-controls" --mode controls
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-services" --mode services
 
       - name: Reopen native cache and catalog without regenerating fixtures
         run: |
@@ -215,3 +215,7 @@ jobs:
           cp "$RUNNER_TEMP/plugin-lib/libvdr-mp3testoutput.so.14" "$RUNNER_TEMP/specialized-lib/"
           python3 tests/native-smoke.py "$vdrdir" "$RUNNER_TEMP/specialized-lib" "$RUNNER_TEMP/native-specialized" --specialized
           python3 tests/native-gapless.py "$vdrdir" "$RUNNER_TEMP/specialized-lib" "$RUNNER_TEMP/native-mp3-gapless" --mode mp3
+      - name: Exercise native catalog playback controls via versioned services
+        run: |
+          set -euo pipefail
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-controls" --mode controls

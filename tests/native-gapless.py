@@ -14,7 +14,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
-parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls"),default="flac")
+parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services"),default="flac")
 args=parser.parse_args()
 vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
@@ -112,67 +112,132 @@ with log_path.open("w") as log:
         wait("scan",lambda:"2 indexed" in ok("PLUG mp3 LIBSTATUS"))
         ok("PLUG mp3testoutput DELAY 5")
         ok(f"PLUG mp3testoutput PCMCAPTURE {output_counts[0]*4}")
-        ok("PLUG mp3 MAIN",250)
-        wait("root",lambda:osd("MP3","Music library"))
-        ok("HITK Ok",250)
-        wait("home",lambda:osd("Music library","Artists"))
-        ok("HITK Down",250); ok("HITK Ok",250)
-        wait("album",lambda:osd("Albums","Continuous"))
-        ok("HITK Blue",250)
-        wait("first decoded PCM",lambda:capture()[0]>10000)
-        if args.mode=="controls":
-            assert int(ok("PLUG mp3testoutput MP3CAP")) & 15 == 15
-            def state():
-                fields,name=ok("PLUG mp3testoutput MP3STATE").split("|",1)
-                return list(map(int,fields.split())),name
-            def control(action,value=0):
-                assert ok(f"PLUG mp3testoutput MP3CMD {action} {value}")=="0"
-            def current(name):
-                fields,filename=state()
-                return fields[0]==2 and fields[1]>0 and filename.endswith(name)
-            # The queue selection can change before the decoder has started.
-            # Observe actual Track events, not CURR (selected queue row).
-            wait("part 1 started",lambda:current("part1.flac"))
-            control(4); wait("manual next started",lambda:current("part2.flac"))
-            control(5); wait("manual previous started",lambda:current("part1.flac"))
-            before=capture()[0]
-            wait("new part 1 PCM",lambda:capture()[0]>before+20000)
-            control(2); wait("paused",lambda:state()[0][0]==3)
-            paused=capture()[0]
-            time.sleep(0.25)
-            assert capture()[0]==paused
-            control(1); wait("resumed",lambda:state()[0][0]==2)
-            before_clear=int(ok("PLUG mp3testoutput CLEARS"))
-            control(6,1)
-            wait("seek clears output",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before_clear)
-            wait("seek event",lambda:"4,2," in ok("PLUG mp3testoutput MP3EVENTS"))
-            wait("second track after seek",lambda:current("part2.flac"),40)
-            wait("repeat wraps to first",lambda:current("part1.flac"),40)
-            control(7,0); wait("loop off",lambda:state()[0][4]==0)
-            control(8,1); wait("shuffle on",lambda:state()[0][5]==1)
-            before=capture()[0]
-            wait("shuffle playback continues",lambda:capture()[0]>before+10000)
-            control(3); wait("stopped",lambda:state()[0][0]==0)
+        if args.mode=="services":
+            assert int(ok("PLUG mp3testoutput MP3CAP")) & 127 == 127
+            def async_request(command,result_command,expected_count=None):
+                request,status=map(int,ok("PLUG mp3testoutput "+command).split())
+                assert request>0 and status==0,(request,status,command)
+                def completed():
+                    return ok("PLUG mp3testoutput "+result_command).startswith(str(request)+" ")
+                wait("async "+command,completed)
+                result=ok("PLUG mp3testoutput "+result_command)
+                header,*rows=result.split("|")
+                values=list(map(int,header.split()))
+                assert values[:2]==[request,0],result
+                if expected_count is not None: assert values[-1]==expected_count,result
+                return values,rows
+            def query(kind,limit=128,offset=0,flags=0,playlist=0,search=""):
+                return async_request(f"MP3QUERY {kind} {limit} {offset} {flags} {playlist} {search}","MP3QUERYRESULT")
+            def edit(kind,track=0,playlist=0,favorite=0,name=""):
+                return async_request(f"MP3EDIT {kind} {track} {playlist} {favorite} {name}","MP3EDITRESULT")
+            values,rows=query(1,1,search="Part")
+            assert values[-1]==1 and values[2]&16, (values,rows)
+            first=int(rows[0].split(",")[0])
+            values,rows=query(1,1,1,search="Part")
+            second=int(rows[0].split(",")[0])
+            assert first>0 and second>0 and first!=second and not values[2]&16
+            assert query(2)[0][-1]==1
+            assert query(3)[0][-1]==1
+            assert query(4)[0][-1]==0
+            edit(1,track=first,favorite=1)
+            values,rows=query(1,flags=2)
+            assert values[-1]==1 and rows[0].startswith(str(first)+",1,")
+            edit(2,name="Service playlist")
+            edit(3,track=first,name="Service playlist")
+            edit(3,track=second,name="Service playlist")
+            values,rows=query(5)
+            playlist=int(rows[0].split(",")[0])
+            assert playlist>0 and values[-1]==1
+            assert query(1,playlist=playlist)[0][-1]==2
+            edit(8,track=first,playlist=playlist)
+            values,rows=query(1,playlist=playlist)
+            assert [int(row.split(",")[0]) for row in rows]==[second,first]
+            # A named playlist is played via catalog identity, no OSD opened.
+            async_request(f"MP3CATPLAY 3 {playlist} 0","MP3CATPLAYRESULT",2)
+            wait("service audio",lambda:capture()[0]>10000)
+            wait("service end",lambda:command("PLUG mp3 CURR")[0]==550)
+            assert capture()[0]==expected_bytes,capture()
+            edit(4,track=first,playlist=playlist)
+            assert query(1,playlist=playlist)[0][-1]==1
+            edit(5,playlist=playlist,name="Renamed playlist")
+            assert query(5)[1][0].endswith(",Renamed playlist")
+            edit(6,playlist=playlist)
+            assert query(5)[0][-1]==0
+            edit(1,track=first)
+            assert query(1,flags=2)[0][-1]==0
+            ok("PLUG mp3testoutput PCMCAPTURE 0")
+            async_request(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
+            wait("single track PCM",lambda:capture()[0]>10000)
+            wait("single track end",lambda:command("PLUG mp3 CURR")[0]==550)
+            assert capture()[0]==output_counts[0]*4
             flags,raw=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)
             assert flags=="1 1 1",flags
             events=[list(map(int,row.split(","))) for row in raw.split(";") if row]
-            assert {1,2,3,4,5}.issubset({e[0] for e in events}),events
-            assert any(e[0]==5 and e[4]==2 for e in events),events
-            assert any(e[0]==1 and e[1]==3 for e in events),events
-            assert any(e[0]==1 and e[1]==0 for e in events),events
-            print("native catalog controls and OSD-independent v1 event delivery/reentrant state passed",flush=True)
+            assert any(e[0]==6 for e in events)
+            assert {first,second}.issubset({e[2] for e in events if e[0]==2})
+            print("native async catalog paging, favorites, playlist edits, identity playback and events without OSD passed",flush=True)
         else:
-            wait("end",lambda:command("PLUG mp3 CURR")[0]==550,40)
-            count,actual_hash,gap=capture()
-            assert count==expected_bytes,(args.mode,count,expected_bytes)
-            if args.mode=="flac": assert actual_hash==expected_hash,(actual_hash,expected_hash)
-            if args.mode=="clip":
-                peak,clipped=map(int,ok("PLUG mp3testoutput PCMPEAK").split())
-                assert abs(peak-round(30000*0.999/0.95))<=2 and clipped==0,(peak,clipped)
-                print(f"native peak-limited ReplayGain PCM peak {peak}, clipped {clipped} passed",flush=True)
-            # Synthetic packet timing only, not acoustic gaplessness.
-            assert 0<=gap<250000,gap
-            print(f"native split {args.mode} transition passed: {count} bytes, boundary packet interval {gap} us",flush=True)
+            ok("PLUG mp3 MAIN",250)
+            wait("root",lambda:osd("MP3","Music library"))
+            ok("HITK Ok",250)
+            wait("home",lambda:osd("Music library","Artists"))
+            ok("HITK Down",250); ok("HITK Ok",250)
+            wait("album",lambda:osd("Albums","Continuous"))
+            ok("HITK Blue",250)
+            wait("first decoded PCM",lambda:capture()[0]>10000)
+            if args.mode=="controls":
+                assert int(ok("PLUG mp3testoutput MP3CAP")) & 15 == 15
+                def state():
+                    fields,name=ok("PLUG mp3testoutput MP3STATE").split("|",1)
+                    return list(map(int,fields.split())),name
+                def control(action,value=0):
+                    assert ok(f"PLUG mp3testoutput MP3CMD {action} {value}")=="0"
+                def current(name):
+                    fields,filename=state()
+                    return fields[0]==2 and fields[1]>0 and filename.endswith(name)
+                # The queue selection can change before the decoder has started.
+                # Observe actual Track events, not CURR (selected queue row).
+                wait("part 1 started",lambda:current("part1.flac"))
+                control(4); wait("manual next started",lambda:current("part2.flac"))
+                control(5); wait("manual previous started",lambda:current("part1.flac"))
+                before=capture()[0]
+                wait("new part 1 PCM",lambda:capture()[0]>before+20000)
+                control(2); wait("paused",lambda:state()[0][0]==3)
+                paused=capture()[0]
+                time.sleep(0.25)
+                assert capture()[0]==paused
+                control(1); wait("resumed",lambda:state()[0][0]==2)
+                before_clear=int(ok("PLUG mp3testoutput CLEARS"))
+                control(6,1)
+                wait("seek clears output",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before_clear)
+                wait("seek event",lambda:"4,2," in ok("PLUG mp3testoutput MP3EVENTS"))
+                wait("second track after seek",lambda:current("part2.flac"),40)
+                wait("repeat wraps to first",lambda:current("part1.flac"),40)
+                control(7,0); wait("loop off",lambda:state()[0][4]==0)
+                control(8,1); wait("shuffle on",lambda:state()[0][5]==1)
+                before=capture()[0]
+                wait("shuffle playback continues",lambda:capture()[0]>before+10000)
+                control(3); wait("stopped",lambda:state()[0][0]==0)
+                flags,raw=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)
+                assert flags=="1 1 1",flags
+                events=[list(map(int,row.split(","))) for row in raw.split(";") if row]
+                assert {1,2,3,4,5}.issubset({e[0] for e in events}),events
+                assert any(e[0]==5 and e[4]==2 for e in events),events
+                assert any(e[0]==1 and e[1]==3 for e in events),events
+                assert any(e[0]==1 and e[1]==0 for e in events),events
+                print("native catalog controls and OSD-independent v1 event delivery/reentrant state passed",flush=True)
+            else:
+                wait("end",lambda:command("PLUG mp3 CURR")[0]==550,40)
+                count,actual_hash,gap=capture()
+                assert count==expected_bytes,(args.mode,count,expected_bytes)
+                if args.mode=="flac": assert actual_hash==expected_hash,(actual_hash,expected_hash)
+                if args.mode=="clip":
+                    peak,clipped=map(int,ok("PLUG mp3testoutput PCMPEAK").split())
+                    assert abs(peak-round(30000*0.999/0.95))<=2 and clipped==0,(peak,clipped)
+                    print(f"native peak-limited ReplayGain PCM peak {peak}, clipped {clipped} passed",flush=True)
+                # Synthetic packet timing only, not acoustic gaplessness.
+                assert 0<=gap<250000,gap
+                print(f"native split {args.mode} transition passed: {count} bytes, boundary packet interval {gap} us",flush=True)
     finally:
         if process.poll() is None:
             process.terminate()

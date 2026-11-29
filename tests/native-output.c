@@ -121,6 +121,7 @@ class cPluginTestOutput : public cPlugin {
   cTestMenuStatus status;
   std::vector<MP3EventV1> events;
   bool eventThreadOk=true, sequenceOk=true, reentrantOk=true;
+  std::string queryResult,playResult,editResult;
 public:
   const char *Version(void) override { return "0.1"; }
   const char *Description(void) override { return "CI audio sink, not a real output plugin"; }
@@ -129,6 +130,34 @@ public:
     return true;
   }
   bool Service(const char *id,void *data) override {
+    if(!strcmp(id,"MP3-CatalogResult-v1")) {
+      if(!data) return true;
+      const auto &r=*static_cast<const MP3CatalogResultV1*>(data);
+      if(r.size!=sizeof(r) || (r.count && !r.rows)) return false;
+      eventThreadOk=eventThreadOk && cThread::IsMainThread();
+      queryResult=std::to_string(r.requestId)+" "+std::to_string(r.status)+" "+std::to_string(r.flags)+" "+std::to_string(r.count);
+      for(unsigned i=0;i<r.count;++i) {
+        const auto &row=r.rows[i];
+        queryResult+="|"+std::to_string(row.id)+","+std::to_string(row.favorite)+","+std::to_string(row.count)+","+row.title;
+      }
+      return true;
+    }
+    if(!strcmp(id,"MP3-CatalogPlayResult-v1")) {
+      if(!data) return true;
+      const auto &r=*static_cast<const MP3CatalogPlayResultV1*>(data);
+      if(r.size!=sizeof(r)) return false;
+      eventThreadOk=eventThreadOk && cThread::IsMainThread();
+      playResult=std::to_string(r.requestId)+" "+std::to_string(r.status)+" "+std::to_string(r.count);
+      return true;
+    }
+    if(!strcmp(id,"MP3-CatalogEditResult-v1")) {
+      if(!data) return true;
+      const auto &r=*static_cast<const MP3CatalogEditResultV1*>(data);
+      if(r.size!=sizeof(r)) return false;
+      eventThreadOk=eventThreadOk && cThread::IsMainThread();
+      editResult=std::to_string(r.requestId)+" "+std::to_string(r.status);
+      return true;
+    }
     if(strcmp(id,"MP3-Event-v1")) return false;
     if(!data) return true;
     const auto &e=*static_cast<const MP3EventV1*>(data);
@@ -160,6 +189,39 @@ public:
       if(!(in>>c.action>>c.seconds) || !mp3 || !mp3->Service("MP3-PlaybackControl-v1",&c)) { code=550; return "Unavailable"; }
       return cString::sprintf("%u",c.result);
     }
+    if(!strcasecmp(command,"MP3QUERY")) {
+      MP3CatalogQueryV1 q{}; q.size=sizeof(q);
+      std::istringstream in(option?option:"");
+      std::string search;
+      if(!(in>>q.kind>>q.limit>>q.offset>>q.flags>>q.playlistId)) { code=501; return "Bad query"; }
+      std::getline(in>>std::ws,search);
+      strn0cpy(q.search,search.c_str(),sizeof(q.search));
+      queryResult.clear();
+      if(!mp3 || !mp3->Service("MP3-CatalogQuery-v1",&q)) { code=550; return "Unavailable"; }
+      return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
+    }
+    if(!strcasecmp(command,"MP3QUERYRESULT")) return queryResult.empty()?"pending":queryResult.c_str();
+    if(!strcasecmp(command,"MP3CATPLAY")) {
+      MP3CatalogPlayV1 q{}; q.size=sizeof(q);
+      std::istringstream in(option?option:"");
+      if(!(in>>q.kind>>q.id>>q.enqueue)) { code=501; return "Bad play"; }
+      playResult.clear();
+      if(!mp3 || !mp3->Service("MP3-CatalogPlay-v1",&q)) { code=550; return "Unavailable"; }
+      return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
+    }
+    if(!strcasecmp(command,"MP3CATPLAYRESULT")) return playResult.empty()?"pending":playResult.c_str();
+    if(!strcasecmp(command,"MP3EDIT")) {
+      MP3CatalogEditV1 q{}; q.size=sizeof(q);
+      std::istringstream in(option?option:"");
+      std::string name;
+      if(!(in>>q.kind>>q.trackId>>q.playlistId>>q.favorite)) { code=501; return "Bad edit"; }
+      std::getline(in>>std::ws,name);
+      strn0cpy(q.name,name.c_str(),sizeof(q.name));
+      editResult.clear();
+      if(!mp3 || !mp3->Service("MP3-CatalogEdit-v1",&q)) { code=550; return "Unavailable"; }
+      return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
+    }
+    if(!strcasecmp(command,"MP3EDITRESULT")) return editResult.empty()?"pending":editResult.c_str();
     if(!strcasecmp(command,"MP3EVENTS")) {
       std::string result;
       for(const auto &e:events) {
