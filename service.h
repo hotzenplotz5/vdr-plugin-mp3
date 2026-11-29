@@ -42,7 +42,7 @@ struct MPlayerServiceData {
 // Initialize size to sizeof(struct). A null Data pointer is a feature probe.
 enum MP3CapabilityV1 {
   MP3_CAP_PLAYBACK_STATE=1, MP3_CAP_PLAYBACK_CONTROL=2,
-  MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8
+  MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -87,6 +87,46 @@ struct MP3PlaybackControlV1 {
 struct MP3EventV1 {
   uint32_t size, kind;
   MP3PlaybackStateV1 state;
+};
+
+// Asynchronous catalog API. Submit on the main thread; one independent
+// service request can be outstanding. Results arrive as a broadcast, not a
+// polling endpoint. Copy result rows inside the callback. Request and result
+// strings are UTF-8, NUL terminated; long display values may be truncated.
+// Use exact source/album/albumArtist identities, not display truncations.
+enum MP3CatalogKindV1 {
+  MP3_CATALOG_TRACKS=1, MP3_CATALOG_ARTISTS=2, MP3_CATALOG_ALBUMS=3,
+  MP3_CATALOG_GENRES=4, MP3_CATALOG_PLAYLISTS=5
+};
+enum MP3CatalogStatusV1 {
+  MP3_CATALOG_ACCEPTED=0, MP3_CATALOG_DISABLED=1, MP3_CATALOG_INVALID=2,
+  MP3_CATALOG_BUSY=3, MP3_CATALOG_WRONG_THREAD=4, MP3_CATALOG_FAILED=5
+};
+enum MP3CatalogFlagsV1 {
+  MP3_CATALOG_EXACT_ALBUM_ARTIST=1, MP3_CATALOG_FAVORITES_ONLY=2,
+  MP3_CATALOG_SUPPORTS_FAVORITES=4, MP3_CATALOG_SUPPORTS_PLAYLISTS=8,
+  MP3_CATALOG_MORE=16, MP3_CATALOG_TRUNCATED=32
+};
+struct MP3CatalogQueryV1 {
+  uint32_t size, kind, flags, limit, offset;
+  int64_t playlistId;
+  char source[4096], artist[1024], album[1024], albumArtist[1024], genre[1024], search[1024];
+  uint64_t requestId; // set by provider only on acceptance
+  uint32_t status;
+};
+struct MP3CatalogRowV1 {
+  int64_t id, durationMs, count;
+  uint32_t flags, favorite;
+  int32_t disc, number, year;
+  char source[4096], path[4096], title[1024], artist[1024], album[1024], albumArtist[1024], genre[1024];
+};
+// MP3-CatalogResult-v1: main-thread broadcast; rows owned by provider
+// and valid only during the synchronous service call.
+struct MP3CatalogResultV1 {
+  uint32_t size, kind, status, flags, count;
+  uint64_t requestId;
+  const MP3CatalogRowV1 *rows;
+  char error[256];
 };
 
 #endif //___SERVICE_H

@@ -32,6 +32,7 @@
 #ifdef HAVE_MUSIC_LIBRARY
 #include <climits>
 #include "music-query.h"
+#include "music-service-catalog.h"
 #include "music-favorites.h"
 #include "music-path.h"
 #include "music-replay-artwork.h"
@@ -2108,6 +2109,7 @@ private:
   std::string libraryDb;
   mp3library::Worker libraryWorker;
   mp3library::QueryWorker libraryQuery;
+  mp3library::ServiceCatalog serviceCatalog;
   mp3library::FavoriteWorker libraryFavorites;
   cMenuMusicLibrary *libraryMenu=nullptr; // owner-thread only
   bool StartLibraryScan(bool force);
@@ -2146,6 +2148,7 @@ cPluginMp3::cPluginMp3(void)
 cPluginMp3::~cPluginMp3()
 {
 #ifdef HAVE_MUSIC_LIBRARY
+  serviceCatalog.Stop();
   libraryQuery.Stop();
   libraryWorker.Stop();
   libraryFavorites.Stop();
@@ -2411,6 +2414,7 @@ bool cPluginMp3::Start(void)
 
 void cPluginMp3::Stop(void)
 {
+  serviceCatalog.Stop();
   libraryQuery.Stop();
   libraryWorker.Stop();
   libraryFavorites.Stop();
@@ -2434,6 +2438,11 @@ void cPluginMp3::MainThreadHook(void)
   }
   if(libraryMenu && libraryQuery.HasCompletion()) libraryMenu->Deliver();
   if(libraryMenu && libraryPreview.HasCompletion()) libraryMenu->DeliverArtwork();
+  if(serviceCatalog.HasCompletion()) {
+    MP3CatalogResultV1 result{};
+    std::vector<MP3CatalogRowV1> rows;
+    if(serviceCatalog.Take(result,rows)) cPluginManager::CallAllServices("MP3-CatalogResult-v1",&result);
+  }
 #endif
   // Bounded owner-thread event dispatch, independent of menu visibility.
   // No plugin callback executes while any event/queue/player lock is held.
@@ -2559,7 +2568,22 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       if(data.size!=sizeof(data)) return false;
       data.flags=MP3_CAP_PLAYBACK_STATE|MP3_CAP_PLAYBACK_CONTROL|MP3_CAP_EVENTS;
 #ifdef HAVE_MUSIC_LIBRARY
-      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED;
+      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY;
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-CatalogQuery-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogQueryV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+      data.requestId=0;
+      if(!cThread::IsMainThread()) { data.status=MP3_CATALOG_WRONG_THREAD; return true; }
+#ifdef HAVE_MUSIC_LIBRARY
+      if(!cCharSetConv::SystemCharacterTable()) serviceCatalog.Submit(libraryDb,data);
+      else data.status=MP3_CATALOG_DISABLED;
+#else
+      data.status=MP3_CATALOG_DISABLED;
 #endif
     }
     return true;
