@@ -7,14 +7,21 @@
 
 namespace mp3library {
 enum class IdentificationStatus {
-  Disabled, Cancelled, Tagged, Cached, Matched, Probable, Ambiguous,
+  Disabled, Cancelled, Tagged, Cached, Matched, Manual, Probable, Ambiguous,
   NoMatch, StaleManual, Retry, Error
+};
+struct IdentificationCandidateInfo {
+  ReleaseMetadata metadata;
+  bool detailed=false;
 };
 struct IdentificationResult {
   IdentificationStatus status=IdentificationStatus::Error;
   AlbumMatchResult match;
   AlbumAssignment assignment;
   ReleaseMetadata metadata; // optional, separate from local catalog
+  EnrichmentKey key;
+  std::string evidence; // local-only, required to reject obsolete manual selection
+  std::map<std::string,IdentificationCandidateInfo> candidateInfo;
 };
 using BrainzSearchFn=std::function<BrainzStatus(const AlbumMatchData&,BrainzSearchResult&,const OnlineCancel&)>;
 using BrainzLookupFn=std::function<BrainzStatus(const std::string&,BrainzRelease&,const OnlineCancel&)>;
@@ -39,7 +46,7 @@ inline IdentificationStatus IdentificationTransportFailure(BrainzStatus status) 
 inline IdentificationResult IdentifyAlbum(bool enabled,EnrichmentStore &store,
   const EnrichmentKey &key,const AlbumMatchData &local,std::int64_t now,
   const BrainzSearchFn &search,const BrainzLookupFn &lookup,const BrainzPaceFn &pace,
-  const OnlineCancel &cancel={}) {
+  const OnlineCancel &cancel={},bool review=false) {
   IdentificationResult out;
   if(!enabled){out.status=IdentificationStatus::Disabled;return out;}
   if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;return out;}
@@ -50,14 +57,15 @@ inline IdentificationResult IdentifyAlbum(bool enabled,EnrichmentStore &store,
   }
   const auto evidence=AlbumEvidenceSignature(local);
   if(evidence.empty()||now<0)return out;
+  out.key=key;out.evidence=evidence;
   const auto saved=store.Get(key,evidence,out.assignment);
   if(OnlineCancelled(cancel)){out=IdentificationResult();out.status=IdentificationStatus::Cancelled;return out;}
   if(saved==AssignmentStatus::Error)return out;
-  if(saved==AssignmentStatus::Found){
+  if(!review&&saved==AssignmentStatus::Found){
     store.GetReleaseMetadata(out.assignment.releaseMbid,out.metadata);
     out.status=IdentificationStatus::Cached;return out;
   }
-  if(saved==AssignmentStatus::Stale&&out.assignment.kind==AssignmentKind::Manual){
+  if(!review&&saved==AssignmentStatus::Stale&&out.assignment.kind==AssignmentKind::Manual){
     out.status=IdentificationStatus::StaleManual;return out;
   }
   out.assignment=AlbumAssignment();
@@ -69,7 +77,19 @@ inline IdentificationResult IdentifyAlbum(bool enabled,EnrichmentStore &store,
   if(searchStatus!=BrainzStatus::Found){out.status=IdentificationTransportFailure(searchStatus);return out;}
   if(page.releases.size()>BrainzSearchLimit){out.status=IdentificationStatus::Retry;return out;}
   std::vector<AlbumMatchData> summaries;
-  for(const auto &r:page.releases)summaries.push_back(r.album);
+  for(const auto &r:page.releases){
+    summaries.push_back(r.album);
+    IdentificationCandidateInfo info;
+    info.metadata=r.metadata;
+    // Injected providers may omit supplemental metadata.
+    if(info.metadata.releaseMbid!=r.album.releaseMbid){
+      info.metadata=ReleaseMetadata();
+      info.metadata.releaseMbid=r.album.releaseMbid;
+      info.metadata.title=r.album.title;info.metadata.artist=r.album.albumArtist;
+      info.metadata.releaseDate=r.date;info.metadata.country=r.country;
+    }
+    out.candidateInfo.emplace(r.album.releaseMbid,std::move(info));
+  }
   out.match=MatchAlbum(local,summaries,page.complete);
   // Do not inspect an unbounded number of editions or treat a truncated
   // search page as exhaustive. Return candidates for later manual selection.
@@ -81,7 +101,6 @@ inline IdentificationResult IdentifyAlbum(bool enabled,EnrichmentStore &store,
     return out;
   }
   std::vector<AlbumMatchData> details;
-  std::map<std::string,ReleaseMetadata> metadata;
   // Retain all search candidates as evidence, including rejected summaries.
   // Replace only the candidates selected for detailed lookup.
   details=summaries;
@@ -100,14 +119,17 @@ inline IdentificationResult IdentifyAlbum(bool enabled,EnrichmentStore &store,
       return NormalizeReleaseMbid(d.releaseMbid)==candidate.releaseMbid;
     });
     if(item==details.end()){out.status=IdentificationStatus::Retry;return out;}
-    if(release.metadata.releaseMbid==candidate.releaseMbid)
-      metadata.emplace(candidate.releaseMbid,std::move(release.metadata));
+    if(release.metadata.releaseMbid==candidate.releaseMbid){
+      auto &info=out.candidateInfo[candidate.releaseMbid];
+      info.metadata=std::move(release.metadata);info.detailed=true;
+    }
     *item=std::move(release.album);
   }
   if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;return out;}
   out.match=MatchAlbum(local,details,true);
   switch(out.match.status){
     case AlbumMatchStatus::Exact:
+      if(review){out.status=IdentificationStatus::Probable;break;}
       if(!store.PutAutomatic(key,evidence,out.match,now)){out.status=IdentificationStatus::Error;break;}
       out.assignment.releaseMbid=out.match.releaseMbid;
       out.assignment.kind=AssignmentKind::Automatic;
@@ -116,10 +138,10 @@ inline IdentificationResult IdentifyAlbum(bool enabled,EnrichmentStore &store,
       // Supplementary metadata is optional: a storage failure must not
       // roll back a confirmed identity or overwrite local metadata.
       {
-        auto m=metadata.find(out.match.releaseMbid);
-        if(m!=metadata.end()){
-          m->second.fetched=now;
-          if(store.PutReleaseMetadata(m->second))out.metadata=std::move(m->second);
+        auto m=out.candidateInfo.find(out.match.releaseMbid);
+        if(m!=out.candidateInfo.end()&&m->second.detailed){
+          m->second.metadata.fetched=now;
+          if(store.PutReleaseMetadata(m->second.metadata))out.metadata=m->second.metadata;
         }
       }
       out.status=IdentificationStatus::Matched;break;
@@ -130,13 +152,41 @@ inline IdentificationResult IdentifyAlbum(bool enabled,EnrichmentStore &store,
   }
   return out;
 }
+// Manual confirmation is allowed only for a previously offered candidate,
+// the exact same local album evidence, and no authoritative embedded ID.
+// It performs no provider request and never overwrites source tags.
+inline IdentificationResult ConfirmAlbumCandidate(EnrichmentStore &store,
+    const EnrichmentKey &key,const AlbumMatchData &local,const IdentificationResult &previous,
+    const std::string &release,std::int64_t now,const OnlineCancel &cancel={}){
+  IdentificationResult out;
+  if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;return out;}
+  const auto id=NormalizeReleaseMbid(release),evidence=AlbumEvidenceSignature(local);
+  if(id.empty()||evidence.empty()||!local.releaseMbid.empty()||
+     evidence!=previous.evidence||key.source!=previous.key.source||
+     key.artist!=previous.key.artist||key.album!=previous.key.album||
+     (previous.status!=IdentificationStatus::Probable&&previous.status!=IdentificationStatus::Ambiguous&&
+      previous.status!=IdentificationStatus::Matched))return out;
+  if(std::none_of(previous.match.candidates.begin(),previous.match.candidates.end(),
+      [&](const AlbumMatchCandidate &candidate){return candidate.releaseMbid==id;}))return out;
+  if(!store.PutManual(key,evidence,id,now))return out;
+  out.status=IdentificationStatus::Manual;
+  out.key=key;out.evidence=evidence;
+  out.assignment.releaseMbid=id;out.assignment.kind=AssignmentKind::Manual;out.assignment.updated=now;
+  const auto m=previous.candidateInfo.find(id);
+  if(m!=previous.candidateInfo.end()&&m->second.detailed){
+    auto metadata=m->second.metadata;metadata.fetched=now;
+    if(store.PutReleaseMetadata(metadata))out.metadata=std::move(metadata);
+  }
+  if(out.metadata.releaseMbid.empty())store.GetReleaseMetadata(id,out.metadata);
+  return out;
+}
 // Live adapter, called only after explicit online opt-in from a worker.
 inline IdentificationResult IdentifyAlbumOnline(bool enabled,EnrichmentStore &store,
-  const EnrichmentKey &key,const AlbumMatchData &local,std::int64_t now,const OnlineCancel &cancel={}) {
+  const EnrichmentKey &key,const AlbumMatchData &local,std::int64_t now,const OnlineCancel &cancel={},bool review=false) {
   return IdentifyAlbum(enabled,store,key,local,now,
     [](const AlbumMatchData &a,BrainzSearchResult &r,const OnlineCancel &c){return BrainzHttps::Search(true,a,r,c);},
     [](const std::string &id,BrainzRelease &r,const OnlineCancel &c){return BrainzHttps::Lookup(true,id,r,c);},
-    BrainzPace,cancel);
+    BrainzPace,cancel,review);
 }
 }
 #endif

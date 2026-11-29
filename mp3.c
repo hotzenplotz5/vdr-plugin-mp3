@@ -1641,7 +1641,7 @@ public:
 
 #ifdef HAVE_MUSIC_ONLINE_METADATA
 struct MusicOnlineActions {
-  std::function<bool(sqlite3_int64)> start;
+  std::function<bool(sqlite3_int64,bool,const std::string&,std::uint64_t)> start;
   mp3library::NativeIdentificationWorker *worker=nullptr;
 };
 class cMenuOnlineAlbum : public cOsdMenu {
@@ -1649,6 +1649,7 @@ class cMenuOnlineAlbum : public cOsdMenu {
   const MusicOnlineActions actions;
   std::uint64_t revision=0;
   bool initialized=false;
+  std::map<int,std::string> choices;
   void Field(const char *label,const std::string &value){
     if(value.empty())return;
     std::string safe=value;
@@ -1664,7 +1665,7 @@ public:
     revision=next;initialized=true;
     const auto view=actions.worker->View();
     using State=mp3library::Worker::State;
-    Clear();
+    Clear();choices.clear();
     const bool ours=view.trackId==trackId;
     if(view.state.state==State::Running){
       Add(new cOsdItem(ours?tr("Album identification running"):tr("Another album identification running")));
@@ -1675,6 +1676,10 @@ public:
       Field(tr("Result"),view.state.detail);
       const auto &result=view.result;
       Field(tr("MusicBrainz release"),result.assignment.releaseMbid);
+      if(result.status==mp3library::IdentificationStatus::Cached||
+         result.status==mp3library::IdentificationStatus::Matched||
+         result.status==mp3library::IdentificationStatus::Manual)
+        Field(tr("Assignment"),result.assignment.kind==mp3library::AssignmentKind::Manual?tr("Manual"):tr("Automatic"));
       const auto &m=result.metadata;
       if(!m.releaseMbid.empty()){
         Field(tr("Metadata source"),"MusicBrainz");
@@ -1688,15 +1693,34 @@ public:
         Field(tr("MusicBrainz release group"),m.releaseGroupMbid);
       }
       if(result.status==mp3library::IdentificationStatus::Ambiguous||
-         result.status==mp3library::IdentificationStatus::Probable)
+         result.status==mp3library::IdentificationStatus::Probable){
         Field(tr("Candidates"),std::to_string(result.match.candidates.size()));
+        Add(new cOsdItem(tr("Select a release and press OK"),osUnknown,false));
+        for(const auto &candidate:result.match.candidates){
+          std::string label;
+          const auto it=result.candidateInfo.find(candidate.releaseMbid);
+          if(it!=result.candidateInfo.end()){
+            const auto &info=it->second.metadata;
+            label=info.title;
+            if(!info.releaseDate.empty())label+=" | "+info.releaseDate;
+            if(!info.country.empty())label+=" | "+info.country;
+            if(!info.labels.empty())label+=" | "+info.labels;
+          }
+          if(!label.empty())label+=" | ";
+          label+=candidate.releaseMbid+" ("+std::to_string(candidate.score)+")";
+          for(char &ch:label)if(static_cast<unsigned char>(ch)<32||ch==127)ch=' ';
+          choices.emplace(Count(),candidate.releaseMbid);
+          Add(new cOsdItem(label.c_str()));
+        }
+      }
     }else{
       Add(new cOsdItem(tr("Identify this album online")));
       Field(tr("Metadata source"),"MusicBrainz");
       Add(new cOsdItem(tr("Album title and artist are sent to MusicBrainz"),osUnknown,false));
       Add(new cOsdItem(tr("Local music files remain unchanged"),osUnknown,false));
     }
-    SetHelp(view.state.state!=State::Running?tr("Identify"):nullptr,0,
+    SetHelp(view.state.state!=State::Running?tr("Identify"):nullptr,
+      view.state.state!=State::Running?tr("Review matches"):nullptr,
       ours&&view.state.state==State::Running?tr("Cancel"):nullptr,0);
     if(display)Display();
   }
@@ -1704,10 +1728,21 @@ public:
     return actions.worker->Running()||actions.worker->Revision()!=revision;
   }
   virtual eOSState ProcessKey(eKeys Key){
-    if(Key==kRed){
+    if(Key==kRed||Key==kGreen){
       if(!actions.worker->Running()){
-        if(!actions.start(trackId))SetStatus(tr("Identification not started"));
+        if(!actions.start(trackId,Key==kGreen,"",0))SetStatus(tr("Identification not started"));
         else Refresh();
+      }
+      return osContinue;
+    }
+    if(Key==kOk){
+      const auto chosen=choices.find(Current());
+      if(chosen!=choices.end()&&!actions.worker->Running()){
+        if(Interface->Confirm(tr("Use this MusicBrainz release?"))){
+          if(!actions.start(trackId,false,chosen->second,revision))
+            SetStatus(tr("Identification not started"));
+          else Refresh();
+        }
       }
       return osContinue;
     }
@@ -2297,7 +2332,7 @@ private:
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   std::string enrichmentDb;
   mp3library::NativeIdentificationWorker identificationWorker;
-  bool StartAlbumIdentification(sqlite3_int64 id);
+  bool StartAlbumIdentification(sqlite3_int64 id,bool review=false,const std::string &selection="",std::uint64_t revision=0);
 #endif
   mp3library::QueryWorker libraryQuery;
   mp3library::ServiceCatalog serviceCatalog;
@@ -2634,7 +2669,7 @@ bool cPluginMp3::StartLibraryScan(bool force)
 }
 
 #ifdef HAVE_MUSIC_ONLINE_METADATA
-bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id)
+bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision)
 {
   if(id<=0||libraryDb.empty()||enrichmentDb.empty()||enrichmentDb==libraryDb||
      enrichmentDb==onlineCoverCache||cCharSetConv::SystemCharacterTable()) return false;
@@ -2643,7 +2678,7 @@ bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id)
     if(!src->NeedsMount()&&src->BaseDir()&&src->BaseDir()[0]=='/'&&src->BaseDir()[1])
       sources.push_back(src->BaseDir());
   const auto catalogPath=libraryDb, assignmentPath=enrichmentDb;
-  return identificationWorker.Start(catalogPath,assignmentPath,sources,id);
+  return identificationWorker.Start(catalogPath,assignmentPath,sources,id,review,selection,revision);
 }
 #endif
 
@@ -2872,7 +2907,7 @@ cOsdObject *cPluginMp3::MainMenuAction(void)
     MusicOnlineActions online;
     if(!enrichmentDb.empty()&&enrichmentDb!=libraryDb&&enrichmentDb!=onlineCoverCache){
       online.worker=&identificationWorker;
-      online.start=[this](sqlite3_int64 id){return StartAlbumIdentification(id);};
+      online.start=[this](sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision){return StartAlbumIdentification(id,review,selection,revision);};
     }
 #endif
     return new cMenuMP3Root(libraryDb,libraryQuery,libraryMenu,
