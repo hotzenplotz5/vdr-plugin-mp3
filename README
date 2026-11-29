@@ -564,4 +564,8 @@ remote key or additional thread is introduced. This is a native bounded
 wait hint, not a direct worker-to-VDR wakeup API. The idle wait resumes
 when the query completes or is cancelled. CI compares the original wait
 and fast response using the same synthetic 100,002-track navigation test
-and monotonic stage measurements; new runtime results are pending.
+and monotonic stage measurements. Run 46253765700 passed all 15 jobs:
+key-to-Display completion fell from 1001.589 ms to 11.409 ms on the
+first page. The native dispatcher delay fell from 999.840 to 9.748 ms.
+Physical skin/output latency remains unmeasured. The 10 ms response hint
+is VDR's own timed input wait, not direct event-driven wakeup.

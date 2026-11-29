@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- Verified native OSD A/B test on [4f23005](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4f23005a9251c9d4ad75bade3b883888e0ff8573), run 46253765700 (15/15): first page key-to-Display 1001.589 -> 11.409 ms, dispatcher 999.840 -> 9.748 ms, same 100,002-row fixture. Documentation revision 80db516 also passed 15/15 in run 46253832737. Physical output and latest service contention runtime remain open.
+
 ### 2026-11-29 — Native service contention and failure lifecycle (MP3-9/10)
 
 - [60788c6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/60788c6931b51cbe4226a4dd755e9b94ac302c7d): submit all four service request families and duplicate requests in a single native owner-thread dispatch; assert independent admission, BUSY/zero request ID for duplicates, exactly one completion per accepted request, missing-ID failures and local exclusive-SQLite-lock failures, then verify request slots recover with monotonically increasing IDs. Existing native test job only; CI pending. No provider ABI or production behavior change.
