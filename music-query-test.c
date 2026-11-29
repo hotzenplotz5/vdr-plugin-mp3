@@ -69,7 +69,33 @@ int main()
   id=reader.Submit(path,q); assert(id);
   reader.Cancel(id);
   assert(!reader.Take(id,result) && !reader.HasCompletion());
-  catalog.Close(); unlink(path);
+  // Hold an exclusive lock on the catalog. Exercise cancellation during
+  // connection setup, not just a progress callback inside SELECT.
+  catalog.Close();
+  sqlite3 *locker=nullptr;
+  assert(sqlite3_open(path,&locker)==SQLITE_OK);
+  assert(sqlite3_exec(locker,"BEGIN EXCLUSIVE",nullptr,nullptr,nullptr)==SQLITE_OK);
+  int checks=0;
+  Catalog blocked;
+  assert(!blocked.OpenReadOnly(path,[](void *arg) {
+    return ++*static_cast<int*>(arg)>=3;
+  },&checks));
+  assert(checks==3 && !blocked.Error().empty());
+  // A second catalog remains available even while the first is locked.
+  char other[]="/tmp/vdr-mp3-query-other-XXXXXX";
+  fd=mkstemp(other); assert(fd>=0); close(fd);
+  assert(catalog.Open(other)); assert(catalog.Upsert(t)); catalog.Close();
+  obsolete=reader.Submit(path,q); assert(obsolete);
+  std::this_thread::sleep_for(std::chrono::milliseconds(30));
+  const auto start=std::chrono::steady_clock::now();
+  q=Query();
+  id=reader.Submit(other,q); assert(id && reader.Wait(id,timeout));
+  assert(!reader.Take(obsolete,result));
+  assert(reader.Take(id,result) && result.ok && result.tracks.size()==1);
+  std::printf("superseded locked catalog query recovery elapsed_ms=%lld\n",static_cast<long long>(
+    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count()));
+  assert(sqlite3_exec(locker,"ROLLBACK",nullptr,nullptr,nullptr)==SQLITE_OK);
+  sqlite3_close(locker); unlink(other); unlink(path);
   id=reader.Submit(path,q); assert(id && reader.Wait(id,timeout));
   assert(reader.Take(id,result) && !result.ok && !result.error.empty());
   assert(access(path,F_OK)!=0);

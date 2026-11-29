@@ -36,6 +36,16 @@ class Catalog {
   sqlite3 *db=nullptr;
   int schema=0;
   std::string error;
+  int (*busyCancel)(void *)=nullptr;
+  void *busyContext=nullptr;
+  static int ReaderBusy(void *context,int attempt) {
+    auto &self=*static_cast<Catalog*>(context);
+    // Preserve the existing nominal one-second SQLite lock budget, but
+    // stop waiting when this request has been superseded or cancelled.
+    if(attempt>=100 || self.busyCancel(self.busyContext)) return 0;
+    sqlite3_sleep(10);
+    return self.busyCancel(self.busyContext)?0:1;
+  }
   Catalog(const Catalog&)=delete;
   Catalog& operator=(const Catalog&)=delete;
   bool Fail(const char *message) { error=message; return false; }
@@ -71,7 +81,7 @@ public:
   void SetProgressHandler(int instructions,int (*callback)(void *),void *context) {
     if(db) sqlite3_progress_handler(db,instructions,callback,context);
   }
-  void Close() { if(db) sqlite3_close(db); db=nullptr; schema=0; }
+  void Close() { if(db) sqlite3_close(db); db=nullptr; schema=0; busyCancel=nullptr; busyContext=nullptr; }
   bool SupportsFavorites() const { return schema>=3; }
   bool SupportsPlaylists() const { return schema>=4; }
   bool Open(const std::string &path) {
@@ -129,17 +139,22 @@ public:
   }
   // Readers must not create or migrate a database. Open only an initialized
   // local catalog of the supported schema; use this on a background thread.
-  bool OpenReadOnly(const std::string &path) { return OpenExisting(path,false); }
+  // Optional cancellation context must outlive the connection.
+  bool OpenReadOnly(const std::string &path,int (*cancel)(void *)=nullptr,void *context=nullptr) {
+    return OpenExisting(path,false,cancel,context);
+  }
   // Favorites edits are explicit and cannot create or migrate a database.
   bool OpenForEdit(const std::string &path) { return OpenExisting(path,true); }
 private:
-  bool OpenExisting(const std::string &path,bool writable) {
+  bool OpenExisting(const std::string &path,bool writable,int (*cancel)(void *)=nullptr,void *context=nullptr) {
     Close(); error.clear();
     if(path.empty()) return Fail("empty catalog path");
     if(sqlite3_open_v2(path.c_str(),&db,writable?SQLITE_OPEN_READWRITE:SQLITE_OPEN_READONLY,nullptr)!=SQLITE_OK) {
       Fail(db ? sqlite3_errmsg(db) : "cannot open catalog"); Close(); return false;
     }
-    sqlite3_busy_timeout(db,1000);
+    busyCancel=cancel; busyContext=context;
+    if(cancel) sqlite3_busy_handler(db,ReaderBusy,this);
+    else sqlite3_busy_timeout(db,1000);
     if(!RegisterSearch()) { Close(); return false; }
     sqlite3_int64 id=0,version=0;
     bool ok=Exec("PRAGMA foreign_keys=ON") && Scalar("PRAGMA application_id",id) && Scalar("PRAGMA user_version",version);

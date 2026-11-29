@@ -60,7 +60,8 @@ class QueryWorker {
     result.id=request.id;
     Cancellation cancel{latest,request.id};
     Catalog catalog;
-    if(!catalog.OpenReadOnly(request.path)) {
+    if(Cancellation::Check(&cancel)) { result.error="query cancelled"; return result; }
+    if(!catalog.OpenReadOnly(request.path,Cancellation::Check,&cancel)) {
       result.error=catalog.Error();
       return result;
     }
