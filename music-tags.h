@@ -9,6 +9,7 @@
 #include <tfile.h>
 #include <tpropertymap.h>
 #include "music-library.h"
+#include "music-online-id.h"
 
 namespace mp3library {
 // Metadata enrichment is independent of decoder selection and the legacy cache.
@@ -25,6 +26,20 @@ inline std::string MusicTag(const TagLib::PropertyMap &properties, const char *k
       return text.substr(first,text.find_last_not_of(" \t")-first+1);
   }
   return "";
+}
+
+// Picard release ID (MUSICBRAINZ_ALBUMID), never recording, artist or
+// release-group ID. Ambiguous or malformed values deliberately fail closed.
+inline std::string MusicReleaseMbid(const TagLib::PropertyMap &properties) {
+  const auto values=properties.value("MUSICBRAINZ_ALBUMID");
+  if(values.size()!=1) return "";
+  return NormalizeReleaseMbid(values.front().to8Bit(true));
+}
+
+inline std::string ReadMusicReleaseMbid(const std::string &path) {
+  TagLib::FileRef ref(path.c_str(),false);
+  if(ref.isNull() || !ref.file() || !ref.file()->isValid()) return "";
+  return MusicReleaseMbid(ref.file()->properties());
 }
 
 inline int MusicTagNumber(const std::string &text)

@@ -16,6 +16,24 @@ int main(int argc,char **argv)
   assert(MusicTagYear("2024")==2024);
   assert(MusicTagYear("2024junk")==0);
   assert(MusicTagYear("99")==0);
+  const std::string release="76df3287-6cda-33eb-8e9a-044b5e15ffdd";
+  assert(NormalizeReleaseMbid("76DF3287-6CDA-33EB-8E9A-044B5E15FFDD")==release);
+  assert(NormalizeReleaseMbid("00000000-0000-0000-0000-000000000000").empty());
+  assert(NormalizeReleaseMbid(release+"/../").empty());
+  assert(NormalizeReleaseMbid("76df3287-6cda-33eb-8e9a-044b5e15ffdG").empty());
+  assert(ReleaseFrontCoverUrl(release)=="https://coverartarchive.org/release/"+release+"/front-500");
+  assert(ReleaseFrontCoverUrl("https://example.org/").empty());
+  TagLib::PropertyMap online;
+  online.insert("MUSICBRAINZ_RELEASEGROUPID",TagLib::StringList(release.c_str()));
+  assert(MusicReleaseMbid(online).empty());
+  online.insert("MUSICBRAINZ_ALBUMID",TagLib::StringList("invalid"));
+  assert(MusicReleaseMbid(online).empty());
+  online.replace("MUSICBRAINZ_ALBUMID",TagLib::StringList("76DF3287-6CDA-33EB-8E9A-044B5E15FFDD"));
+  assert(MusicReleaseMbid(online)==release);
+  TagLib::StringList ambiguous(release.c_str());
+  ambiguous.append("99b09d02-9cc9-3fed-8431-f162165a9371");
+  online.replace("MUSICBRAINZ_ALBUMID",ambiguous);
+  assert(MusicReleaseMbid(online).empty());
   Track track;
   track.title="fallback";
   track.year=1999;
@@ -70,6 +88,18 @@ int main(int argc,char **argv)
       assert(fixture.replayGain.albumGain.valid && fixture.replayGain.albumGain.value==-3);
       assert(fixture.replayGain.albumPeak.valid && fixture.replayGain.albumPeak.value==0.9);
     }
+    // Disposable test fixture only: prove TagLib's release-ID mapping
+    // survives a real file round-trip on each supported fixture format.
+    {
+      TagLib::FileRef ref(argv[1],false);
+      assert(!ref.isNull() && ref.file() && ref.file()->isValid());
+      auto tags=ref.file()->properties();
+      tags.replace("MUSICBRAINZ_ALBUMID",TagLib::StringList(release.c_str()));
+      ref.file()->setProperties(tags);
+      assert(ref.file()->save());
+    }
+    assert(ReadMusicReleaseMbid(argv[1])==release);
+    std::cout<<"music release identity round-trip passed: "<<argv[1]<<std::endl;
     std::cout<<"music tags fixture passed: "<<argv[1]<<std::endl;
   } else {
     std::cout<<"music tags regression test passed"<<std::endl;
