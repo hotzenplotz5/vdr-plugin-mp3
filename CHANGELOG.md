@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Online artwork identity foundation (MP3-6)
+
+- [3814c0c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3814c0cfb00f485f73af25038f045932a2ba68a7): validate exact MusicBrainz release UUID from TagLib MUSICBRAINZ_ALBUMID (reject nil, malformed or ambiguous values; never substitute release group or recording IDs); construct only the fixed Cover Art Archive HTTPS front-500 URL. Test property maps and real MP3/FLAC/Vorbis/Opus tag round-trips. This is a preparatory helper, not wired to runtime or network; CI pending. No schema, runtime configuration or dependency changes.
+
 ### 2026-11-29 — Blocked filesystem scan diagnostic (MP3-9/10)
 
 - [b2526a1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b2526a1e9b878726b73f0d7c8087732b1c640670): test-only LD_PRELOAD intercepts a scanner fstatat/fstatat64 for the disposable FLAC fixture, blocks in a FIFO read until released; exercise catalog queries, OSD navigation, playback/stop, scan BUSY, cancellation and recovery during/after the stall. Existing native CI job extended, runtime pending. This is controlled interruptible I/O, not a real NAS outage or uninterruptible NFS wait. No production behavior changed.
