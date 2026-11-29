@@ -6,6 +6,9 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ### 2026-11-29 — Native service API groundwork (MP3-9)
 
+- [0eb176b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/0eb176bf6721d7f58d1c620179653e836d4762f7): match exact event kind and mode in native seek/stop assertions. The previous wait [c5ce3fe](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c5ce3fe4374f9d437915b27c744cba11f3c16355) could match unrelated numeric fields. Full CI verification pending.
+- Run 46232279728 (c5ce3fe): 14/15 jobs; native catalog services, exact FLAC and MP3 sample counts, mixed-rate transition, gain peak and cache replay passed. Final stop-event assertion failed; no complete green claim.
+
 - [8849f68](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8849f6876069ecf60721b647d5c0231e2e0db996): zero SF_INFO on every sndfile open, including after validation; add debug error details. Intermittent WAV/Opus startup failure root cause still to be confirmed.
 - [762dfcd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/762dfcd67616f9fa3c486f1446a34139af474f7a): dispatch SVDRP test-consumer calls on the VDR main thread; synchronize test result capture; add scan and local PNG artwork service coverage.
 - [d390bd4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d390bd4cdf4aa71d5cea6881700e2c62edff5c37): asynchronous artwork by catalog ID and scan control, separate bounded query/conversion worker.

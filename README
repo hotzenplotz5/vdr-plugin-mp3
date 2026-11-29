@@ -479,9 +479,9 @@ the last fractional interval at EOF. Standalone block-size invariance and
 sample-count tests passed on ab39bca (15/15). Local libmad playback now
 recognizes validated Xing/Info/LAME-style encoder delay/padding and provides
 a guarded last buffer at EOF; unrecognized or malformed tags retain the
-existing decoding path. Streams remain unchanged. Native dedicated MP3,
-mixed-rate, clipping and control regressions have been added; verification
-is pending. Physical gapless delivery through output hardware is still open.
+existing decoding path. Streams remain unchanged. Native dedicated MP3, mixed-rate and clipping regressions passed in run
+46232279728; its final control event assertion failed. Complete control
+verification and physical gapless delivery through hardware remain open.
 
 Native versioned services (experimental MP3-9):
 -----------------------------------------------
@@ -518,6 +518,7 @@ local to the service family, and payloads/row/image pointers are borrowed
 only until the callback returns. Stop cancels outstanding reads/artwork;
 there is no completion guarantee during shutdown. See service.h for
 statuses, flags and fields. Truncated catalog row identities must not be
-used for exact matching. Native service-consumer CI is under verification.
+used for exact matching. Native catalog service-consumer tests passed in run 46232279728; the
+full workflow remains unverified because its final control event test failed.
 The implementation does not expose a remote HTTP endpoint or require
 VDR-Suite. Physical output and full gapless acceptance remain outstanding.

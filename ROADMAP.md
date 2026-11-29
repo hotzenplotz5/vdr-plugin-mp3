@@ -208,3 +208,8 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 Build MP3 and MPlayer with default and optional dependency combinations; test native VDR without Suite first. Test playback, seeking, shuffle/repeat, playlist/config compatibility, existing services, shutdown and source removal. Library scans must not block OSD or playback, and disabling the library must preserve classic behavior. Test Unicode tags, compilations, duplicate albums, multi-disc albums, large libraries and unavailable NAS sources. Keep catalog state local and authoritative; personal Suite state is separate. No direct SQLite access by remote clients.
 
 Record exact source revisions, build commands, results and hardware/runtime limitations. Do not mark phases done based only on source inspection.
+
+
+## Native test evidence (2026-11-29)
+- c5ce3fe4374f9d437915b27c744cba11f3c16355 [run 46232279728](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46232279728): 14/15, native job 141250513726. FLAC hash/count 768692 bytes; mixed rate count 994940 bytes; dedicated libmad MP3 count 768692 bytes; virtual boundary packet intervals 15239/15223/5226 us respectively. Peak-limited ReplayGain 31547, zero full-scale samples. Native asynchronous catalog paging, favorites, playlist edits, identity playback and events without OSD passed. Cached replay and queue replacement passed. Control test reached stop snapshot but the substring wait matched an unrelated event field before the stop broadcast arrived.
+- 0eb176bf6721d7f58d1c620179653e836d4762f7: structured event kind/mode matching replaces ambiguous substring assertions; full CI pending. This is a test fix, not a change to production polling or event semantics. Physical output and service edge-case acceptance remain open.
