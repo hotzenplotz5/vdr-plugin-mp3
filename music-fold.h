@@ -7,8 +7,18 @@
 #include <utf8proc.h>
 #endif
 namespace mp3library {
+inline std::string FoldAscii(const std::string &text) {
+  std::string folded=text;
+  for(char &ch:folded) if(ch>='A' && ch<='Z') ch=static_cast<char>(ch-'A'+'a');
+  return folded;
+}
 inline std::string FoldSearch(const std::string &text) {
 #ifdef HAVE_MUSIC_UTF8PROC
+  // ASCII needs neither Unicode decomposition nor composition. Skip the
+  // utf8proc allocation and normalization for this common metadata case.
+  bool ascii=true;
+  for(unsigned char ch:text) if(ch>=0x80) { ascii=false; break; }
+  if(ascii) return FoldAscii(text);
   utf8proc_uint8_t *output=nullptr;
   const auto size=utf8proc_map(reinterpret_cast<const utf8proc_uint8_t *>(text.data()),
     static_cast<utf8proc_ssize_t>(text.size()),&output,
@@ -21,9 +31,7 @@ inline std::string FoldSearch(const std::string &text) {
   std::free(output);
 #endif
   // Preserve invalid UTF-8 bytes and the no-dependency ASCII fallback.
-  std::string folded=text;
-  for(char &ch:folded) if(ch>='A' && ch<='Z') ch=static_cast<char>(ch-'A'+'a');
-  return folded;
+  return FoldAscii(text);
 }
 }
 #endif

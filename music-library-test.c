@@ -66,6 +66,19 @@ int main() {
   assert(c.List("","","","","KÜNSTLER",10,0,rows) && rows.size()==2);
   assert(c.List("","","","","KU\u0308NSTLER",10,0,rows) && rows.size()==2);
   assert(mp3library::FoldSearch("Straße")=="strasse");
+  // Exhaustively compare the ASCII fast path with the Unicode reference,
+  // including embedded NUL and control bytes, using explicit lengths.
+  std::string ascii;
+  for(int i=0;i<128;++i) ascii.push_back(static_cast<char>(i));
+  utf8proc_uint8_t *reference=nullptr;
+  const auto len=utf8proc_map(reinterpret_cast<const utf8proc_uint8_t *>(ascii.data()),
+    static_cast<utf8proc_ssize_t>(ascii.size()),&reference,
+    static_cast<utf8proc_option_t>(UTF8PROC_STABLE|UTF8PROC_COMPOSE|UTF8PROC_CASEFOLD));
+  assert(len>=0);
+  assert(mp3library::FoldSearch(ascii)==std::string(reinterpret_cast<const char *>(reference),static_cast<std::size_t>(len)));
+  std::free(reference);
+  assert(mp3library::FoldSearch("GRÜSSE Straße")=="grüsse strasse");
+  std::puts("ASCII fast path matches Unicode reference");
 #else
   assert(c.List("","","","","KÜNSTLER",10,0,rows) && rows.empty());
 #endif
