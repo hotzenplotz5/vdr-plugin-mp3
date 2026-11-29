@@ -135,6 +135,15 @@ ifeq ($(WITH_MUSIC_LIBRARY),1)
       INCLUDES += $(shell pkg-config --cflags taglib)
       LIBS += $(shell pkg-config --libs taglib)
     endif
+    # Experimental online covers: explicitly opt in; no effect on MPlayer.
+    ifeq ($(WITH_MUSIC_ONLINE_COVERS),1)
+      ifneq ($(WITH_MUSIC_TAGLIB),1)
+        $(error WITH_MUSIC_ONLINE_COVERS requires WITH_MUSIC_TAGLIB=1)
+      endif
+      DEFINES += -DHAVE_MUSIC_ONLINE_COVERS
+      INCLUDES += $(shell pkg-config --cflags libcurl)
+      LIBS += $(shell pkg-config --libs libcurl)
+    endif
     # Optional normalized Unicode case folding for music search.
     WITH_MUSIC_UTF8PROC ?= $(shell pkg-config --exists libutf8proc && echo 1)
     ifeq ($(WITH_MUSIC_UTF8PROC),1)

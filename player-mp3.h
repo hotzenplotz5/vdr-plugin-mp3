@@ -117,6 +117,9 @@ public:
 extern cPlayManager *mgr;
 #ifdef HAVE_MUSIC_LIBRARY
 void StopReplayArtwork(void);
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+void ConfigureReplayOnlineCache(const std::string &path);
+#endif
 #endif
 
 // -------------------------------------------------------------------

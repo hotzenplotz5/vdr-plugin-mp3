@@ -154,7 +154,7 @@ jobs:
       - name: Install VDR and plugin build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg python3
+          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg python3 libcurl4-openssl-dev
       - name: Build pinned VDR executable and both plugins
         run: |
           set -euo pipefail
@@ -163,7 +163,7 @@ jobs:
           test "$(git -C "$vdrdir" rev-parse HEAD)" = 241c3f24d5af215536032f30c0cdb745e2d832e7
           make -C "$vdrdir" -j2 vdr include-dir
           mkdir -p "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/plugin-locale"
-          make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1
+          make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITH_MUSIC_ONLINE_COVERS=1
           test -s "$RUNNER_TEMP/plugin-lib/libvdr-mp3.so.14"
           test -s "$RUNNER_TEMP/plugin-lib/libvdr-mplayer.so.14"
       - name: Verify native dynamic plugin loading without starting VDR
@@ -178,7 +178,8 @@ jobs:
           grep -E 'NEEDED.*libsqlite3' "$RUNNER_TEMP/mp3-needed.txt"
           grep -E 'NEEDED.*libtag\.so' "$RUNNER_TEMP/mp3-needed.txt"
           grep -E 'NEEDED.*libutf8proc\.so' "$RUNNER_TEMP/mp3-needed.txt"
-          if grep -E 'NEEDED.*(libsqlite3|libtag\.so|libutf8proc\.so)' "$RUNNER_TEMP/mplayer-needed.txt"; then exit 1; fi
+          grep -E 'NEEDED.*libcurl' "$RUNNER_TEMP/mp3-needed.txt"
+          if grep -E 'NEEDED.*(libsqlite3|libtag\.so|libutf8proc\.so|libcurl)' "$RUNNER_TEMP/mplayer-needed.txt"; then exit 1; fi
 
       - name: Exercise native catalog and decoder playback with test output device
         run: |
@@ -206,7 +207,7 @@ jobs:
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-mixed-rates" --mode mixed
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-peak-gain" --mode clip
           cc -shared -fPIC -Wall -Wextra -Werror tests/native-io-stall.c -ldl -o "$RUNNER_TEMP/native-io-stall.so"
-          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-services" --mode services --io-stall-shim "$RUNNER_TEMP/native-io-stall.so"
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-services" --mode services --io-stall-shim "$RUNNER_TEMP/native-io-stall.so" --cached-online-cover
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-disabled" --mode disabled
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-large-osd" --mode large-osd
 

@@ -16,11 +16,13 @@ parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
 parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd"),default="flac")
+parser.add_argument("--cached-online-cover",action="store_true",help="preseed exact release cover; no live provider traffic")
 parser.add_argument("--io-stall-shim",type=Path,help="test-only preload for one scanner syscall stall (services mode)")
 parser.add_argument("--osd-baseline",action="store_true",help="retain original VDR input wait for the A/B latency diagnostic")
 args=parser.parse_args()
 assert not args.osd_baseline or args.mode=="large-osd"
 assert not args.io_stall_shim or args.mode=="services"
+assert not args.cached_online_cover or args.mode=="services"
 vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
     (work / name).mkdir(parents=True, exist_ok=True)
@@ -54,6 +56,8 @@ for number,(rate,frame_count) in enumerate(zip(rates,counts),1):
     parts.append(part)
     ext="mp3" if args.mode=="mp3" else "flac"
     tags=["-metadata","REPLAYGAIN_TRACK_GAIN=+12 dB","-metadata","REPLAYGAIN_TRACK_PEAK=0.95"] if args.mode=="clip" else []
+    if args.cached_online_cover and number==2:
+        tags += ["-metadata","MUSICBRAINZ_ALBUMID=76df3287-6cda-33eb-8e9a-044b5e15ffdd"]
     subprocess.run(
         ["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
          "-f","s16be","-ar",str(rate),"-ac","2","-i","pipe:0",
@@ -75,6 +79,18 @@ cmd=[str(vdr/"vdr"),"-D-","--no-kbd","-c",str(config),"-v",str(work/"video"),
      "-L",str(plugins),"-p",str(port),"-P","mp3testoutput","-P",
      f"mp3 --cache={work/'cache'}"+("" if args.mode=="disabled" else f" --library-db={work/'music.db'}")]
 log_path=work/"vdr.log"
+if args.cached_online_cover:
+    cover_cache=work.resolve()/"online-cover.db"
+    fixture=work/"online-fixture.png"
+    subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+                    "-f","lavfi","-i","color=c=blue:s=96x64","-frames:v","1",
+                    "-threads","1",str(fixture)],check=True)
+    with sqlite3.connect(cover_cache) as db:
+        db.execute(f"PRAGMA application_id={0x4d503343}")
+        db.execute("CREATE TABLE caa_front500_v1(mbid TEXT PRIMARY KEY, image BLOB, expires INTEGER NOT NULL, accessed INTEGER NOT NULL) WITHOUT ROWID")
+        db.execute("INSERT INTO caa_front500_v1 VALUES(?,?,?,?)",
+                   ("76df3287-6cda-33eb-8e9a-044b5e15ffdd",fixture.read_bytes(),int(time.time())+86400,int(time.time())))
+    cmd[-1]+=" --online-cover-cache="+str(cover_cache)
 stall_env={}
 if args.io_stall_shim:
     arm, fifo, entered=(work.resolve()/name for name in ("io-arm","io-fifo","io-entered"))
@@ -260,6 +276,10 @@ with log_path.open("w") as log:
             assert query(4)[0][-1]==0
             missing,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
             assert missing[2:]==[0,0,0],missing
+            if args.cached_online_cover:
+                cached,_=async_request(f"MP3ART {second}","MP3ARTRESULT")
+                assert cached[2]>24 and cached[3]==512 and 0<cached[4]<=512,cached
+                print("NATIVE_ONLINE_COVER_CACHE=PASS",flush=True)
             subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
                             "-f","lavfi","-i","color=c=green:s=64x96","-frames:v","1",
                             "-threads","1",str(audio/"part1.png")],check=True)

@@ -2131,6 +2131,9 @@ class cPluginMp3 : public cPlugin {
 private:
 #ifdef HAVE_MUSIC_LIBRARY
   std::string libraryDb;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  std::string onlineCoverCache;
+#endif
   mp3library::Worker libraryWorker;
   mp3library::QueryWorker libraryQuery;
   mp3library::ServiceCatalog serviceCatalog;
@@ -2222,6 +2225,9 @@ const char *cPluginMp3::CommandLineHelp(void)
                      "                           (default: %s)\n"
 #ifdef HAVE_MUSIC_LIBRARY
                      "      --library-db=FILE   enable manual music catalog scans (absolute local path)\n"
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+                     "      --online-cover-cache=FILE  opt in to online release covers (separate local cache)\n"
+#endif
 #endif
                      ,
                      mountscript,
@@ -2258,6 +2264,9 @@ bool cPluginMp3::ProcessArgs(int argc, char *argv[])
       { "sources",  required_argument, NULL, 'S' },
 #ifdef HAVE_MUSIC_LIBRARY
       { "library-db", required_argument, NULL, 1000 },
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+      { "online-cover-cache", required_argument, NULL, 1001 },
+#endif
 #endif
       { NULL }
     };
@@ -2276,6 +2285,11 @@ bool cPluginMp3::ProcessArgs(int argc, char *argv[])
       case 1000:
         if(!optarg || optarg[0]!='/' || !optarg[1]) return false;
         libraryDb=optarg; break;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+      case 1001:
+        if(!optarg || optarg[0]!='/' || !optarg[1]) return false;
+        onlineCoverCache=optarg; break;
+#endif
 #endif
       case 'B':
 #ifdef HAVE_SNDFILE
@@ -2443,6 +2457,13 @@ bool cPluginMp3::StartLibraryScan(bool force)
 
 bool cPluginMp3::Start(void)
 {
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  if(!onlineCoverCache.empty() && !libraryDb.empty() && onlineCoverCache!=libraryDb) {
+    libraryPreview.ConfigureOnlineCache(onlineCoverCache);
+    serviceArtwork.ConfigureOnlineCache(onlineCoverCache);
+    ConfigureReplayOnlineCache(onlineCoverCache);
+  }
+#endif
 #ifdef HAVE_MUSIC_SKINDESIGNER
   if(!libraryDb.empty()) RegisterMusicSkin();
 #endif

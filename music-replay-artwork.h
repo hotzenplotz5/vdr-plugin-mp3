@@ -2,6 +2,10 @@
 #ifndef VDR_MP3_MUSIC_REPLAY_ARTWORK_H
 #define VDR_MP3_MUSIC_REPLAY_ARTWORK_H
 #include "music-artwork.h"
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+#include "music-online-cover.h"
+#include "music-tags.h"
+#endif
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -75,6 +79,9 @@ class ReplayArtworkWorker {
   struct Request {
     std::uint64_t id=0;
     std::string root,relative,fallback;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    std::string onlineCache;
+#endif
     CoverMode mode=CoverMode::FullHD;
     bool preview=false,publish=false;
   };
@@ -86,6 +93,9 @@ class ReplayArtworkWorker {
   bool stopping=false;
   std::uint64_t next=0;
   Request pending;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  std::string onlineCache;
+#endif
   ReplayArtworkResult completed;
   // One worker-owned entry (at most 8 MiB input + 8 MiB output).
   // Exact picture bytes and rendering mode identify it, not filename.
@@ -231,6 +241,24 @@ class ReplayArtworkWorker {
         char actual[PATH_MAX+1];
         bool found=realpath(request.root.c_str(),actual) && request.root==actual &&
                    ReadArtwork(request.root,request.relative,art);
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+        if(!found && !request.onlineCache.empty() && Current(request.id)) {
+          std::string dir,name;
+          if(SplitTrackPath(request.relative,dir,name)) {
+            const auto path=ArtworkJoin(request.root,request.relative);
+            if(ArtworkRegular(path)) {
+              const auto release=ReadMusicReleaseMbid(path);
+              if(!release.empty() && Current(request.id)) {
+                OnlineCoverCache cache;
+                if(cache.Open(request.onlineCache)) {
+                  found=ResolveOnlineCover(true,cache,release,art,std::time(nullptr),CoverHttps::Fetch,
+                    [&]{return !Current(request.id);})==OnlineCoverStatus::Found;
+                }
+              }
+            }
+          }
+        }
+#endif
         // Retry the configured default even if the primary image was
         // recognized by signature but failed to decode. Keep every attempt
         // on this worker and never publish a superseded request.
@@ -285,12 +313,21 @@ class ReplayArtworkWorker {
     }
     if(++next==0) ++next;
     pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.preview=preview; pending.publish=publish;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    pending.onlineCache=onlineCache;
+#endif
     latest=next; completed=ReplayArtworkResult(); ready=false;
     changed.notify_all();
     return next;
   }
 public:
   ReplayArtworkWorker()=default;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  void ConfigureOnlineCache(const std::string &path) {
+    std::lock_guard<std::mutex> lock(mutex);
+    onlineCache=path;
+  }
+#endif
   ~ReplayArtworkWorker() { Stop(); }
   ReplayArtworkWorker(const ReplayArtworkWorker&)=delete;
   ReplayArtworkWorker& operator=(const ReplayArtworkWorker&)=delete;

@@ -40,6 +40,9 @@
 #include "music-prefetch.h"
 static mp3library::ReplayArtworkWorker replayArtwork;
 void StopReplayArtwork(void) { replayArtwork.Stop(); }
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+void ConfigureReplayOnlineCache(const std::string &path) { replayArtwork.ConfigureOnlineCache(path); }
+#endif
 #endif
 #include "music-resample.h"
 #include "music-events.h"
