@@ -249,33 +249,56 @@ public:
     }
     if(!strcasecmp(command,"MP3SERVICECHECK")) {
       if(!mp3) { code=550; return "Unavailable"; }
-      MP3CapabilitiesV1 caps{}; caps.size=sizeof(caps);
-      MP3CapabilitiesV1 bad{}; bad.size=sizeof(bad)-1;
-      if(!mp3->Service("MP3-Capabilities-v1",nullptr) ||
-         !mp3->Service("MP3-Capabilities-v1",&caps) ||
-         mp3->Service("MP3-Capabilities-v1",&bad)) { code=550; return "ABI size/probe"; }
-      MP3CatalogQueryV1 q{}; q.size=sizeof(q); q.kind=MP3_CATALOG_TRACKS; q.limit=0;
-      if(!Invoke("MP3-CatalogQuery-v1",q) || q.status!=MP3_CATALOG_INVALID || q.requestId) { code=550; return "Invalid page"; }
-      q.limit=1; memset(q.search,'x',sizeof(q.search));
-      if(!Invoke("MP3-CatalogQuery-v1",q) || q.status!=MP3_CATALOG_INVALID || q.requestId) { code=550; return "Unterminated search"; }
-      q.search[0]=0; q.kind=MP3_CATALOG_ALBUMS; q.artist[0]='x';
-      if(!Invoke("MP3-CatalogQuery-v1",q) || q.status!=MP3_CATALOG_INVALID) { code=550; return "Ignored group filter"; }
-      q.kind=MP3_CATALOG_TRACKS; q.artist[0]=0;
-      // Do not dispatch this request: deliberately call from a worker.
-      bool wrongThread=false;
-      std::thread worker([&] {
-        MP3CatalogQueryV1 request=q;
-        wrongThread=mp3->Service("MP3-CatalogQuery-v1",&request) &&
-          request.status==MP3_CATALOG_WRONG_THREAD && !request.requestId;
-      });
-      worker.join();
-      if(!wrongThread) { code=550; return "Wrong-thread query"; }
-      MP3CatalogPlayV1 play{}; play.size=sizeof(play); play.kind=MP3_PLAY_TRACK; play.id=-1;
-      if(!Invoke("MP3-CatalogPlay-v1",play) || play.status!=MP3_CATALOG_INVALID || play.requestId) { code=550; return "Invalid track ID"; }
-      MP3CatalogArtworkV1 art{}; art.size=sizeof(art);
-      if(!Invoke("MP3-CatalogArtwork-v1",art) || art.status!=MP3_CATALOG_INVALID || art.requestId) { code=550; return "Invalid artwork ID"; }
-      MP3CatalogEditV1 edit{}; edit.size=sizeof(edit); edit.kind=MP3_EDIT_FAVORITE; edit.trackId=1; edit.favorite=2;
-      if(!Invoke("MP3-CatalogEdit-v1",edit) || edit.status!=MP3_CATALOG_INVALID || edit.requestId) { code=550; return "Invalid favorite"; }
+      const int check=atoi(option?option:"");
+      bool valid=false;
+      MP3CatalogQueryV1 q{}; q.size=sizeof(q); q.kind=MP3_CATALOG_TRACKS; q.limit=1;
+      switch(check) {
+        case 1: {
+          MP3CapabilitiesV1 caps{}; caps.size=sizeof(caps);
+          MP3CapabilitiesV1 bad{}; bad.size=sizeof(bad)-1;
+          valid=mp3->Service("MP3-Capabilities-v1",nullptr) &&
+            mp3->Service("MP3-Capabilities-v1",&caps) &&
+            !mp3->Service("MP3-Capabilities-v1",&bad);
+          break;
+        }
+        case 2:
+          q.limit=0;
+          valid=Invoke("MP3-CatalogQuery-v1",q) && q.status==MP3_CATALOG_INVALID && !q.requestId;
+          break;
+        case 3:
+          memset(q.search,'x',sizeof(q.search));
+          valid=Invoke("MP3-CatalogQuery-v1",q) && q.status==MP3_CATALOG_INVALID && !q.requestId;
+          break;
+        case 4:
+          q.kind=MP3_CATALOG_ALBUMS; q.artist[0]='x';
+          valid=Invoke("MP3-CatalogQuery-v1",q) && q.status==MP3_CATALOG_INVALID;
+          break;
+        case 5: {
+          // Deliberately call from a non-main thread.
+          std::thread worker([&] {
+            valid=mp3->Service("MP3-CatalogQuery-v1",&q) &&
+              q.status==MP3_CATALOG_WRONG_THREAD && !q.requestId;
+          });
+          worker.join();
+          break;
+        }
+        case 6: {
+          MP3CatalogPlayV1 play{}; play.size=sizeof(play); play.kind=MP3_PLAY_TRACK; play.id=-1;
+          valid=Invoke("MP3-CatalogPlay-v1",play) && play.status==MP3_CATALOG_INVALID && !play.requestId;
+          break;
+        }
+        case 7: {
+          MP3CatalogArtworkV1 art{}; art.size=sizeof(art);
+          valid=Invoke("MP3-CatalogArtwork-v1",art) && art.status==MP3_CATALOG_INVALID && !art.requestId;
+          break;
+        }
+        case 8: {
+          MP3CatalogEditV1 edit{}; edit.size=sizeof(edit); edit.kind=MP3_EDIT_FAVORITE; edit.trackId=1; edit.favorite=2;
+          valid=Invoke("MP3-CatalogEdit-v1",edit) && edit.status==MP3_CATALOG_INVALID && !edit.requestId;
+          break;
+        }
+      }
+      if(!valid) { code=550; return cString::sprintf("Service contract check %d failed",check); }
       return "PASS";
     }
     if(!strcasecmp(command,"MP3QUERY")) {

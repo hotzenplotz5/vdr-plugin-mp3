@@ -129,7 +129,8 @@ with log_path.open("w") as log:
             print("native disabled library service contract and classic PCM passed",flush=True)
         elif args.mode=="services":
             assert int(ok("PLUG mp3testoutput MP3CAP")) & 511 == 511
-            assert ok("PLUG mp3testoutput MP3SERVICECHECK")=="PASS"
+            for check in range(1,9):
+                assert ok(f"PLUG mp3testoutput MP3SERVICECHECK {check}")=="PASS",check
             print("native service ABI validation and wrong-thread rejection passed",flush=True)
             def async_request(command,result_command,expected_count=None):
                 request,status=map(int,ok("PLUG mp3testoutput "+command).split())
