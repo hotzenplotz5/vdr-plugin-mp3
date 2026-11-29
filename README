@@ -548,5 +548,7 @@ upgrading. Existing track IDs, fingerprints, gain, favorites and playlists
 remain intact. Older schemas continue to work for read-only browsing.
 Sparse favorite pages read the membership table first. Unicode literal
 substring search continues to run on a cancellable background worker.
+ASCII-only metadata uses an equivalent case-folding fast path; non-ASCII
+metadata retains utf8proc normalization when enabled.
 A 100,000-track synthetic catalog test compares SQLite VM work and
 reports query timings. It is not a physical OSD or NAS benchmark.

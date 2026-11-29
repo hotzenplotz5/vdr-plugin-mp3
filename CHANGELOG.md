@@ -6,6 +6,9 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ### 2026-11-29 — Large catalog optimization and service boundary tests (MP3-9/10)
 
+- [4ea4119](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4ea411996e7413dcb7a6b5b72c0df35052a9c565): bypass Unicode normalization allocation for ASCII-only search fields, retain utf8proc for non-ASCII text and existing fallback for malformed input. Exhaustive ASCII-reference comparison added; CI pending.
+- Runs 46237676680 and 46237734439 passed 15/15, including invalid ABI payloads, wrong-thread rejection, disabled-library classic playback, exact album and paused queue append, and reentrant event delivery.
+
 - [f306b4e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f306b4edc6931aa5348c71478655faa2a8c66987): split service boundary checks into individual SVDRP test commands after the combined command exceeded the test socket timeout in runs 46237293599 and 46237377519. Production service dispatch unchanged; corrected CI pending.
 - Full baseline runs 46237121973 (a41eef5) and 46237194966 (cf9d548) passed 15/15, including v6 migration and native controls.
 
