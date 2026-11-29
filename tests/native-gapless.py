@@ -14,7 +14,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
-parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services"),default="flac")
+parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled"),default="flac")
 args=parser.parse_args()
 vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
@@ -68,7 +68,7 @@ with socket.socket() as probe:
 cmd=[str(vdr/"vdr"),"-D-","--no-kbd","-c",str(config),"-v",str(work/"video"),
      "--cachedir="+str(work/"cache"),"--resdir="+str(work/"resource"),"-E-",
      "-L",str(plugins),"-p",str(port),"-P","mp3testoutput","-P",
-     f"mp3 --library-db={work/'music.db'} --cache={work/'cache'}"]
+     f"mp3 --cache={work/'cache'}"+("" if args.mode=="disabled" else f" --library-db={work/'music.db'}")]
 log_path=work/"vdr.log"
 with log_path.open("w") as log:
     process=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
@@ -95,7 +95,7 @@ with log_path.open("w") as log:
             time.sleep(0.1)  # test observer only
         raise AssertionError("timeout: "+desc)
     def ready():
-        try: return command("PLUG mp3 LIBSTATUS")[0]==900
+        try: return command("PLUG mp3testoutput MP3CAP")[0]==900
         except OSError: return False
     def ok(line,code=900):
         got,msg=command(line)
@@ -108,12 +108,26 @@ with log_path.open("w") as log:
         return tuple(map(int,ok("PLUG mp3testoutput PCMRESULT").split()))
     try:
         wait("startup",ready,40)
-        if args.mode=="services": assert ok("PLUG mp3testoutput MP3SCAN 1")=="0"
-        else: ok("PLUG mp3 LIBSCAN")
-        wait("scan",lambda:"2 indexed" in ok("PLUG mp3 LIBSTATUS"))
+        if args.mode!="disabled":
+            if args.mode=="services": assert ok("PLUG mp3testoutput MP3SCAN 1")=="0"
+            else: ok("PLUG mp3 LIBSCAN")
+            wait("scan",lambda:"2 indexed" in ok("PLUG mp3 LIBSTATUS"))
         ok("PLUG mp3testoutput DELAY 5")
         ok(f"PLUG mp3testoutput PCMCAPTURE {output_counts[0]*4}")
-        if args.mode=="services":
+        if args.mode=="disabled":
+            assert ok("PLUG mp3testoutput MP3CAP")=="7"
+            for request in ("MP3QUERY 1 10 0 0 0", "MP3CATPLAY 1 1 0",
+                            "MP3EDIT 1 1 0 1", "MP3ART 1"):
+                assert ok("PLUG mp3testoutput "+request)=="0 1",request
+            assert ok("PLUG mp3testoutput MP3SCAN 1")=="1"
+            assert command("PLUG mp3 LIBSTATUS")[0]==550
+            ok(f"PLUG mp3 PLAY {audio/'part1.flac'}")
+            wait("classic PCM with library disabled",lambda:capture()[0]>10000)
+            wait("classic end",lambda:command("PLUG mp3 CURR")[0]==550)
+            assert capture()[0]==output_counts[0]*4
+            assert not (work/"music.db").exists()
+            print("native disabled library service contract and classic PCM passed",flush=True)
+        elif args.mode=="services":
             assert int(ok("PLUG mp3testoutput MP3CAP")) & 511 == 511
             assert ok("PLUG mp3testoutput MP3SERVICECHECK")=="PASS"
             print("native service ABI validation and wrong-thread rejection passed",flush=True)
@@ -180,6 +194,26 @@ with log_path.open("w") as log:
             wait("single track PCM",lambda:capture()[0]>10000)
             wait("single track end",lambda:command("PLUG mp3 CURR")[0]==550)
             assert capture()[0]==output_counts[0]*4
+            # Explicit album identity playback and append while paused.
+            ok("PLUG mp3testoutput PCMCAPTURE 0")
+            async_request(f"MP3ALBUM {audio}","MP3CATPLAYRESULT",2)
+            wait("album PCM",lambda:capture()[0]>10000)
+            wait("album end",lambda:command("PLUG mp3 CURR")[0]==550)
+            assert capture()[0]==expected_bytes,capture()
+            ok("PLUG mp3testoutput DELAY 20")
+            ok("PLUG mp3testoutput PCMCAPTURE 0")
+            async_request(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
+            wait("append first PCM",lambda:capture()[0]>10000)
+            assert ok("PLUG mp3testoutput MP3CMD 2 0")=="0"
+            def playback_fields():
+                return list(map(int,ok("PLUG mp3testoutput MP3STATE").split("|",1)[0].split()))
+            wait("append paused",lambda:playback_fields()[0]==3)
+            async_request(f"MP3CATPLAY 1 {second} 1","MP3CATPLAYRESULT",1)
+            wait("append retained paused queue",lambda:playback_fields()[0]==3 and playback_fields()[3]==2)
+            assert ok("PLUG mp3testoutput MP3CMD 1 0")=="0"
+            wait("append end",lambda:command("PLUG mp3 CURR")[0]==550,40)
+            assert capture()[0]==expected_bytes,capture()
+            print("native exact album playback and append to paused queue passed",flush=True)
             flags,raw=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)
             assert flags=="1 1 1",flags
             events=[list(map(int,row.split(","))) for row in raw.split(";") if row]
@@ -263,8 +297,9 @@ with log_path.open("w") as log:
         print(log_path.read_text(errors="replace")[-16000:],flush=True)
     assert process.returncode==0,process.returncode
 log_text=log_path.read_text(errors="replace")
-assert "using prefetched catalog decoder" in log_text,"next decoder was not prepared in time"
+if args.mode!="disabled":
+    assert "using prefetched catalog decoder" in log_text,"next decoder was not prepared in time"
 if args.mode=="mp3":
     # Dedicated libmad run, not sndfile (which already trims MP3 padding).
     assert log_text.count("validated Xing/LAME audible samples=")>=2,log_text[-1000:]
-print("native next catalog decoder prefetch verified",flush=True)
+if args.mode!="disabled": print("native next catalog decoder prefetch verified",flush=True)

@@ -290,6 +290,15 @@ public:
       return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
     }
     if(!strcasecmp(command,"MP3QUERYRESULT")) { std::lock_guard<std::mutex> guard(eventMutex); return cString(queryResult.empty()?"pending":queryResult.c_str()); }
+    if(!strcasecmp(command,"MP3ALBUM")) {
+      MP3CatalogPlayV1 q{}; q.size=sizeof(q); q.kind=MP3_PLAY_ALBUM;
+      strn0cpy(q.source,option?option:"",sizeof(q.source));
+      strn0cpy(q.album,"Continuous",sizeof(q.album));
+      strn0cpy(q.albumArtist,"CI",sizeof(q.albumArtist));
+      { std::lock_guard<std::mutex> guard(eventMutex); playResult.clear(); }
+      if(!Invoke("MP3-CatalogPlay-v1",q)) { code=550; return "Unavailable"; }
+      return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
+    }
     if(!strcasecmp(command,"MP3CATPLAY")) {
       MP3CatalogPlayV1 q{}; q.size=sizeof(q);
       std::istringstream in(option?option:"");
