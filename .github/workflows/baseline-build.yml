@@ -131,6 +131,8 @@ jobs:
           "$RUNNER_TEMP/music-brainz-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-enrichment-test.c -lsqlite3 -o "$RUNNER_TEMP/music-enrichment-test"
           "$RUNNER_TEMP/music-enrichment-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-release-metadata-test.c -lsqlite3 -o "$RUNNER_TEMP/music-release-metadata-test"
+          "$RUNNER_TEMP/music-release-metadata-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-identify-test.c -lsqlite3 $(pkg-config --cflags --libs libcurl json-c) -o "$RUNNER_TEMP/music-identify-test"
           "$RUNNER_TEMP/music-identify-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-identify-catalog-test.c -lsqlite3 $(pkg-config --cflags --libs libcurl json-c) -o "$RUNNER_TEMP/music-identify-catalog-test"

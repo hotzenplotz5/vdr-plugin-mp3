@@ -13,6 +13,8 @@ int main(){
   BrainzRelease one,two;
   one.album=local;one.album.releaseMbid=a;
   two.album=local;two.album.releaseMbid=b;
+  one.metadata.releaseMbid=a;one.metadata.title="Online Album";one.metadata.artist="Online Artist";
+  one.metadata.firstReleaseDate="1999";one.metadata.releaseDate="2000";one.metadata.discCount=1;one.metadata.trackCount=1;
   BrainzSearchResult page;
   page.complete=true;page.releases={one};
   page.releases[0].album.tracks.clear();
@@ -36,7 +38,10 @@ int main(){
   assert(run(true,key,[]{return true;}).status==IdentificationStatus::Cancelled&&searches==0);
   auto result=run(true,key,OnlineCancel());
   assert(result.status==IdentificationStatus::Matched&&result.assignment.releaseMbid==a&&searches==1&&lookups==1&&pauses==1);
-  assert(run(true,key,OnlineCancel()).status==IdentificationStatus::Cached&&searches==1&&lookups==1);
+  assert(result.metadata.title=="Online Album"&&result.metadata.firstReleaseDate=="1999"&&result.metadata.fetched==100);
+  auto cached=run(true,key,OnlineCancel());
+  assert(cached.status==IdentificationStatus::Cached&&searches==1&&lookups==1);
+  assert(cached.metadata.title=="Online Album"&&local.title=="Album"&&local.albumArtist=="Artist");
   page.complete=false;
   assert(run(true,other,OnlineCancel()).status==IdentificationStatus::Ambiguous&&lookups==1);
   page.complete=true;

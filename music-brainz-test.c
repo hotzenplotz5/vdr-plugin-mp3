@@ -15,7 +15,7 @@ int main() {
   assert(BrainzSearchUrl(local).empty());
   assert(BrainzLookupUrl("https://evil.example").empty());
   assert(BrainzLookupUrl(id).find("/release/"+id+"?")!=std::string::npos);
-  const std::string fields="\"id\":\""+id+"\",\"title\":\"A & B\",\"artist-credit\":[{\"name\":\"One\",\"joinphrase\":\"\"}],\"date\":\"2001-05\",\"release-group\":{\"id\":\""+group+"\"},\"country\":\"DE\"";
+  const std::string fields="\"id\":\""+id+"\",\"title\":\"A & B\",\"artist-credit\":[{\"name\":\"One\",\"joinphrase\":\"\",\"artist\":{\"id\":\"76df3287-6cda-33eb-8e9a-044b5e15ffde\"}}],\"date\":\"2001-05\",\"release-group\":{\"id\":\""+group+"\",\"first-release-date\":\"1999\",\"primary-type\":\"Album\"},\"country\":\"DE\",\"label-info\":[{\"label\":{\"name\":\"Fixture Label\"}}]";
   BrainzSearchResult search;
   assert(BrainzParseSearch("{\"count\":1,\"offset\":0,\"releases\":[{"+fields+",\"track-count\":2}]}",search));
   assert(search.complete && search.releases.size()==1 && search.releases[0].album.trackCount==2);
@@ -33,6 +33,11 @@ int main() {
   BrainzRelease release;
   assert(BrainzParseLookup(lookup,id,release));
   assert(release.releaseGroupMbid==group && release.album.year==2001 && release.album.discCount==2 && release.album.trackCount==2);
+  assert(release.metadata.releaseMbid==id && release.metadata.releaseGroupMbid==group);
+  assert(release.metadata.releaseDate=="2001-05" && release.metadata.firstReleaseDate=="1999");
+  assert(release.metadata.primaryType=="Album" && release.metadata.labels=="Fixture Label");
+  assert(release.metadata.artistMbids=="76df3287-6cda-33eb-8e9a-044b5e15ffde");
+  assert(release.metadata.discCount==2 && release.metadata.trackCount==2);
   assert(!BrainzParseLookup(lookup,group,release));
   assert(!BrainzParseLookup("{"+fields+",\"media\":[]}",id,release));
   assert(BrainzHttpResult(200)==BrainzStatus::Found);
