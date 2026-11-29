@@ -17,12 +17,14 @@ parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
 parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd"),default="flac")
 parser.add_argument("--cached-online-cover",action="store_true",help="preseed exact release cover; no live provider traffic")
+parser.add_argument("--cached-enriched-cover",action="store_true",help="preseed a verified untagged album assignment; no HTTP")
 parser.add_argument("--io-stall-shim",type=Path,help="test-only preload for one scanner syscall stall (services mode)")
 parser.add_argument("--osd-baseline",action="store_true",help="retain original VDR input wait for the A/B latency diagnostic")
 args=parser.parse_args()
 assert not args.osd_baseline or args.mode=="large-osd"
 assert not args.io_stall_shim or args.mode=="services"
 assert not args.cached_online_cover or (args.mode=="services" and args.io_stall_shim)
+assert not args.cached_enriched_cover or args.cached_online_cover
 vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
     (work / name).mkdir(parents=True, exist_ok=True)
@@ -56,7 +58,9 @@ for number,(rate,frame_count) in enumerate(zip(rates,counts),1):
     parts.append(part)
     ext="mp3" if args.mode=="mp3" else "flac"
     tags=["-metadata","REPLAYGAIN_TRACK_GAIN=+12 dB","-metadata","REPLAYGAIN_TRACK_PEAK=0.95"] if args.mode=="clip" else []
-    if args.cached_online_cover and number==2:
+    if args.cached_enriched_cover:
+        tags += ["-metadata","disc=1"]
+    if args.cached_online_cover and not args.cached_enriched_cover and number==2:
         tags += ["-metadata","MUSICBRAINZ_ALBUMID=76df3287-6cda-33eb-8e9a-044b5e15ffdd"]
     subprocess.run(
         ["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
@@ -91,6 +95,9 @@ if args.cached_online_cover:
         db.execute("INSERT INTO caa_front500_v1 VALUES(?,?,?,?)",
                    ("76df3287-6cda-33eb-8e9a-044b5e15ffdd",fixture.read_bytes(),int(time.time())+86400,int(time.time())))
     cmd[-1]+=" --online-cover-cache="+str(cover_cache)
+    if args.cached_enriched_cover:
+        assignment_db=work.resolve()/"enrichment.db"
+        cmd[-1]+=" --online-enrichment-db="+str(assignment_db)
 stall_env={}
 if args.io_stall_shim:
     arm, fifo, entered=(work.resolve()/name for name in ("io-arm","io-fifo","io-entered"))
@@ -278,6 +285,38 @@ with log_path.open("w") as log:
             assert query(4)[0][-1]==0
             missing,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
             assert missing[2:]==[0,0,0],missing
+            if args.cached_enriched_cover:
+                assert not assignment_db.exists(), "artwork reader created assignment database"
+                assert ok("PLUG mp3 LIBIDENTSTATUS").startswith("idle:")
+                with sqlite3.connect(work/"music.db") as db:
+                    tracks=db.execute("SELECT source,path,title,artist,album,album_artist,disc,track,year,duration_ms,fingerprint FROM tracks ORDER BY path").fetchall()
+                assert len(tracks)==2 and all(t[6]==1 and t[10] for t in tracks),tracks
+                def field(value):
+                    value=str(value)
+                    return f"{len(value.encode('utf-8'))}:{value}"
+                source,_,_,artist,album,album_artist,*_=tracks[0]
+                effective=album_artist or artist
+                evidence="scan-v1:"+"".join(field(t[1])+field(t[10]) for t in tracks)
+                year=next((t[8] for t in tracks if t[8]>0),0)
+                signature="v1:"+"".join(map(field,(album,effective,"",year,1,len(tracks),evidence)))
+                for t in sorted(tracks,key=lambda t:(t[6],t[7],t[2],t[3],t[9])):
+                    signature+="".join(map(field,(t[6],t[7],t[2],t[3],t[9])))
+                with sqlite3.connect(assignment_db) as db:
+                    db.execute(f"PRAGMA application_id={0x4d503345}")
+                    db.execute("PRAGMA user_version=1")
+                    db.execute("CREATE TABLE album_assignment_v1(source TEXT NOT NULL,artist TEXT NOT NULL,album TEXT NOT NULL,evidence TEXT NOT NULL,mbid TEXT NOT NULL,kind INTEGER NOT NULL,score INTEGER NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(source,artist,album)) WITHOUT ROWID")
+                    db.execute("INSERT INTO album_assignment_v1 VALUES(?,?,?,?,?,?,?,?)",(source,effective,album,signature,"76df3287-6cda-33eb-8e9a-044b5e15ffdd",1,90,int(time.time())))
+                ok(f"PLUG mp3 LIBIDENTIFY {first}")
+                wait("cached identification",lambda:ok("PLUG mp3 LIBIDENTSTATUS").startswith("complete: cached "))
+                matched,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
+                assert matched[2]>24 and matched[3]==512 and 0<matched[4]<=512,matched
+                with sqlite3.connect(assignment_db) as db:
+                    db.execute("UPDATE album_assignment_v1 SET evidence='stale'")
+                stale,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
+                assert stale[2:]==[0,0,0],stale
+                with sqlite3.connect(assignment_db) as db:
+                    db.execute("UPDATE album_assignment_v1 SET evidence=?",(signature,))
+                print("NATIVE_ENRICHED_COVER_CACHE=PASS",flush=True)
             if args.cached_online_cover:
                 cached,_=async_request(f"MP3ART {second}","MP3ARTRESULT")
                 assert cached[2]>24 and cached[3]==512 and 0<cached[4]<=512,cached
@@ -290,7 +329,7 @@ with log_path.open("w") as log:
                     assert preferred[2]>24 and preferred[4]==512 and 0<preferred[3]<512,preferred
                 finally:
                     local.unlink()
-                print("NATIVE_ONLINE_COVER_CACHE=PASS",flush=True)
+                print("NATIVE_ENRICHED_LOCAL_PRIORITY=PASS" if args.cached_enriched_cover else "NATIVE_ONLINE_COVER_CACHE=PASS",flush=True)
             subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
                             "-f","lavfi","-i","color=c=green:s=64x96","-frames:v","1",
                             "-threads","1",str(audio/"part1.png")],check=True)

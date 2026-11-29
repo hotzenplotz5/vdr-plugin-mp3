@@ -135,6 +135,8 @@ jobs:
           "$RUNNER_TEMP/music-identify-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-identify-catalog-test.c -lsqlite3 $(pkg-config --cflags --libs libcurl json-c) -o "$RUNNER_TEMP/music-identify-catalog-test"
           "$RUNNER_TEMP/music-identify-catalog-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-saved-album-artwork-test.c -lsqlite3 $(pkg-config --cflags --libs libcurl json-c) -o "$RUNNER_TEMP/music-saved-album-artwork-test"
+          "$RUNNER_TEMP/music-saved-album-artwork-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -DHAVE_MUSIC_TAGLIB music-artwork-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-artwork-test"
           ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i color=c=blue:s=32x32 -frames:v 1 -threads 1 "$RUNNER_TEMP/artwork-fixture.png"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-replay-artwork-test.c -o "$RUNNER_TEMP/music-replay-artwork-test"
@@ -220,6 +222,7 @@ jobs:
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-peak-gain" --mode clip
           cc -shared -fPIC -Wall -Wextra -Werror tests/native-io-stall.c -ldl -o "$RUNNER_TEMP/native-io-stall.so"
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-services" --mode services --io-stall-shim "$RUNNER_TEMP/native-io-stall.so" --cached-online-cover
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-enriched-services" --mode services --io-stall-shim "$RUNNER_TEMP/native-io-stall.so" --cached-online-cover --cached-enriched-cover
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-disabled" --mode disabled
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-large-osd" --mode large-osd
 
