@@ -227,6 +227,8 @@ with log_path.open("w") as log:
                 before=capture()[0]
                 wait("shuffle playback continues",lambda:capture()[0]>before+10000)
                 control(3); wait("stopped",lambda:state()[0][0]==0)
+                # Snapshot is updated by the player before the main-thread broadcast.
+                wait("stop event delivered",lambda:"1,0," in ok("PLUG mp3testoutput MP3EVENTS"))
                 flags,raw=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)
                 assert flags=="1 1 1",flags
                 events=[list(map(int,row.split(","))) for row in raw.split(";") if row]
