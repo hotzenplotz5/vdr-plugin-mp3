@@ -6,7 +6,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ### 2026-11-29 — Album identity matching (MB)
 
-- [733d2fc](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/733d2fcd9e591f9300d3dbc44690f95f08f30590): pure deterministic release matcher, exact/likely/ambiguous/no-match/tagged states, track layout and compilation checks, ASCII and optional Unicode offline fixtures in the existing catalog CI job. No runtime lookup or enrichment database yet; new CI pending.
+- [39fff78](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/39fff781e259a942832f8fcec61210dc364cd187): separate versioned SQLite assignment store, manual precedence, stale local evidence detection, explicit correction/removal, reopen and foreign database fixtures; CI pending.
+- [2be573a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/2be573a61efc9baa195fd5e6c43982a3369196ef): fixed-origin MusicBrainz release search and lookup, bounded HTTPS/JSON with shared cover rate slot, cancellation and offline parsing/status fixtures; standalone only, CI pending.
+
+- [733d2fc](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/733d2fcd9e591f9300d3dbc44690f95f08f30590): pure deterministic release matcher, exact/likely/ambiguous/no-match/tagged states, track layout and compilation checks, ASCII and optional Unicode offline fixtures in the existing catalog CI job. At this revision no runtime lookup or enrichment database; both ASCII and Unicode matcher markers subsequently verified in catalog job 141498373992 (run 46311395671).
 
 ### 2026-11-29 — Experimental opt-in release covers (MP3-6)
 

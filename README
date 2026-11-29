@@ -279,9 +279,10 @@ Experimental online release covers (development, offline CI verified):
   (including client IP and application User-Agent) go to Cover Art Archive
   and its Internet Archive image hosts on a cache miss. No filenames,
   local paths or audio tags are transmitted; no source tags are written.
-  No runtime lookup by artist/title yet. A standalone conservative release
-  matcher is under development and not wired into the plugin. No new OSD
-  or audio-thread network calls.
+  No runtime lookup by artist/title yet. The standalone release matcher,
+  MusicBrainz HTTPS/JSON search and lookup (libjson-c-dev for the test),
+  and separate SQLite assignment store are development components not yet
+  wired into the plugin. No new OSD or audio-thread network calls.
 
   The cache keeps up to 512 entries and 64 MiB of image payload (SQLite
   metadata/free pages/journal may occupy extra disk space); positive TTL
