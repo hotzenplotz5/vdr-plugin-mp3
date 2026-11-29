@@ -4,6 +4,16 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Large catalog optimization and service boundary tests (MP3-9/10)
+
+- [a41eef5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a41eef5d14be8970db3efcbd6160aaa5936175b5): schema v6 transactional browse, exact album identity and artist/genre indexes, use indexable exact predicates. Preserve read-only v2-v5 and existing IDs, favorites and playlists; explicit v5 migration test.
+- [cf9d548](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/cf9d548a590ce9ffb9768ac12c35ac4a9daf7656): deterministic 100k catalog VM-work comparison and elapsed timings, Unicode rare substring and superseded worker request. Catalog job 141265727380 passed.
+- [f49dde2](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f49dde2caa25d2f1a76234d23c7c143b719c938a): native malformed query/edit/play/artwork and ABI/thread contract tests.
+- [aaf35ac](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/aaf35ac1824fca779122b160726ce6152f55fffc): sparse favorites driven by membership table, indexable source-group filters. Catalog job 141266292086 passed, sparse favorites VM work reduced from 400000 to 100 approximate instructions.
+- [26e2034](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/26e2034ee1bf17eb6dc906d0a358a4a80e35f342): native disabled library/classic fallback, exact album playback and append to paused queue tests. Full native CI pending.
+- No physical output acceptance or new release; previously verified packages are from c8faa01 and do not contain the new schema.
+
+
 ### 2026-11-29 — Ubuntu development packaging (MP3-11, brought forward)
 
 - [6f23ca6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6f23ca6f793e314da122c33ada58fb40bc49ee49): installed VDR header directory support and Debian compiler/linker flags; adapted package build rules.

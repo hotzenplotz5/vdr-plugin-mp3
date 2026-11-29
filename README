@@ -259,10 +259,10 @@ Rebuild cleanly when switching compile-time options. No VDR-Suite required.
 Enable catalog scanning by passing --library-db=/absolute/local/path/music.db
 to the MP3 plugin. Use a dedicated, VDR-writable local directory, not a network
 filesystem. A database is created or migrated only by an explicit scan.
-Browsing opens an existing schema-v2, v3, v4 or v5 catalog read-only.
-The first explicit scan upgrades v1/v2/v3/v4 catalogs to v5 transactionally.
+Browsing opens an existing schema-v2 through v6 catalog read-only.
+The first explicit scan upgrades v1 through v5 catalogs to v6 transactionally.
 Back up the local database before upgrading if you need to return to a
-previous catalog-enabled plugin version that does not understand schema v5.
+previous catalog-enabled plugin version that does not understand schema v6.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan
@@ -480,8 +480,8 @@ sample-count tests passed on ab39bca (15/15). Local libmad playback now
 recognizes validated Xing/Info/LAME-style encoder delay/padding and provides
 a guarded last buffer at EOF; unrecognized or malformed tags retain the
 existing decoding path. Streams remain unchanged. Native dedicated MP3, mixed-rate and clipping regressions passed in run
-46232279728; its final control event assertion failed. Complete control
-verification and physical gapless delivery through hardware remain open.
+46232279728; final control delivery subsequently passed in 46235603093.
+Physical gapless delivery through hardware remains open.
 
 Native versioned services (experimental MP3-9):
 -----------------------------------------------
@@ -537,3 +537,16 @@ Run 46236613613 passed all four stock and Seahawk 2.8.4 builds,
 archive upgrades and installed plugin loading in disposable containers.
 The target packages depend on vdr-abi-2.8.4-0yavdr; select the matching
 series and ABI. No physical VDR or published PPA acceptance yet. No new daemon or VDR-Suite dependency is introduced.
+
+Large music catalogs (MP3-10):
+------------------------------
+Schema v6 adds ordinary SQLite indexes for browse order, exact album
+identity and case-sensitive artist/genre filters. An explicit scan
+upgrades existing catalogs in a transaction; no rescan is required
+solely to populate the new indexes. Back up the local database before
+upgrading. Existing track IDs, fingerprints, gain, favorites and playlists
+remain intact. Older schemas continue to work for read-only browsing.
+Sparse favorite pages read the membership table first. Unicode literal
+substring search continues to run on a cancellable background worker.
+A 100,000-track synthetic catalog test compares SQLite VM work and
+reports query timings. It is not a physical OSD or NAS benchmark.
