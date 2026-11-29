@@ -159,6 +159,7 @@ with log_path.open("w") as log:
                 assert ok("PLUG mp3testoutput "+request)=="0 1",request
             assert ok("PLUG mp3testoutput MP3SCAN 1")=="1"
             assert command("PLUG mp3 LIBSTATUS")[0]==550
+            assert command("PLUG mp3 LIBIDENTIFY 1")[0]==550
             ok(f"PLUG mp3 PLAY {audio/'part1.flac'}")
             wait("classic PCM with library disabled",lambda:capture()[0]>10000)
             wait("classic end",lambda:command("PLUG mp3 CURR")[0]==550)
@@ -317,6 +318,25 @@ with log_path.open("w") as log:
                 with sqlite3.connect(assignment_db) as db:
                     db.execute("UPDATE album_assignment_v1 SET evidence=?",(signature,))
                 print("NATIVE_ENRICHED_COVER_CACHE=PASS",flush=True)
+                # Open the optional native online album menu and start the
+                # same cached identification through actual VDR remote keys.
+                ok("PLUG mp3 MAIN",250)
+                wait("online root",lambda:osd("MP3","Music library"))
+                ok("HITK Ok",250)
+                wait("online library",lambda:osd("Music library","Artists"))
+                for _ in range(3): ok("HITK Down",250)
+                wait("online all tracks selection",lambda:osd("Music library","All tracks"))
+                ok("HITK Ok",250)
+                wait("online track list",lambda:osd("All tracks","Part 1"))
+                ok("HITK Ok",250)
+                wait("online track detail",lambda:osd("Track details","Part 1"))
+                ok("HITK 0",250)
+                wait("online album menu",lambda:osd("Online album information","Album identification complete"))
+                ok("HITK Red",250)
+                wait("online menu completion",lambda:osd("Online album information","Album identification complete"))
+                assert ok("PLUG mp3 LIBIDENTSTATUS").startswith("complete: cached ")
+                for _ in range(5): ok("HITK Back",250)
+                print("NATIVE_ONLINE_ALBUM_OSD=PASS",flush=True)
             if args.cached_online_cover:
                 cached,_=async_request(f"MP3ART {second}","MP3ARTRESULT")
                 assert cached[2]>24 and cached[3]==512 and 0<cached[4]<=512,cached

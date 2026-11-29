@@ -57,5 +57,29 @@ int main(){
   local.tracks[0].title="Edited";
   assert(run(true,other,OnlineCancel()).status==IdentificationStatus::StaleManual);
   assert(run(false,other,OnlineCancel()).status==IdentificationStatus::Disabled);
+  // Explicit review never overwrites an existing assignment, even when
+  // only one exact candidate remains. Manual confirmation is evidence-bound.
+  local.tracks[0].title="Track";
+  page.complete=true;page.releases={one,two};
+  page.releases[0].album.tracks.clear();page.releases[1].album.tracks.clear();
+  auto review=IdentifyAlbum(true,store,key,local,200,search,lookup,pace,OnlineCancel(),true);
+  assert(review.status==IdentificationStatus::Ambiguous&&review.match.candidates.size()==2);
+  assert(store.Get(key,AlbumEvidenceSignature(local),out)==AssignmentStatus::Found&&out.releaseMbid==a);
+  assert(ConfirmAlbumCandidate(store,other,local,review,b,201).status==IdentificationStatus::Error);
+  assert(ConfirmAlbumCandidate(store,key,local,review,"76df3287-6cda-33eb-8e9a-044b5e15ffdf",201).status==IdentificationStatus::Error);
+  auto changed=local;changed.tracks[0].title="Changed";
+  assert(ConfirmAlbumCandidate(store,key,changed,review,b,201).status==IdentificationStatus::Error);
+  assert(ConfirmAlbumCandidate(store,key,local,review,b,201,[]{return true;}).status==IdentificationStatus::Cancelled);
+  const auto manual=ConfirmAlbumCandidate(store,key,local,review,b,201);
+  assert(manual.status==IdentificationStatus::Manual&&manual.assignment.kind==AssignmentKind::Manual&&manual.assignment.releaseMbid==b);
+  assert(store.Get(key,AlbumEvidenceSignature(local),out)==AssignmentStatus::Found&&out.releaseMbid==b&&out.kind==AssignmentKind::Manual);
+  page.releases.resize(1);
+  auto exactReview=IdentifyAlbum(true,store,key,local,202,search,lookup,pace,OnlineCancel(),true);
+  assert(exactReview.status==IdentificationStatus::Probable&&exactReview.match.status==AlbumMatchStatus::Exact);
+  assert(store.Get(key,AlbumEvidenceSignature(local),out)==AssignmentStatus::Found&&out.releaseMbid==b);
+  local.releaseMbid=a;
+  assert(ConfirmAlbumCandidate(store,key,local,review,b,203).status==IdentificationStatus::Error);
+  assert(IdentifyAlbum(true,store,key,local,203,search,lookup,pace,OnlineCancel(),true).status==IdentificationStatus::Tagged);
+  std::puts("MUSIC_IDENTIFY_MANUAL=PASS");
   std::puts("MUSIC_IDENTIFY=PASS");
 }
