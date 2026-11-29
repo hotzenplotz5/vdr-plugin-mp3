@@ -303,7 +303,14 @@ Experimental online release covers (development, offline CI verified):
   changing files or upgrading old experimental assignments. Missing or
   stale assignments fall back without creating the enrichment DB. CAA
   cover requests still follow the existing cache and rate limit. Native
-  fixture CI for this integration is pending. OSD selection/correction
+  fixture CI for this integration is pending. Exact newly identified releases
+  also retain optional MusicBrainz title/artist, release and original date,
+  release-group ID, artist IDs, country, album type, labels, disc/track counts
+  and retrieval time in the enrichment database (schema v2; explicit worker
+  upgrades v1, artwork readers accept either version). Missing fields stay
+  empty. Local tags remain authoritative, and no music file is rewritten.
+  Existing cached assignments are not refreshed automatically; presentation,
+  explicit refresh, tagged-release enrichment and OSD selection/correction
   remains open. Active
   filesystem calls can still delay cancellation/shutdown. No new OSD or
   audio-thread network calls. No real-provider verification yet.
