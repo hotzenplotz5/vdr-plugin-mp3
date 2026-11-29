@@ -26,31 +26,31 @@ int main(){
   };
   const BrainzPaceFn pace=[&](const OnlineCancel&){++pauses;return true;};
   const EnrichmentKey key{"source","Artist","Album"},other{"other","Artist","Album"};
-  auto run=[&](bool enabled,const EnrichmentKey &k,const OnlineCancel &cancel=OnlineCancel()){
+  auto run=[&](bool enabled,const EnrichmentKey &k,const OnlineCancel &cancel){
     return IdentifyAlbum(enabled,store,k,local,100,search,lookup,pace,cancel);
   };
-  assert(run(false,key).status==IdentificationStatus::Disabled&&searches==0&&lookups==0);
+  assert(run(false,key,OnlineCancel()).status==IdentificationStatus::Disabled&&searches==0&&lookups==0);
   local.releaseMbid=b;
-  assert(run(true,key).status==IdentificationStatus::Tagged&&searches==0&&lookups==0);
+  assert(run(true,key,OnlineCancel()).status==IdentificationStatus::Tagged&&searches==0&&lookups==0);
   local.releaseMbid.clear();
   assert(run(true,key,[]{return true;}).status==IdentificationStatus::Cancelled&&searches==0);
-  auto result=run(true,key);
+  auto result=run(true,key,OnlineCancel());
   assert(result.status==IdentificationStatus::Matched&&result.assignment.releaseMbid==a&&searches==1&&lookups==1&&pauses==1);
-  assert(run(true,key).status==IdentificationStatus::Cached&&searches==1&&lookups==1);
+  assert(run(true,key,OnlineCancel()).status==IdentificationStatus::Cached&&searches==1&&lookups==1);
   page.complete=false;
-  assert(run(true,other).status==IdentificationStatus::Ambiguous&&lookups==1);
+  assert(run(true,other,OnlineCancel()).status==IdentificationStatus::Ambiguous&&lookups==1);
   page.complete=true;
   page.releases.push_back(two);page.releases[1].album.tracks.clear();
-  assert(run(true,other).status==IdentificationStatus::Ambiguous&&lookups==3);
+  assert(run(true,other,OnlineCancel()).status==IdentificationStatus::Ambiguous&&lookups==3);
   AlbumAssignment out;
   assert(store.Get(other,AlbumEvidenceSignature(local),out)==AssignmentStatus::Missing);
   page.releases.resize(1);lookupStatus=BrainzStatus::Retry;
-  assert(run(true,other).status==IdentificationStatus::Retry);
+  assert(run(true,other,OnlineCancel()).status==IdentificationStatus::Retry);
   assert(store.Get(other,AlbumEvidenceSignature(local),out)==AssignmentStatus::Missing);
   lookupStatus=BrainzStatus::Found;
   assert(store.PutManual(other,AlbumEvidenceSignature(local),b,101));
   local.tracks[0].title="Edited";
-  assert(run(true,other).status==IdentificationStatus::StaleManual);
-  assert(run(false,other).status==IdentificationStatus::Disabled);
+  assert(run(true,other,OnlineCancel()).status==IdentificationStatus::StaleManual);
+  assert(run(false,other,OnlineCancel()).status==IdentificationStatus::Disabled);
   std::puts("MUSIC_IDENTIFY=PASS");
 }
