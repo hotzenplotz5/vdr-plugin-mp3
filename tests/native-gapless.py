@@ -115,6 +115,8 @@ with log_path.open("w") as log:
         ok(f"PLUG mp3testoutput PCMCAPTURE {output_counts[0]*4}")
         if args.mode=="services":
             assert int(ok("PLUG mp3testoutput MP3CAP")) & 511 == 511
+            assert ok("PLUG mp3testoutput MP3SERVICECHECK")=="PASS"
+            print("native service ABI validation and wrong-thread rejection passed",flush=True)
             def async_request(command,result_command,expected_count=None):
                 request,status=map(int,ok("PLUG mp3testoutput "+command).split())
                 assert request>0 and status==0,(request,status,command)
