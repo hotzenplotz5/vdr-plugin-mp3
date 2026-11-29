@@ -37,5 +37,12 @@ int main() {
     assert(!cache.Put(a,OnlineCoverStatus::Found,bad,300));
   }
   assert(unlink(tmp)==0);
+  char foreign[]="/tmp/vdr-mp3-foreign-db-XXXXXX";
+  fd=mkstemp(foreign); assert(fd>=0); close(fd);
+  sqlite3 *db=nullptr; assert(sqlite3_open(foreign,&db)==SQLITE_OK);
+  assert(sqlite3_exec(db,"CREATE TABLE tracks(id INTEGER)",nullptr,nullptr,nullptr)==SQLITE_OK);
+  assert(sqlite3_close(db)==SQLITE_OK);
+  { OnlineCoverCache cache; assert(!cache.Open(foreign)); }
+  assert(unlink(foreign)==0);
   std::puts("MUSIC_ONLINE_CACHE=PASS");
 }

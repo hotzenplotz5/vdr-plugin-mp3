@@ -48,11 +48,28 @@ public:
   bool Open(const std::string &path) {
     if(db || budget<=0 || budget>64*1024*1024 || entries<=0 || entries>512 || path.empty()) return false;
     if(sqlite3_open_v2(path.c_str(),&db,SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE|SQLITE_OPEN_PRIVATECACHE,nullptr)!=SQLITE_OK) return false;
+    if(sqlite3_busy_timeout(db,100)!=SQLITE_OK || !Exec("BEGIN IMMEDIATE")) return false;
+    // Never initialize a catalog or another application's SQLite database
+    // accidentally. Reserve the application ID before creating cache data.
+    constexpr int applicationId=0x4d503343; // MP3C
+    bool ok=false;
+    {
+      Statement id;
+      if(id.Prepare(db,"PRAGMA application_id") && sqlite3_step(id.s)==SQLITE_ROW) {
+        const int value=sqlite3_column_int(id.s,0);
+        if(value==applicationId) ok=true;
+        else if(value==0) {
+          Statement tables;
+          ok=tables.Prepare(db,"SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'") &&
+            sqlite3_step(tables.s)==SQLITE_ROW && sqlite3_column_int(tables.s,0)==0;
+        }
+      }
+    }
+    if(ok) ok=Exec("PRAGMA application_id=1297101635; CREATE TABLE IF NOT EXISTS caa_front500_v1(mbid TEXT PRIMARY KEY, image BLOB, expires INTEGER NOT NULL, accessed INTEGER NOT NULL) WITHOUT ROWID");
+    if(!ok || !Exec("COMMIT")) {Exec("ROLLBACK"); return false;}
     // Default rollback journal, bounded database (including free pages and
     // metadata); journal is transient and may occupy additional disk space.
-    return sqlite3_busy_timeout(db,100)==SQLITE_OK &&
-      Exec("PRAGMA journal_mode=DELETE; PRAGMA page_size=4096; PRAGMA max_page_count=20000;") &&
-      Exec("CREATE TABLE IF NOT EXISTS caa_front500_v1(mbid TEXT PRIMARY KEY, image BLOB, expires INTEGER NOT NULL, accessed INTEGER NOT NULL) WITHOUT ROWID");
+    return Exec("PRAGMA journal_mode=DELETE; PRAGMA max_page_count=20000;");
   }
   OnlineCoverStatus Get(const std::string &mbid,Artwork &out,std::int64_t now) {
     out=Artwork();
