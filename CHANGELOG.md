@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Blocked filesystem scan diagnostic (MP3-9/10)
+
+- [b2526a1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b2526a1e9b878726b73f0d7c8087732b1c640670): test-only LD_PRELOAD intercepts a scanner fstatat/fstatat64 for the disposable FLAC fixture, blocks in a FIFO read until released; exercise catalog queries, OSD navigation, playback/stop, scan BUSY, cancellation and recovery during/after the stall. Existing native CI job extended, runtime pending. This is controlled interruptible I/O, not a real NAS outage or uninterruptible NFS wait. No production behavior changed.
+- Verified previous HEAD 81c0e31, run 46254947539 (15/15), native service contention succeeds both unlocked and locked, exactly one completion per accepted request; both 100k OSD variants passed.
+
 - Verified native OSD A/B test on [4f23005](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4f23005a9251c9d4ad75bade3b883888e0ff8573), run 46253765700 (15/15): first page key-to-Display 1001.589 -> 11.409 ms, dispatcher 999.840 -> 9.748 ms, same 100,002-row fixture. Documentation revision 80db516 also passed 15/15 in run 46253832737. Physical output and latest service contention runtime remain open.
 
 ### 2026-11-29 — Native service contention and failure lifecycle (MP3-9/10)
