@@ -246,16 +246,19 @@ class ReplayArtworkWorker {
       }
       ReplayArtworkResult result;
       result.id=request.id;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+      bool renderedOnline=false;
+#endif
       try {
         Artwork art;
         // Check the configured canonical source identity again on the worker.
         char actual[PATH_MAX+1];
-        bool found=realpath(request.root.c_str(),actual) && request.root==actual &&
-                   ReadArtwork(request.root,request.relative,art);
+        const bool validRoot=realpath(request.root.c_str(),actual) && request.root==actual;
+        bool found=validRoot && ReadArtwork(request.root,request.relative,art);
 #ifdef HAVE_MUSIC_ONLINE_COVERS
         auto onlineCurrent=[&]{return Current(request.id)&&request.onlineRevision==onlineRevision.load();};
         bool onlineFound=false;
-        if(!found && !request.onlineCache.empty() && onlineCurrent()) {
+        if(validRoot && !found && !request.onlineCache.empty() && onlineCurrent()) {
           std::string dir,name;
           if(SplitTrackPath(request.relative,dir,name)) {
             const auto path=ArtworkJoin(request.root,request.relative);
@@ -315,6 +318,7 @@ class ReplayArtworkWorker {
         bool rendered=found && render(art);
 #ifdef HAVE_MUSIC_ONLINE_COVERS
         if(onlineFound&&!onlineCurrent()){output.clear();rendered=false;result.cacheHit=false;}
+        renderedOnline=onlineFound&&rendered;
 #endif
         if(!rendered && !request.fallback.empty() && Current(request.id)) {
           Artwork fallback;
@@ -328,6 +332,11 @@ class ReplayArtworkWorker {
       {
         std::lock_guard<std::mutex> lock(mutex);
         if(!stopping && Current(request.id)) {
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+          if(renderedOnline&&request.onlineRevision!=onlineRevision.load()){
+            result.mpeg.clear();result.png.clear();result.previewPath.clear();result.cacheHit=false;
+          }
+#endif
           completed=std::move(result); ready.store(true);
         }
       }

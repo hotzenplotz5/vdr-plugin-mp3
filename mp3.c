@@ -95,25 +95,33 @@ private:
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   bool onlineConfigured=false;
   std::function<void()> applyOnline;
+  std::function<bool()> clearCovers;
+  std::function<mp3library::Worker::Snapshot()> coverStatus;
 #endif
 protected:
   virtual void Store(void);
 public:
   cMenuSetupMP3(
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-    bool configured,std::function<void()> apply
+    bool configured,std::function<void()> apply,std::function<bool()> clear,
+    std::function<mp3library::Worker::Snapshot()> status
 #endif
     );
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  virtual eOSState ProcessKey(eKeys Key);
+#endif
   };
 
 cMenuSetupMP3::cMenuSetupMP3(
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-    bool configured,std::function<void()> apply
+    bool configured,std::function<void()> apply,std::function<bool()> clear,
+    std::function<mp3library::Worker::Snapshot()> status
 #endif
     )
 {
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   onlineConfigured=configured;applyOnline=std::move(apply);
+  clearCovers=std::move(clear);coverStatus=std::move(status);
 #endif
   static const char allowed[] = { "abcdefghijklmnopqrstuvwxyz0123456789-_" };
   int numModes=0;
@@ -171,7 +179,33 @@ cMenuSetupMP3::cMenuSetupMP3(
   Add(new cMenuEditStraItem(tr("Setup.MP3$CDDB for CD-Audio"),     &data.UseCddb,3,cddb));
   Add(new cMenuEditStrItem( tr("Setup.MP3$CDDB server"),           data.CddbHost,MAX_HOSTNAME,allowed));
   Add(new cMenuEditIntItem( tr("Setup.MP3$CDDB port"),             &data.CddbPort,1,65535));
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  if(clearCovers)SetHelp(0,0,tr("Cache status"),tr("Clear cover cache"));
+#endif
 }
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+eOSState cMenuSetupMP3::ProcessKey(eKeys Key)
+{
+  if(clearCovers&&Key==kBlue){
+    if(Interface->Confirm(tr("Clear downloaded online covers?")))
+      SetStatus(clearCovers()?tr("Cover cache clear started"):tr("Cover cache clear not started"));
+    return osContinue;
+  }
+  if(coverStatus&&Key==kYellow){
+    const auto state=coverStatus();
+    using State=mp3library::Worker::State;
+    switch(state.state){
+      case State::Idle:SetStatus(tr("Cover cache maintenance idle"));break;
+      case State::Running:SetStatus(tr("Cover cache maintenance running"));break;
+      case State::Complete:SetStatus(tr("Online cover entries cleared"));break;
+      case State::Cancelled:SetStatus(tr("Cancellation requested"));break;
+      case State::Failed:SetStatus(tr("Cover cache missing, busy or invalid"));break;
+    }
+    return osContinue;
+  }
+  return cMenuSetupPage::ProcessKey(Key);
+}
+#endif
 
 void cMenuSetupMP3::Store(void)
 {
@@ -2991,7 +3025,11 @@ cMenuSetupPage *cPluginMp3::SetupMenu(void)
 {
   return new cMenuSetupMP3(
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-    OnlineConfigured(),[this]{ApplyOnlineSettings();}
+    OnlineConfigured(),[this]{ApplyOnlineSettings();},
+    !onlineCoverCache.empty()&&onlineCoverCache!=libraryDb?
+      std::function<bool()>([this]{return ClearOnlineCovers();}):std::function<bool()>(),
+    !onlineCoverCache.empty()&&onlineCoverCache!=libraryDb?
+      std::function<mp3library::Worker::Snapshot()>([this]{return coverMaintenance.Status();}):std::function<mp3library::Worker::Snapshot()>()
 #endif
     );
 }

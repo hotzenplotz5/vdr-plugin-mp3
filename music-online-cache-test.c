@@ -36,13 +36,28 @@ int main() {
     Artwork bad; bad.bytes.assign(25,0xff);
     assert(!cache.Put(a,OnlineCoverStatus::Found,bad,300));
   }
+  {
+    OnlineCoverCache cache;assert(cache.Open(tmp));
+    assert(cache.Put(a,OnlineCoverStatus::Found,art,100));
+    assert(cache.Put(b,OnlineCoverStatus::NotFound,Artwork(),101));
+    assert(OnlineCoverCache::ClearExisting(tmp));
+    assert(cache.Get(a,out,102)==OnlineCoverStatus::Miss);
+    assert(cache.Get(b,out,102)==OnlineCoverStatus::Miss);
+  }
   assert(unlink(tmp)==0);
+  assert(!OnlineCoverCache::ClearExisting(tmp)&&access(tmp,F_OK)!=0);
   char foreign[]="/tmp/vdr-mp3-foreign-db-XXXXXX";
   fd=mkstemp(foreign); assert(fd>=0); close(fd);
   sqlite3 *db=nullptr; assert(sqlite3_open(foreign,&db)==SQLITE_OK);
   assert(sqlite3_exec(db,"CREATE TABLE tracks(id INTEGER)",nullptr,nullptr,nullptr)==SQLITE_OK);
   assert(sqlite3_close(db)==SQLITE_OK);
   { OnlineCoverCache cache; assert(!cache.Open(foreign)); }
+  assert(!OnlineCoverCache::ClearExisting(foreign));
+  assert(sqlite3_open(foreign,&db)==SQLITE_OK);
+  sqlite3_stmt *q=nullptr;
+  assert(sqlite3_prepare_v2(db,"SELECT id FROM tracks",-1,&q,nullptr)==SQLITE_OK);
+  sqlite3_finalize(q);sqlite3_close(db);
   assert(unlink(foreign)==0);
+  std::puts("MUSIC_ONLINE_CACHE_CLEAR=PASS");
   std::puts("MUSIC_ONLINE_CACHE=PASS");
 }

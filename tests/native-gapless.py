@@ -160,6 +160,8 @@ with log_path.open("w") as log:
             assert ok("PLUG mp3testoutput MP3SCAN 1")=="1"
             assert command("PLUG mp3 LIBSTATUS")[0]==550
             assert command("PLUG mp3 LIBIDENTIFY 1")[0]==550
+            assert command("PLUG mp3 LIBONLINE ON")[0]==550
+            assert command("PLUG mp3 LIBCOVERCLEAR")[0]==550
             ok(f"PLUG mp3 PLAY {audio/'part1.flac'}")
             wait("classic PCM with library disabled",lambda:capture()[0]>10000)
             wait("classic end",lambda:command("PLUG mp3 CURR")[0]==550)
@@ -350,6 +352,25 @@ with log_path.open("w") as log:
                 finally:
                     local.unlink()
                 print("NATIVE_ENRICHED_LOCAL_PRIORITY=PASS" if args.cached_enriched_cover else "NATIVE_ONLINE_COVER_CACHE=PASS",flush=True)
+                if args.cached_enriched_cover:
+                    assert ok("PLUG mp3 LIBONLINE")=="enabled"
+                    assert ok("PLUG mp3 LIBONLINE OFF")=="disabled"
+                    assert command(f"PLUG mp3 LIBIDENTIFY {first}")[0]==550
+                    assert command(f"PLUG mp3 LIBIDENTREFRESH {first}")[0]==550
+                    disabled,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
+                    assert disabled[2:]==[0,0,0],disabled
+                    assert ok("PLUG mp3 LIBONLINE ON")=="enabled"
+                    enabled,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
+                    assert enabled[2]>24,enabled
+                    assert ok("PLUG mp3 LIBONLINE OFF")=="disabled"
+                    ok("PLUG mp3 LIBCOVERCLEAR")
+                    wait("cache maintenance",lambda:ok("PLUG mp3 LIBCOVERSTATUS").startswith("complete:"))
+                    with sqlite3.connect(cover_cache) as db:
+                        assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==0
+                    with sqlite3.connect(assignment_db) as db:
+                        assert db.execute("SELECT count(*) FROM album_assignment_v1").fetchone()[0]==1
+                    print("NATIVE_ONLINE_RUNTIME_CONTROL=PASS",flush=True)
+                    print("NATIVE_ONLINE_CACHE_CLEAR=PASS",flush=True)
             subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
                             "-f","lavfi","-i","color=c=green:s=64x96","-frames:v","1",
                             "-threads","1",str(audio/"part1.png")],check=True)

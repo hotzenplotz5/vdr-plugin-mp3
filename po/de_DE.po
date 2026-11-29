@@ -680,3 +680,30 @@ msgstr "Metadaten aktualisieren"
 
 msgid "Setup.MP3$Online music services"
 msgstr "Online-Musikdienste"
+
+msgid "Cache status"
+msgstr "Cache-Status"
+
+msgid "Clear cover cache"
+msgstr "Covercache leeren"
+
+msgid "Clear downloaded online covers?"
+msgstr "Heruntergeladene Online-Cover löschen?"
+
+msgid "Cover cache clear started"
+msgstr "Covercache wird geleert"
+
+msgid "Cover cache clear not started"
+msgstr "Cache konnte nicht geleert werden"
+
+msgid "Cover cache maintenance idle"
+msgstr "Cache-Wartung inaktiv"
+
+msgid "Cover cache maintenance running"
+msgstr "Cache-Wartung läuft"
+
+msgid "Online cover entries cleared"
+msgstr "Online-Covercache geleert"
+
+msgid "Cover cache missing, busy or invalid"
+msgstr "Covercache fehlt, ist gesperrt oder ungültig"
