@@ -6,22 +6,31 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <ctime>
 #include <mutex>
 #include <thread>
 #include <utility>
 #include "music-library.h"
 
 namespace mp3library {
+// Shared Linux monotonic clock for opt-in native latency measurements.
+inline std::int64_t QueryMonotonicNs() {
+  struct timespec ts{};
+  if(clock_gettime(CLOCK_MONOTONIC,&ts)!=0) return 0;
+  return std::int64_t(ts.tv_sec)*1000000000+ts.tv_nsec;
+}
 struct Query {
   enum class Kind { Artists, Albums, Genres, Tracks, AlbumPlayback, Playlists, PlaylistPlayback };
   Kind kind=Kind::Tracks;
   std::string source,artist,album,genre,search,albumArtist;
   bool exactAlbumArtist=false,favoritesOnly=false;
+  bool traceTiming=false;
   int limit=101,offset=0;
   sqlite3_int64 playlistId=0,trackId=0;
 };
 struct QueryResult {
   std::uint64_t id=0;
+  std::int64_t startedNs=0,finishedNs=0,publishedNs=0;
   bool ok=false,supportsFavorites=false,supportsPlaylists=false;
   std::string error;
   std::vector<Track> tracks;
@@ -116,14 +125,20 @@ class QueryWorker {
         request=std::move(pending);
         pending=Request();
       }
+      const auto started=request.query.traceTiming?QueryMonotonicNs():0;
       QueryResult result;
       result.id=request.id;
       try { result=Read(request); }
       catch(const std::exception &e) { result.error=e.what(); }
       catch(...) { result.error="unknown catalog query exception"; }
+      if(request.query.traceTiming) {
+        result.startedNs=started;
+        result.finishedNs=QueryMonotonicNs();
+      }
       {
         std::lock_guard<std::mutex> lock(mutex);
         if(!stopping && latest==request.id) {
+          if(request.query.traceTiming) result.publishedNs=QueryMonotonicNs();
           completed=std::move(result);
           ready.store(true);
         }

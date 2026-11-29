@@ -1754,6 +1754,11 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
   View view;
   Result rows;
   std::uint64_t request=0;
+  // Test-only opt-in: baseline retains VDR's original idle wait for A/B measurements.
+  const char *const timingMode=getenv("VDR_MP3_TEST_OSD_TIMING");
+  const bool traceTiming=timingMode && (!strcmp(timingMode,"baseline") || !strcmp(timingMode,"fast"));
+  const bool baselineTiming=traceTiming && !strcmp(timingMode,"baseline");
+  std::int64_t lastKeyNs=0,queryKeyNs=0,submitNs=0;
   bool home=true,hasNext=false,albumPlayback=false;
   char searchTerm[256]={0},playlistName[256]={0};
   sqlite3_int64 editPlaylistId=0,restoreTrackId=0;
@@ -1782,6 +1787,9 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
     home=false; hasNext=false; reloadFavorites=false; rows=Result();
     view.query.limit=PageSize+1;
     Clear(); SetTitle(view.title.c_str());
+    view.query.traceTiming=traceTiming;
+    queryKeyNs=lastKeyNs;
+    submitNs=traceTiming?mp3library::QueryMonotonicNs():0;
     request=worker.Submit(db,view.query);
     Add(new cOsdItem(request?tr("Loading music library..."):tr("Cannot start library query"),osUnknown,false));
     SetHelp(0,0,tr("Refresh"),0);
@@ -1853,6 +1861,12 @@ public:
     CancelQuery();
     if(active==this) active=nullptr;
   }
+  // VDR's native menu response hint shortens its input wait only while an
+  // asynchronous query is outstanding. Results are still delivered by the
+  // existing main-thread completion dispatcher, never by querying SQLite here.
+  virtual bool NeedsFastResponse() override {
+    return cMusicArtworkMenu::NeedsFastResponse() || (!baselineTiming && request!=0 && !HasSubMenu());
+  }
   void FavoriteChanged(const mp3library::FavoriteResult &result) {
     if(result.playlist) {
       if(result.ok && !home && (view.query.kind==Query::Kind::Playlists || view.query.playlistId))
@@ -1886,6 +1900,7 @@ public:
       return;
     }
     if(!worker.Take(request,rows)) return;
+    const auto received=traceTiming?mp3library::QueryMonotonicNs():0;
     request=0;
     ClearPreview();
     UseArtworkSkin(rows.ok && view.query.kind==Query::Kind::Albums?0:-1);
@@ -1921,6 +1936,13 @@ public:
     if(rows.ok && view.query.playlistId) SetStatus(tr("0: Track options"));
     SetHelp(view.query.offset>0?tr("Previous page"):0,hasNext?tr("Next page"):0,tr("Refresh"),play);
     Display();
+    if(traceTiming) {
+      const auto displayed=mp3library::QueryMonotonicNs();
+      fprintf(stderr,"MP3_OSD_TIMING %llu %lld %lld %lld %lld %lld %lld %lld\n",
+              (unsigned long long)rows.id,(long long)queryKeyNs,(long long)submitNs,
+              (long long)rows.startedNs,(long long)rows.finishedNs,(long long)rows.publishedNs,
+              (long long)received,(long long)displayed);
+    }
   }
   void UpdateAlbumPreview() {
     if(!home && rows.ok && view.query.kind==Query::Kind::Albums && Current()>=0 &&
@@ -1939,6 +1961,7 @@ public:
     } else DeliverPreview();
   }
   virtual eOSState ProcessKey(eKeys Key) {
+    if(traceTiming && Key!=kNone) lastKeyNs=mp3library::QueryMonotonicNs();
     if(HasSubMenu()) {
       const eOSState state=cOsdMenu::ProcessKey(Key);
       if(state==osUser3 || state==osUser4) {

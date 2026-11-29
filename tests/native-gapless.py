@@ -16,7 +16,9 @@ parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
 parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd"),default="flac")
+parser.add_argument("--osd-baseline",action="store_true",help="retain original VDR input wait for the A/B latency diagnostic")
 args=parser.parse_args()
+assert not args.osd_baseline or args.mode=="large-osd"
 vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
     (work / name).mkdir(parents=True, exist_ok=True)
@@ -73,7 +75,8 @@ cmd=[str(vdr/"vdr"),"-D-","--no-kbd","-c",str(config),"-v",str(work/"video"),
 log_path=work/"vdr.log"
 with log_path.open("w") as log:
     process=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
-                             env={**os.environ,"LC_ALL":"C.UTF-8"})
+                             env={**os.environ,"LC_ALL":"C.UTF-8",
+                                  "VDR_MP3_TEST_OSD_TIMING":("baseline" if args.osd_baseline else "fast") if args.mode=="large-osd" else ""})
     def command(line):
         with socket.create_connection(("127.0.0.1",port),timeout=3) as sock:
             sock.settimeout(5)
@@ -142,11 +145,29 @@ with log_path.open("w") as log:
                 for line in Path(f"/proc/{process.pid}/status").read_text().splitlines():
                     if line.startswith("VmRSS:"): return int(line.split()[1])
                 raise AssertionError("VmRSS missing")
+            timing_mode="baseline" if args.osd_baseline else "fast"
+            trace_count=0
+            def timing_rows():
+                return [line.split()[1:] for line in log_path.read_text(errors="replace").splitlines()
+                        if line.startswith("MP3_OSD_TIMING ")]
             def observed_key(key,title,selected,label):
-                start=time.monotonic()
+                global trace_count
+                start=time.monotonic_ns()
                 ok("HITK "+key,250)
                 wait(label,lambda:osd(title,selected))
-                print(f"NATIVE_OSD_PERF {label} observed_ms={(time.monotonic()-start)*1000:.1f}",flush=True)
+                observed=time.monotonic_ns()
+                print(f"NATIVE_OSD_PERF {label} mode={timing_mode} observed_ms={(observed-start)/1e6:.1f}",flush=True)
+                if selected.startswith("Synthetic "):
+                    wait(label+" timing",lambda:len(timing_rows())>trace_count)
+                    traces=timing_rows()
+                    assert len(traces)==trace_count+1,traces
+                    trace_count+=1
+                    request,entered,submitted,worker_start,sql_end,published,received,displayed=map(int,traces[-1])
+                    stamps=[start,entered,submitted,worker_start,sql_end,published,received,displayed]
+                    assert request>0 and stamps==sorted(stamps) and min(stamps)>0,(label,stamps)
+                    stages=("key_to_plugin","plugin_to_submit","submit_to_worker","worker_sql","publish","dispatch","menu_display")
+                    detail=" ".join(f"{stage}_ms={(b-a)/1e6:.3f}" for stage,a,b in zip(stages,stamps,stamps[1:]))
+                    print(f"NATIVE_OSD_STAGES {label} mode={timing_mode} id={request} {detail} total_ms={(displayed-start)/1e6:.3f}",flush=True)
             ok("PLUG mp3 MAIN",250)
             wait("root",lambda:osd("MP3","Music library"))
             observed_key("Ok","Music library","Artists","library_home")
