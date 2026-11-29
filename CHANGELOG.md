@@ -6,7 +6,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ### 2026-11-29 — Album identity matching (MB)
 
-- [4f4e272](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4f4e27260b78d865a377f82fb02b5e4860d9115c): optional native identification worker and explicit SVDRP start/status/cancel; local tag precedence, opt-in build and separate database path. Native CI pending; no OSD or saved-ID artwork consumption yet.
+- [a6bac91](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a6bac915aae83c92d5ed3f72a014e8bb58ea5d38): native preseeded untagged cover fixture with HTTP abort shim, cached identification, stale assignment and local artwork precedence; standalone file fingerprint and source identity tests. CI pending.
+- [534f1f0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/534f1f008f9eac360886c201d2bb2b0978c13e40): consume confirmed release IDs in existing artwork workers via exact source/path and read-only enrichment lookup; include scan fingerprints in native evidence, reject modified files and old experimental assignments. No implicit provider search. CI pending.
+
+- [4f4e272](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4f4e27260b78d865a377f82fb02b5e4860d9115c): optional native identification worker and explicit SVDRP start/status/cancel; local tag precedence, opt-in build and separate database path. Native build and previous baseline CI verified 15/15 at 94f4fe0; no OSD or saved-ID artwork consumption at this revision.
 - [c79fb75](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c79fb7598fa79ffb689ca2b617d1a6b4a4ae3bc6): bounded catalog album adapter and fixtures; CI pending.
 - [fbde33c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fbde33c677b4001e6abc7b176131a2ea48d3cec5): fix C++11 lambda default argument in test after catalog build failure.
 - [d532aa6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d532aa619bd6336eb888089ce772ab261443df72): bounded identification orchestration, opt-in/tag/cache bypass, persisted exact matches, manual stale protection and offline fixtures; original test build failed, fix above.

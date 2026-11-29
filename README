@@ -279,7 +279,7 @@ Experimental online release covers (development, offline CI verified):
   (including client IP and application User-Agent) go to Cover Art Archive
   and its Internet Archive image hosts on a cache miss. No filenames,
   local paths or audio tags are transmitted; no source tags are written.
-  Experimental explicit album identification (native build/CI pending):
+  Experimental explicit album identification (native build verified):
   additionally build WITH_MUSIC_ONLINE_METADATA=1 and install libjson-c-dev.
   Enable with --online-enrichment-db=/absolute/local/path/enrichment.db,
   alongside --library-db and distinct from the catalog and cover cache.
@@ -294,8 +294,17 @@ Experimental online release covers (development, offline CI verified):
   metadata. At most 20 search results and five detailed release lookups;
   incomplete/ambiguous evidence is not automatically assigned. Confirmed
   results are stored in a separate versioned local SQLite database. No
-  source tags are changed. OSD selection/correction and consumption of
-  saved IDs by existing artwork workers are not implemented yet. Active
+  source tags are changed. With both online options enabled, existing
+  menu, service and replay artwork workers can use a saved release ID
+  for an untagged track after local artwork and explicit release tags.
+  No implicit MusicBrainz search occurs during artwork rendering. Saved
+  IDs require matching local catalog evidence and current scan file
+  fingerprints (all tracks, up to 256); rescan and identify again after
+  changing files or upgrading old experimental assignments. Missing or
+  stale assignments fall back without creating the enrichment DB. CAA
+  cover requests still follow the existing cache and rate limit. Native
+  fixture CI for this integration is pending. OSD selection/correction
+  remains open. Active
   filesystem calls can still delay cancellation/shutdown. No new OSD or
   audio-thread network calls. No real-provider verification yet.
 
