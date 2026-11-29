@@ -81,7 +81,8 @@ public:
 class cStream : public cFileInfo {
 private:
   int fd;
-  bool ismmap;
+  bool ismmap,tailServed;
+  unsigned char *tailBuffer;
 protected:
   unsigned char *buffer;
   unsigned long long readpos, buffpos;

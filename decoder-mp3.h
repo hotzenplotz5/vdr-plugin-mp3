@@ -30,6 +30,7 @@
 
 #include "decoder.h"
 #include "decoder-core.h"
+#include "music-mp3-gapless.h"
 
 #if MAD_F_FRACBITS != 28
 #warning libmad with MAD_F_FRACBITS != 28 not tested
@@ -74,6 +75,7 @@ private:
     mad_timer_t Time;
     } *fi;
   int framenum, framemax, errcount, mute;
+  mp3audio::Mp3Gapless gapless;
   //
   void Init(void);
   void Clean(void);

@@ -137,6 +137,7 @@ void cMP3Decoder::Init(void)
   mad_synth_init(synth);
   playtime=mad_timer_zero; skiptime=mad_timer_zero;
   framenum=framemax=0; mute=errcount=0;
+  gapless=mp3audio::Mp3Gapless();
 }
 
 void cMP3Decoder::Clean(void)
@@ -183,6 +184,10 @@ struct Decode *cMP3Decoder::Done(eDecodeStatus status)
 {
   ds.status=status;
   ds.index=mad_timer_count(playtime,MAD_UNITS_MILLISECONDS);
+  if(gapless.valid && frame && frame->header.samplerate) {
+    const int trimMs=static_cast<int>((gapless.first+gapless.samplesPerFrame)*1000/frame->header.samplerate);
+    ds.index=ds.index>trimMs?ds.index-trimMs:0;
+  }
   ds.pcm=&synth->pcm;
   Unlock(); // release the lock from Decode()
   return &ds;
@@ -248,6 +253,14 @@ struct Decode *cMP3Decoder::Decode(void)
       }
     else {
       if(!isStream) {
+        if(!framenum && stream->this_frame && stream->next_frame && stream->next_frame>stream->this_frame) {
+          gapless=mp3audio::ParseMp3Gapless(stream->this_frame,stream->next_frame-stream->this_frame);
+          // Reject implausible metadata that cannot fit even the smallest
+          // Layer III frames in the known local file.
+          if(gapless.valid && std::uint64_t(gapless.frames)*24>str->Filesize)
+            gapless=mp3audio::Mp3Gapless();
+          if(gapless.valid) d(printf("mp3: validated Xing/LAME audible samples=%llu\n",static_cast<unsigned long long>(gapless.Samples())))
+        }
 #ifdef DEBUG
         if(framenum>=framemax) printf("mp3: framenum >= framemax!!!!\n");
 #endif
@@ -270,6 +283,23 @@ struct Decode *cMP3Decoder::Decode(void)
         scan->InfoHook(&frame->header);
         mad_synth_frame(synth,frame);
         if(mute) { mute--; return Done(dsSkip); }
+        if(gapless.valid) {
+          if(framenum==1) return Done(dsSkip); // metadata frame is not audio
+          if(synth->pcm.length!=gapless.samplesPerFrame) {
+            // Do not apply a sample window to a contradictory stream.
+            gapless=mp3audio::Mp3Gapless();
+          } else {
+            unsigned offset=0,count=0;
+            mp3audio::Mp3AudibleSpan(gapless,static_cast<std::uint64_t>(framenum-2),synth->pcm.length,offset,count);
+            if(!count) {
+              if(std::uint64_t(framenum-2)*gapless.samplesPerFrame>=gapless.end) return Done(dsEof);
+              return Done(dsSkip);
+            }
+            for(unsigned ch=0;ch<synth->pcm.channels;++ch)
+              if(offset) memmove(synth->pcm.samples[ch],synth->pcm.samples[ch]+offset,count*sizeof(mad_fixed_t));
+            synth->pcm.length=count;
+          }
+        }
         return Done(dsPlay);
         }
       }

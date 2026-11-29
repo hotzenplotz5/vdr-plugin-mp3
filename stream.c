@@ -23,6 +23,9 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <errno.h>
+#include <mad.h>
+#include <new>
+#include <cstdint>
 
 #include "common.h"
 #include "setup-mp3.h"
@@ -161,7 +164,7 @@ bool cFileIO::Seek(unsigned long long pos, int whence)
 cStream::cStream(const char *Filename)
 :cFileInfo(Filename)
 {
-  fd=-1; ismmap=false; buffer=0;
+  fd=-1; ismmap=false; buffer=0; tailBuffer=0; tailServed=false;
 }
 
 cStream::~cStream()
@@ -175,7 +178,7 @@ bool cStream::Open(bool log)
 
   if(FileInfo(log)) {
     if((fd=open(Filename,O_RDONLY))>=0) {
-      buffpos=readpos=0; fill=0;
+      buffpos=readpos=0; fill=0; tailServed=false;
 
 #ifdef USE_MMAP
       if(Filesize<=MAX_MMAP_SIZE) {
@@ -201,13 +204,14 @@ bool cStream::Open(bool log)
 
 void cStream::Close(void)
 {
+  delete[] tailBuffer; tailBuffer=0; tailServed=false;
 #ifdef USE_MMAP
   if(ismmap) { 
     munmap(buffer,Filesize); buffer=0; ismmap=false;
     }
   else {
 #endif
-    delete buffer; buffer=0;
+    delete[] buffer; buffer=0;
 #ifdef USE_MMAP
     }
 #endif
@@ -217,7 +221,7 @@ void cStream::Close(void)
 bool cStream::Seek(unsigned long long pos)
 {
   if(fd>=0 && pos>=0 && pos<=Filesize) {
-    buffpos=0; fill=0;
+    buffpos=0; fill=0; tailServed=false;
     if(ismmap) {
       readpos=pos;
       return true;
@@ -266,6 +270,26 @@ bool cStream::Stream(unsigned char * &data, unsigned long &len, const unsigned c
         }
       }
     else {
+      // libmad requires MAD_BUFFER_GUARD bytes past the last real frame.
+      // Preserve an undecoded suffix once at EOF, without writing into an
+      // mmap or treating guard bytes as part of the source file.
+      if(!tailServed && rest && buffer && fill) {
+        const unsigned char *start=ismmap?buffer+buffpos:buffer;
+        const std::uintptr_t begin=reinterpret_cast<std::uintptr_t>(start);
+        const std::uintptr_t pos=reinterpret_cast<std::uintptr_t>(rest);
+        if(pos>=begin && pos-begin<fill) {
+          const unsigned long offset=pos-begin, remaining=fill-offset;
+          if(remaining<=MP3FILE_BUFSIZE) {
+            if(!tailBuffer) tailBuffer=new(std::nothrow) unsigned char[MP3FILE_BUFSIZE+MAD_BUFFER_GUARD];
+            if(!tailBuffer) return false;
+            memcpy(tailBuffer,rest,remaining);
+            memset(tailBuffer+remaining,0,MAD_BUFFER_GUARD);
+            buffpos+=offset; fill=remaining+MAD_BUFFER_GUARD;
+            data=tailBuffer; len=fill; tailServed=true;
+            return true;
+          }
+        }
+      }
       len=0;
       return true;
       }
