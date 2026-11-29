@@ -43,7 +43,7 @@ struct MPlayerServiceData {
 enum MP3CapabilityV1 {
   MP3_CAP_PLAYBACK_STATE=1, MP3_CAP_PLAYBACK_CONTROL=2,
   MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
-  MP3_CAP_CATALOG_EDIT=64
+  MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -164,6 +164,25 @@ struct MP3CatalogEditResultV1 {
   uint32_t size, status;
   uint64_t requestId;
   char error[256];
+};
+
+// Optional local artwork service, asynchronous, maximum preview 512x512.
+// trackId is resolved by the provider; consumers never pass arbitrary paths.
+// A successful result with bytes=0 means no usable image/converter.
+struct MP3CatalogArtworkV1 {
+  uint32_t size,status;
+  int64_t trackId;
+  uint64_t requestId;
+};
+struct MP3CatalogArtworkResultV1 {
+  uint32_t size,status,bytes;
+  int64_t trackId;
+  uint64_t requestId;
+  const unsigned char *png; // borrowed until the callback returns
+};
+enum MP3ScanActionV1 { MP3_SCAN_INCREMENTAL=1, MP3_SCAN_FULL=2, MP3_SCAN_CANCEL=3 };
+struct MP3CatalogScanV1 {
+  uint32_t size,action,status;
 };
 
 #endif //___SERVICE_H
