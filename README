@@ -459,13 +459,26 @@ matching peak metadata, and is not applied when that peak is unknown.
 Samples are bounded to the PCM full-scale range. TagLib reads conventional
 REPLAYGAIN_TRACK/ALBUM_GAIN/PEAK tags during the scan; no database or tag
 lookup is added to the playback hot path. Schema v5 stores nullable values;
-rescan after upgrade to extract them. Opus R128-specific handling is not
-implemented. This is not a loudness-analysis engine.
+rescan after upgrade to extract them. For Opus, valid RFC 7845 R128 track/
+album gain tags take precedence over conventional ReplayGain and are applied
+relative to the header gain already handled by libsndfile. No hidden +5 dB
+reference adjustment is made. Without reliable peak data only attenuation
+is applied. This is not a loudness-analysis engine.
 The next known local catalog track's decoder is prepared by a separate
 single-slot worker, with generation/position validation before ownership
 transfer. It does not wait for the worker on a playback transition; if the
 next decoder is not ready it follows the existing start path. Classic playback
 is unchanged. This is groundwork for gapless playback; the existing output
 ring drain, resampling and codec padding behavior still require acceptance.
-A blocked filesystem operation can delay shutdown. Native amplitude and
-split-FLAC sample/transition regressions have been added; results pending.
+A blocked filesystem operation can delay shutdown. Native amplitude tests
+and sample-exact split-FLAC transition passed on bbb3f8a (15/15 jobs).
+The sndfile startup no longer seeks a second time immediately after open;
+repeated cached Opus/FLAC/MP3 playback passed on 8431af6 (15/15).
+Streaming resampling retains rational phase across PCM blocks and completes
+the last fractional interval at EOF. Standalone block-size invariance and
+sample-count tests passed on ab39bca (15/15). Local libmad playback now
+recognizes validated Xing/Info/LAME-style encoder delay/padding and provides
+a guarded last buffer at EOF; unrecognized or malformed tags retain the
+existing decoding path. Streams remain unchanged. Native dedicated MP3,
+mixed-rate, clipping and control regressions have been added; verification
+is pending. Physical gapless delivery through output hardware is still open.

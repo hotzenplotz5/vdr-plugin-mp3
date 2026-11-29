@@ -4,6 +4,17 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Audio transition and loudness regression work (MP3-8)
+
+- [6cb0696](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6cb06966caba24d1d0092ac1040526771a05d567): native control regression for seek, next/previous, repeat, shuffle and stop, plus test-start observation fix.
+- [e37fb73](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/e37fb733324bedf2080db0dafaa22e640a00c0b9): native mixed-rate PCM counts, peak-limited gain, and dedicated libmad split-MP3 regression; standalone Xing/LAME metadata fixture.
+- [59eb897](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/59eb8972bd354cabf8167e2004acd1f0612888fe): trim validated local Xing/Info/LAME encoder delay and padding and preserve final libmad bytes with a bounded EOF guard.
+- [ab39bca](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ab39bca0557b635afe90f03a5c265a7ae1804fb5): stateful rational-phase linear resampling and EOF tail; exact block-invariance/count tests, CI 15/15.
+- [8431af6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8431af6d1e77e45fbe7a6cc0aaf3a60d6ff27cc8): avoid redundant sndfile startup seek, close validation handle, improve failure logging and repeat cached native playback. CI 15/15. Earlier Opus start failure not conclusively reproduced.
+- [19b299c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/19b299cb39f403f699ff8af7c609788dbdd88ce1): validate Opus R128 tags (RFC 7845), retain -23 LUFS reference, do not duplicate header gain, bump metadata probe revision. Real MP3/FLAC/Vorbis/Opus tag fixtures passed, CI 15/15.
+- bbb3f8a native log: ReplayGain track/album energy ratios 0.250000/0.062497 and split-FLAC sample hash/count 768692 bytes, boundary packet interval 15276 us, next decoder prefetch confirmed. 15/15 jobs.
+- New dedicated transition/control CI and physical output acceptance remain pending.
+
 ### 2026-11-28 — ReplayGain and next-track preparation (MP3-8)
 
 - [881736d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/881736debe9f1eaf2dabbe5668cb187f94044b4a): native split-FLAC transition test compares complete sample bytes via hash and observes packet interval; CI pending, physical gaplessness not established.
