@@ -6,11 +6,15 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ### 2026-11-29 — Album identity matching (MB)
 
+- [a959410](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a959410fd3ca4bc87419816365b70abe058e0572): manual review/selection fixtures, disabled SVDRP command and actual native online album menu via remote keys in preseeded offline test; CI pending.
+- [4f40630](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4f40630306c5e6d46b33f0660f56e8a116dbc22d): explicit review preserves existing assignments, user-confirmed manual selection with exact job revision, source and evidence validation, no provider call for selection; native candidate menu and German strings. CI pending.
+- [5af46f9](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5af46f9a85cfb39d2274b101bd5bf25e7e6ede20): native track-detail online menu with explicit start/cancel, in-memory completion revision, separate supplemental metadata display and disabled-by-default opt-in; CI pending.
+
 - [11c9022](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/11c9022803be7eff4a9207bb3470745192c03f91): fixtures for release metadata parser, v1-to-v2 assignment DB upgrade/reopen, separate local and online values; CI pending.
 - [3858ca5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3858ca5d748fb9adb21878a9872c632a7f463f27): retain optional MusicBrainz core release metadata and retrieval timestamp in separate enrichment DB schema v2; no local tag replacement, no implicit refresh; native presentation pending.
 
 - [a6bac91](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a6bac915aae83c92d5ed3f72a014e8bb58ea5d38): native preseeded untagged cover fixture with HTTP abort shim, cached identification, stale assignment and local artwork precedence; standalone file fingerprint and source identity tests. MUSIC_SAVED_ALBUM_ARTWORK=PASS verified in job 141505749841 (run 46313737541); native test pending.
-- [534f1f0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/534f1f008f9eac360886c201d2bb2b0978c13e40): consume confirmed release IDs in existing artwork workers via exact source/path and read-only enrichment lookup; include scan fingerprints in native evidence, reject modified files and old experimental assignments. No implicit provider search. CI pending.
+- [534f1f0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/534f1f008f9eac360886c201d2bb2b0978c13e40): consume confirmed release IDs in existing artwork workers via exact source/path and read-only enrichment lookup; include scan fingerprints in native evidence, reject modified files and old experimental assignments. No implicit provider search. Run 46313610210 completed successfully; untagged native fixture at later revision pending.
 
 - [4f4e272](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4f4e27260b78d865a377f82fb02b5e4860d9115c): optional native identification worker and explicit SVDRP start/status/cancel; local tag precedence, opt-in build and separate database path. Native build and previous baseline CI verified 15/15 at 94f4fe0; no OSD or saved-ID artwork consumption at this revision.
 - [c79fb75](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c79fb7598fa79ffb689ca2b617d1a6b4a4ae3bc6): bounded catalog album adapter and fixtures; CI pending.

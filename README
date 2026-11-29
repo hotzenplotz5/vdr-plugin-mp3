@@ -309,9 +309,16 @@ Experimental online release covers (development, offline CI verified):
   and retrieval time in the enrichment database (schema v2; explicit worker
   upgrades v1, artwork readers accept either version). Missing fields stay
   empty. Local tags remain authoritative, and no music file is rewritten.
-  Existing cached assignments are not refreshed automatically; presentation,
-  explicit refresh, tagged-release enrichment and OSD selection/correction
-  remains open. Active
+  Existing cached assignments are not refreshed automatically. In native
+  Track details, select Online album information (or press 0). Red starts
+  identification; green explicitly reviews matches without changing any
+  assignment; yellow requests cancellation. Select a candidate and press
+  OK to confirm a manual assignment. An embedded release ID remains
+  authoritative; stale local evidence invalidates a candidate selection.
+  The menu shows status and available supplemental metadata separately
+  from the local track details. CI for the menu and manual selection is
+  pending. Explicit refresh of a known release, tagged-release enrichment,
+  runtime enable/disable and cover cache administration remain open. Active
   filesystem calls can still delay cancellation/shutdown. No new OSD or
   audio-thread network calls. No real-provider verification yet.
 
