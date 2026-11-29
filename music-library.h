@@ -350,7 +350,9 @@ public:
       (SupportsFavorites()?"EXISTS(SELECT 1 FROM favorites AS favorite_check WHERE favorite_check.track_id=tracks.id)":"0")+
       (schema>=5?",rg_track_gain,rg_track_peak,rg_album_gain,rg_album_peak":",NULL,NULL,NULL,NULL")+
       (playlistId?" FROM playlist_tracks AS entries JOIN tracks ON tracks.id=entries.track_id WHERE entries.playlist_id=?9 ":
-       favoritesOnly?" FROM favorites JOIN tracks ON tracks.id=favorites.track_id WHERE 1 ":
+       // Drive sparse favorite pages from the small membership table, not the
+       // global browse-order index (which otherwise scans every track).
+       favoritesOnly?" FROM favorites CROSS JOIN tracks ON tracks.id=favorites.track_id WHERE 1 ":
                      " FROM tracks WHERE 1 ")+
       (source.empty()?"":"AND source=?1 ")+
       (artist.empty()?"":"AND artist=?2 ")+
@@ -406,17 +408,18 @@ public:
     if(!db) return Fail("catalog not open");
     if(limit<1 || limit>512 || offset<0) return Fail("invalid page");
     if(kind==GroupKind::Playlist && !SupportsPlaylists()) return Fail("scan to upgrade catalog for playlists");
-    const char *sql=nullptr;
+    std::string sql;
+    const std::string sourceFilter=source.empty()?"":"AND source=?1 ";
     switch(kind) {
       case GroupKind::Artist:
-        sql="SELECT artist,'','',count(*) FROM tracks WHERE artist<>'' AND (?1='' OR source=?1) "
+        sql="SELECT artist,'','',count(*) FROM tracks WHERE artist<>'' "+sourceFilter+
           "GROUP BY artist ORDER BY artist COLLATE NOCASE,artist LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Genre:
-        sql="SELECT genre,'','',count(*) FROM tracks WHERE genre<>'' AND (?1='' OR source=?1) "
+        sql="SELECT genre,'','',count(*) FROM tracks WHERE genre<>'' "+sourceFilter+
           "GROUP BY genre ORDER BY genre COLLATE NOCASE,genre LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Album:
         sql="SELECT album,COALESCE(NULLIF(album_artist,''),artist),source,count(*),min(path) FROM tracks "
-          "WHERE album<>'' AND (?1='' OR source=?1) GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "
+          "WHERE album<>'' "+sourceFilter+"GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "
           "ORDER BY album COLLATE NOCASE,album,COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,COALESCE(NULLIF(album_artist,''),artist),source LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Playlist:
         sql="SELECT name,'','',count(playlist_tracks.track_id),playlists.id FROM playlists "
@@ -425,7 +428,7 @@ public:
       default: return Fail("invalid group kind");
     }
     sqlite3_stmt *s=nullptr;
-    if(sqlite3_prepare_v2(db,sql,-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
+    if(sqlite3_prepare_v2(db,sql.c_str(),-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
     bool ok=sqlite3_bind_text(s,1,source.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK
       && sqlite3_bind_int(s,2,limit)==SQLITE_OK && sqlite3_bind_int(s,3,offset)==SQLITE_OK;
     int rc=SQLITE_ERROR;

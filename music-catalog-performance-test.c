@@ -62,7 +62,9 @@ int main() {
   const auto indexedFirst=Measure(c,"indexed_first_page",first);
   const auto indexedAlbum=Measure(c,"indexed_exact_album",album);
   const auto indexedArtist=Measure(c,"indexed_artist",artist);
-  Measure(c,"favorites",[&]{return c.List("","","","","",101,0,rows,nullptr,false,true)&&rows.size()==2;});
+  const auto favorites=Measure(c,"favorites",[&]{return c.List("","","","","",101,0,rows,nullptr,false,true)&&rows.size()==2;});
+  // A sparse favorite list must not traverse the global 100k track order.
+  assert(favorites.callbacks<100);
   Measure(c,"unicode_rare_substring",search);
   Measure(c,"album_groups",[&]{return c.Groups(GroupKind::Album,"nas",101,0,groups)&&groups.size()==101;});
   Measure(c,"artist_groups",[&]{return c.Groups(GroupKind::Artist,"",101,0,groups)&&groups.size()==101;});
