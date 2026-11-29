@@ -264,7 +264,7 @@ The first explicit scan upgrades v1 through v5 catalogs to v6 transactionally.
 Back up the local database before upgrading if you need to return to a
 previous catalog-enabled plugin version that does not understand schema v6.
 
-Experimental online release covers (development, CI pending):
+Experimental online release covers (development, offline CI verified):
   Build with WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1
   WITH_MUSIC_ONLINE_COVERS=1 and libcurl development headers (>= 7.85).
   Enable only by adding --online-cover-cache=/absolute/local/path/cover.db
@@ -279,7 +279,9 @@ Experimental online release covers (development, CI pending):
   (including client IP and application User-Agent) go to Cover Art Archive
   and its Internet Archive image hosts on a cache miss. No filenames,
   local paths or audio tags are transmitted; no source tags are written.
-  No lookup by artist/title yet. No new OSD or audio-thread network calls.
+  No runtime lookup by artist/title yet. A standalone conservative release
+  matcher is under development and not wired into the plugin. No new OSD
+  or audio-thread network calls.
 
   The cache keeps up to 512 entries and 64 MiB of image payload (SQLite
   metadata/free pages/journal may occupy extra disk space); positive TTL

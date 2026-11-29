@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Album identity matching (MB)
+
+- [733d2fc](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/733d2fcd9e591f9300d3dbc44690f95f08f30590): pure deterministic release matcher, exact/likely/ambiguous/no-match/tagged states, track layout and compilation checks, ASCII and optional Unicode offline fixtures in the existing catalog CI job. No runtime lookup or enrichment database yet; new CI pending.
+
 ### 2026-11-29 — Experimental opt-in release covers (MP3-6)
 
 - [25e29d5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/25e29d5cffcd620e4669607c49501d5cdc2fc5f7): dedicated SQLite CAA front-500 cache, positive and negative TTL, LRU eviction, bounded payload/count, offline tests.
