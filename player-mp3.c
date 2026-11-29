@@ -885,6 +885,18 @@ void cPlayManager::QueueChanged(void)
   mp3audio::playbackEvents.Queue(eventQueueRevision,currIndex+1,maxIndex+1,loopMode,shuffleMode);
 }
 
+void cPlayManager::SetLoop(bool enabled)
+{
+  cMutexLock guard(&listMutex);
+  if(loopMode!=enabled) ToggleLoop();
+}
+
+void cPlayManager::SetShuffle(bool enabled)
+{
+  cMutexLock guard(&listMutex);
+  if(shuffleMode!=enabled) ToggleShuffle();
+}
+
 void cPlayManager::ToggleShuffle(void)
 {
   cMutexLock guard(&listMutex);

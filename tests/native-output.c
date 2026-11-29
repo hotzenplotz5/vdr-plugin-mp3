@@ -9,6 +9,9 @@
 #include <cstdlib>
 #include <mutex>
 #include <string>
+#include <vector>
+#include <sstream>
+#include "../service.h"
 #include <vdr/status.h>
 #include <vdr/device.h>
 #include <vdr/plugin.h>
@@ -116,6 +119,8 @@ public:
 
 class cPluginTestOutput : public cPlugin {
   cTestMenuStatus status;
+  std::vector<MP3EventV1> events;
+  bool eventThreadOk=true, sequenceOk=true, reentrantOk=true;
 public:
   const char *Version(void) override { return "0.1"; }
   const char *Description(void) override { return "CI audio sink, not a real output plugin"; }
@@ -123,7 +128,46 @@ public:
     new cTestAudioDevice; // owned by VDR's device registry
     return true;
   }
+  bool Service(const char *id,void *data) override {
+    if(strcmp(id,"MP3-Event-v1")) return false;
+    if(!data) return true;
+    const auto &e=*static_cast<const MP3EventV1*>(data);
+    if(e.size!=sizeof(e) || e.state.size!=sizeof(e.state)) return false;
+    eventThreadOk=eventThreadOk && cThread::IsMainThread();
+    if(!events.empty() && events.back().state.sequence>=e.state.sequence) sequenceOk=false;
+    MP3PlaybackStateV1 snap{}; snap.size=sizeof(snap);
+    auto *mp3=cPluginManager::GetPlugin("mp3");
+    reentrantOk=reentrantOk && mp3 && mp3->Service("MP3-PlaybackState-v1",&snap) && snap.sequence>=e.state.sequence;
+    if(events.size()>=2048) events.erase(events.begin());
+    events.push_back(e);
+    return true;
+  }
   cString SVDRPCommand(const char *command,const char *option,int &code) override {
+    auto *mp3=cPluginManager::GetPlugin("mp3");
+    if(!strcasecmp(command,"MP3CAP")) {
+      MP3CapabilitiesV1 caps{}; caps.size=sizeof(caps);
+      if(!mp3 || !mp3->Service("MP3-Capabilities-v1",&caps)) { code=550; return "Unavailable"; }
+      return cString::sprintf("%u",caps.flags);
+    }
+    if(!strcasecmp(command,"MP3STATE")) {
+      MP3PlaybackStateV1 s{}; s.size=sizeof(s);
+      if(!mp3 || !mp3->Service("MP3-PlaybackState-v1",&s)) { code=550; return "Unavailable"; }
+      return cString::sprintf("%u %lld %d %d %u %u %u %llu %d|%s",s.mode,(long long)s.trackId,s.selected,s.count,s.loop,s.shuffle,s.scan,(unsigned long long)s.sequence,s.positionMs,s.filename);
+    }
+    if(!strcasecmp(command,"MP3CMD")) {
+      MP3PlaybackControlV1 c{}; c.size=sizeof(c);
+      std::istringstream in(option?option:"");
+      if(!(in>>c.action>>c.seconds) || !mp3 || !mp3->Service("MP3-PlaybackControl-v1",&c)) { code=550; return "Unavailable"; }
+      return cString::sprintf("%u",c.result);
+    }
+    if(!strcasecmp(command,"MP3EVENTS")) {
+      std::string result;
+      for(const auto &e:events) {
+        if(!result.empty()) result+=';';
+        result+=std::to_string(e.kind)+","+std::to_string(e.state.mode)+","+std::to_string(e.state.trackId)+","+std::to_string(e.state.positionMs)+","+std::to_string(e.state.scan);
+      }
+      return cString::sprintf("%d %d %d|%s",eventThreadOk,sequenceOk,reentrantOk,result.c_str());
+    }
     if(!strcasecmp(command,"OSD")) return status.Snapshot();
     if(!strcasecmp(command,"STILL")) return cString::sprintf("%u %llu %d %d",stillCount.load(),stillHash.load(),stillWidth.load(),stillHeight.load());
     if(!strcasecmp(command,"CLEARS")) return cString::sprintf("%u",clears.load());

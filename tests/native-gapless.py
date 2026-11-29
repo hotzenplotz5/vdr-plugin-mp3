@@ -121,31 +121,46 @@ with log_path.open("w") as log:
         ok("HITK Blue",250)
         wait("first decoded PCM",lambda:capture()[0]>10000)
         if args.mode=="controls":
+            assert int(ok("PLUG mp3testoutput MP3CAP")) & 15 == 15
+            def state():
+                fields,name=ok("PLUG mp3testoutput MP3STATE").split("|",1)
+                return list(map(int,fields.split())),name
+            def control(action,value=0):
+                assert ok(f"PLUG mp3testoutput MP3CMD {action} {value}")=="0"
             def current(name):
-                code,filename=command("PLUG mp3 CURR")
-                return code==900 and filename.endswith(name)
-            def key(name):
-                ok("HITK "+name,250)
-            # A 10 second track leaves sufficient time for remote operations.
-            wait("part 1",lambda:current("part1.flac"))
-            key("Next"); wait("manual next",lambda:current("part2.flac"))
-            key("Prev"); wait("manual previous",lambda:current("part1.flac"))
-            # Jump display: set a position of 1 second using Red/Blue then
-            # digits and Play. Seek detection is test-sink DeviceClear.
+                fields,filename=state()
+                return fields[0]==2 and fields[1]>0 and filename.endswith(name)
+            # The queue selection can change before the decoder has started.
+            # Observe actual Track events, not CURR (selected queue row).
+            wait("part 1 started",lambda:current("part1.flac"))
+            control(4); wait("manual next started",lambda:current("part2.flac"))
+            control(5); wait("manual previous started",lambda:current("part1.flac"))
+            before=capture()[0]
+            wait("new part 1 PCM",lambda:capture()[0]>before+20000)
+            control(2); wait("paused",lambda:state()[0][0]==3)
+            paused=capture()[0]
+            time.sleep(0.25)
+            assert capture()[0]==paused
+            control(1); wait("resumed",lambda:state()[0][0]==2)
             before_clear=int(ok("PLUG mp3testoutput CLEARS"))
-            key("FastFwd")
+            control(6,1)
             wait("seek clears output",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before_clear)
-            # Verify loop wraps on natural EOF before toggling shuffle.
+            wait("seek event",lambda:"4,2," in ok("PLUG mp3testoutput MP3EVENTS"))
             wait("second track after seek",lambda:current("part2.flac"),40)
             wait("repeat wraps to first",lambda:current("part1.flac"),40)
-            # Green first toggles loop off, a second rapid Green enables
-            # shuffle. Check continued PCM and a live control, not an order
-            # assumption about the random shuffle.
-            key("Green"); key("Green")
+            control(7,0); wait("loop off",lambda:state()[0][4]==0)
+            control(8,1); wait("shuffle on",lambda:state()[0][5]==1)
             before=capture()[0]
             wait("shuffle playback continues",lambda:capture()[0]>before+10000)
-            key("Stop"); wait("stopped",lambda:command("PLUG mp3 CURR")[0]==550)
-            print("native catalog next, previous, seek, repeat, shuffle and stop passed",flush=True)
+            control(3); wait("stopped",lambda:state()[0][0]==0)
+            flags,raw=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)
+            assert flags=="1 1 1",flags
+            events=[list(map(int,row.split(","))) for row in raw.split(";") if row]
+            assert {1,2,3,4,5}.issubset({e[0] for e in events}),events
+            assert any(e[0]==5 and e[4]==2 for e in events),events
+            assert any(e[0]==1 and e[1]==3 for e in events),events
+            assert any(e[0]==1 and e[1]==0 for e in events),events
+            print("native catalog controls and OSD-independent v1 event delivery/reentrant state passed",flush=True)
         else:
             wait("end",lambda:command("PLUG mp3 CURR")[0]==550,40)
             count,actual_hash,gap=capture()

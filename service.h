@@ -57,7 +57,8 @@ enum MP3ScanStateV1 {
 };
 enum MP3ControlActionV1 {
   MP3_CONTROL_PLAY=1, MP3_CONTROL_PAUSE=2, MP3_CONTROL_STOP=3,
-  MP3_CONTROL_NEXT=4, MP3_CONTROL_PREVIOUS=5, MP3_CONTROL_SEEK_RELATIVE=6
+  MP3_CONTROL_NEXT=4, MP3_CONTROL_PREVIOUS=5, MP3_CONTROL_SEEK_RELATIVE=6,
+  MP3_CONTROL_SET_LOOP=7, MP3_CONTROL_SET_SHUFFLE=8
 };
 enum MP3ControlResultV1 {
   MP3_CONTROL_ACCEPTED=0, MP3_CONTROL_INACTIVE=1,
@@ -77,7 +78,7 @@ struct MP3PlaybackStateV1 {
 };
 struct MP3PlaybackControlV1 {
   uint32_t size, action;
-  int32_t seconds; // relative seek, -3600..3600
+  int32_t seconds; // relative seek (-3600..3600), or loop/shuffle value (0/1)
   uint32_t result; // accepted is not a promise of successful decode
 };
 // Broadcast through cPluginManager::CallAllServices on the VDR main thread.

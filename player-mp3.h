@@ -102,6 +102,8 @@ public:
   void Goto(int num);
   void ToggleShuffle(void);
   void ToggleLoop(void);
+  void SetLoop(bool enabled);
+  void SetShuffle(bool enabled);
   bool Info(int num, cMP3PlayInfo *info);
   void Halt(bool notify=true);
   // Player interface (to be called from player thread only!)

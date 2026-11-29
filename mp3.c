@@ -322,6 +322,12 @@ unsigned cMP3Control::ControlRequest(unsigned action,int seconds)
     case MP3_CONTROL_PLAY: player->Play(); break;
     case MP3_CONTROL_PAUSE: if(player->IsStream()) return MP3_CONTROL_INVALID; player->PauseOnly(); break;
     case MP3_CONTROL_STOP: player->StopAsync(); break;
+    case MP3_CONTROL_SET_LOOP:
+      if(seconds!=0 && seconds!=1) return MP3_CONTROL_INVALID;
+      mgr->SetLoop(seconds!=0); break;
+    case MP3_CONTROL_SET_SHUFFLE:
+      if(seconds!=0 && seconds!=1) return MP3_CONTROL_INVALID;
+      mgr->SetShuffle(seconds!=0); break;
     case MP3_CONTROL_NEXT: if(!mgr->Next()) return MP3_CONTROL_INVALID; player->Play(); break;
     case MP3_CONTROL_PREVIOUS: if(!mgr->Prev()) return MP3_CONTROL_INVALID; player->Play(); break;
     case MP3_CONTROL_SEEK_RELATIVE:
