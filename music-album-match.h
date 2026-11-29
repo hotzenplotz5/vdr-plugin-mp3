@@ -20,6 +20,7 @@ struct AlbumMatchTrack {
 };
 struct AlbumMatchData {
   std::string title, albumArtist, releaseMbid;
+  std::string localEvidence; // local-only filesystem evidence, never transmitted
   int year=0, discCount=0, trackCount=0;
   std::vector<AlbumMatchTrack> tracks;
 };

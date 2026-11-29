@@ -340,11 +340,12 @@ void cSong::DefaultImage(unsigned char * &mem,int &len)
   if(mem) memcpy(mem,defaultImage,len);
 }
 
-bool cSong::CatalogArtwork(std::string &root,std::string &relative) const
+bool cSong::CatalogArtwork(std::string &root,std::string &relative,std::string *source) const
 {
   if(!localOnly) return false;
   root=obj->Source()->RealBaseDir();
   relative=obj->Path();
+  if(source) *source=obj->Source()->BaseDir();
   return true;
 }
 

@@ -34,6 +34,8 @@ inline std::string AlbumEvidenceSignature(const AlbumMatchData &album) {
   auto number=[&](std::int64_t n){return field(std::to_string(n));};
   if(!field(album.title)||!field(album.albumArtist)||!field(album.releaseMbid)||
      !number(album.year)||!number(album.discCount)||!number(album.trackCount)) return "";
+  // Preserve legacy standalone signatures; native assignments include scan identity.
+  if(!album.localEvidence.empty() && !field(album.localEvidence)) return "";
   std::vector<const AlbumMatchTrack*> tracks;
   for(const auto &t:album.tracks) tracks.push_back(&t);
   std::sort(tracks.begin(),tracks.end(),[](const AlbumMatchTrack *a,const AlbumMatchTrack *b){
@@ -115,6 +117,18 @@ public:
     // Bound disk growth without silently evicting user decisions. SQLite
     // journal/free space can add overhead; storage exhaustion is an error.
     ready=ready&&Exec("PRAGMA journal_mode=DELETE; PRAGMA max_page_count=32768");
+    return ready;
+  }
+  // Artwork consumers never initialize or migrate the assignment database.
+  bool OpenReadOnly(const std::string &path){
+    if(db||path.empty())return false;
+    if(sqlite3_open_v2(path.c_str(),&db,SQLITE_OPEN_READONLY|SQLITE_OPEN_PRIVATECACHE,nullptr)!=SQLITE_OK)return false;
+    int id=0,version=0;
+    if(sqlite3_busy_timeout(db,100)!=SQLITE_OK ||
+       !Scalar("PRAGMA application_id",id)||!Scalar("PRAGMA user_version",version)||
+       id!=0x4d503345||version!=1)return false;
+    Statement probe;
+    ready=probe.Prepare(db,"SELECT source,artist,album,evidence,mbid,kind,score,updated FROM album_assignment_v1 LIMIT 0");
     return ready;
   }
   AssignmentStatus Get(const EnrichmentKey &key,const std::string &signature,AlbumAssignment &out){

@@ -120,6 +120,9 @@ extern cPlayManager *mgr;
 void StopReplayArtwork(void);
 #ifdef HAVE_MUSIC_ONLINE_COVERS
 void ConfigureReplayOnlineCache(const std::string &path);
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+void ConfigureReplayAssignments(const std::string &catalog,const std::string &assignments);
+#endif
 #endif
 #endif
 

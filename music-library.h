@@ -328,6 +328,22 @@ public:
     sqlite3_finalize(s);
     return ok;
   }
+  // Exact source/path identity uses the existing UNIQUE index.
+  bool TrackIdForPath(const std::string &source,const std::string &path,sqlite3_int64 &id) {
+    id=0;
+    if(!db || source.empty() || path.empty()) return Fail("invalid track path identity");
+    sqlite3_stmt *s=nullptr;
+    if(sqlite3_prepare_v2(db,"SELECT id FROM tracks WHERE source=?1 AND path=?2",-1,&s,nullptr)!=SQLITE_OK)
+      return Fail(sqlite3_errmsg(db));
+    bool ok=sqlite3_bind_text(s,1,source.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK &&
+      sqlite3_bind_text(s,2,path.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
+    const int rc=ok?sqlite3_step(s):SQLITE_ERROR;
+    if(rc==SQLITE_ROW) id=sqlite3_column_int64(s,0);
+    ok=rc==SQLITE_ROW || rc==SQLITE_DONE;
+    if(!ok) Fail(sqlite3_errmsg(db));
+    sqlite3_finalize(s);
+    return ok;
+  }
   // Each batch is atomic; failed or cancelled scans never delete catalog rows.
   // A scanner must not hold a transaction open during filesystem traversal.
   bool ApplyBatch(const std::vector<Track> &tracks) {
@@ -364,6 +380,7 @@ public:
     const std::string sql=std::string("SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,")+
       (SupportsFavorites()?"EXISTS(SELECT 1 FROM favorites AS favorite_check WHERE favorite_check.track_id=tracks.id)":"0")+
       (schema>=5?",rg_track_gain,rg_track_peak,rg_album_gain,rg_album_peak":",NULL,NULL,NULL,NULL")+
+      (schema>=2?",fingerprint":",NULL")+
       (playlistId?" FROM playlist_tracks AS entries JOIN tracks ON tracks.id=entries.track_id WHERE entries.playlist_id=?9 ":
        // Drive sparse favorite pages from the small membership table, not the
        // global browse-order index (which otherwise scans every track).
@@ -408,6 +425,7 @@ public:
       for(int i=0;i<4;++i)
         if(sqlite3_column_type(s,15+i)==SQLITE_FLOAT || sqlite3_column_type(s,15+i)==SQLITE_INTEGER)
           *gains[i]=GainNumber(sqlite3_column_double(s,15+i),(i%2)!=0);
+      if(const auto *fp=sqlite3_column_text(s,19)) t.fingerprint=reinterpret_cast<const char*>(fp);
       out.push_back(t);
     }
     ok=ok && rc==SQLITE_DONE;

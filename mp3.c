@@ -1597,7 +1597,7 @@ protected:
         std::string dir,name;
         if(!mp3library::SplitTrackPath(relative,dir,name)) return;
         previewIndex=index; previewSource=source; previewTrack=relative;
-        previewRequest=libraryPreview.SubmitPreview(source,relative,"",true);
+        previewRequest=libraryPreview.SubmitPreview(src->RealBaseDir(),relative,"",true,source);
         return;
       }
     }
@@ -2500,6 +2500,13 @@ bool cPluginMp3::Start(void)
     libraryPreview.ConfigureOnlineCache(onlineCoverCache);
     serviceArtwork.ConfigureOnlineCache(onlineCoverCache);
     ConfigureReplayOnlineCache(onlineCoverCache);
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    if(!enrichmentDb.empty() && enrichmentDb!=libraryDb && enrichmentDb!=onlineCoverCache) {
+      libraryPreview.ConfigureAssignments(libraryDb,enrichmentDb);
+      serviceArtwork.ConfigureAssignments(libraryDb,enrichmentDb);
+      ConfigureReplayAssignments(libraryDb,enrichmentDb);
+    }
+#endif
   }
 #endif
 #ifdef HAVE_MUSIC_SKINDESIGNER
@@ -2663,7 +2670,7 @@ void cPluginMp3::MainThreadHook(void)
           if(!src->NeedsMount() && track.source==src->BaseDir()) {
             std::string dir,name;
             if(mp3library::SplitTrackPath(track.path,dir,name))
-              serviceArtworkRenderId=serviceArtwork.SubmitPreview(src->RealBaseDir(),track.path);
+              serviceArtworkRenderId=serviceArtwork.SubmitPreview(src->RealBaseDir(),track.path,"",false,track.source);
             break;
           }
         }

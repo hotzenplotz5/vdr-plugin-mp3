@@ -30,6 +30,8 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
   if(cancelled())return finish(State::Cancelled,"cancelled");
   if(!realpath(input.key.source.c_str(),canonical))return finish(State::Failed,"source unavailable");
   const std::string root=canonical;
+  if(!ValidateAlbumFiles(root,input,cancelled))
+    return finish(cancelled()?State::Cancelled:State::Failed,"album files changed; rescan required");
   // Inspect every track's explicit release ID before any online search.
   // A missing/unreadable source or conflicting tags never trigger guessing.
   for(const auto &track:input.tracks){
@@ -51,6 +53,8 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
   }
   if(cancelled())return finish(State::Cancelled,"cancelled");
   if(!input.album.releaseMbid.empty())return finish(State::Complete,"tagged "+input.album.releaseMbid);
+  if(!ValidateAlbumFiles(root,input,cancelled))
+    return finish(cancelled()?State::Cancelled:State::Failed,"album files changed; rescan required");
   EnrichmentStore store;
   if(!store.Open(assignmentPath))return finish(State::Failed,"enrichment database unavailable");
   const auto identified=IdentifyAlbumOnline(true,store,input.key,input.album,std::time(nullptr),cancelled);

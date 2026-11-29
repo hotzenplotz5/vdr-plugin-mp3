@@ -83,7 +83,7 @@ public:
   cDecoder *Decoder(void);
   bool Image(unsigned char * &mem, int &len);
   static void DefaultImage(unsigned char * &mem,int &len);
-  bool CatalogArtwork(std::string &root,std::string &relative) const;
+  bool CatalogArtwork(std::string &root,std::string &relative,std::string *source=nullptr) const;
   void SetCatalogTrackId(std::int64_t id) { catalogTrackId=id; }
   std::int64_t CatalogTrackId() const { return catalogTrackId; }
 #ifdef HAVE_MUSIC_LIBRARY

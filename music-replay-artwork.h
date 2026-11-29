@@ -5,6 +5,9 @@
 #ifdef HAVE_MUSIC_ONLINE_COVERS
 #include "music-online-cover.h"
 #include "music-tags.h"
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+#include "music-identify-catalog.h"
+#endif
 #endif
 #include <atomic>
 #include <chrono>
@@ -81,6 +84,9 @@ class ReplayArtworkWorker {
     std::string root,relative,fallback;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
     std::string onlineCache;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    std::string catalogPath,assignmentPath,source;
+#endif
 #endif
     CoverMode mode=CoverMode::FullHD;
     bool preview=false,publish=false;
@@ -95,6 +101,9 @@ class ReplayArtworkWorker {
   Request pending;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   std::string onlineCache;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  std::string catalogPath,assignmentPath;
+#endif
 #endif
   ReplayArtworkResult completed;
   // One worker-owned entry (at most 8 MiB input + 8 MiB output).
@@ -247,7 +256,17 @@ class ReplayArtworkWorker {
           if(SplitTrackPath(request.relative,dir,name)) {
             const auto path=ArtworkJoin(request.root,request.relative);
             if(ArtworkRegular(path)) {
-              const auto release=ReadMusicReleaseMbid(path);
+              auto release=ReadMusicReleaseMbid(path);
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+              if(release.empty() && Current(request.id) && !request.assignmentPath.empty()) {
+                // Malformed/conflicting explicit tags must not fall through.
+                TagLib::FileRef ref(path.c_str(),false);
+                if(!ref.isNull() && ref.file() && ref.file()->isValid() &&
+                   ref.file()->properties().value("MUSICBRAINZ_ALBUMID").size()==0)
+                  release=SavedAlbumRelease(request.catalogPath,request.assignmentPath,
+                    request.source,request.root,request.relative,[&]{return !Current(request.id);});
+              }
+#endif
               if(!release.empty() && Current(request.id)) {
                 OnlineCoverCache cache;
                 if(cache.Open(request.onlineCache)) {
@@ -305,7 +324,7 @@ class ReplayArtworkWorker {
       changed.notify_all();
     }
   }
-  std::uint64_t Enqueue(const std::string &root,const std::string &relative,const std::string &fallback,CoverMode mode,bool preview,bool publish) {
+  std::uint64_t Enqueue(const std::string &root,const std::string &relative,const std::string &fallback,CoverMode mode,bool preview,bool publish,const std::string &source) {
     std::lock_guard<std::mutex> lock(mutex);
     if(stopping || root.empty() || relative.empty()) return 0;
     if(!thread.joinable()) {
@@ -315,7 +334,11 @@ class ReplayArtworkWorker {
     pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.preview=preview; pending.publish=publish;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
     pending.onlineCache=onlineCache;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    pending.catalogPath=catalogPath; pending.assignmentPath=assignmentPath; pending.source=source;
 #endif
+#endif
+    (void)source;
     latest=next; completed=ReplayArtworkResult(); ready=false;
     changed.notify_all();
     return next;
@@ -328,16 +351,22 @@ public:
     onlineCache=path;
   }
 #endif
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  void ConfigureAssignments(const std::string &catalog,const std::string &assignments) {
+    std::lock_guard<std::mutex> lock(mutex);
+    catalogPath=catalog; assignmentPath=assignments;
+  }
+#endif
   ~ReplayArtworkWorker() { Stop(); }
   ReplayArtworkWorker(const ReplayArtworkWorker&)=delete;
   ReplayArtworkWorker& operator=(const ReplayArtworkWorker&)=delete;
-  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD) {
-    return Enqueue(root,relative,fallback,mode,false,false);
+  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD,const std::string &source="") {
+    return Enqueue(root,relative,fallback,mode,false,false,source);
   }
   // A menu must own a separate worker instance so navigation cannot
   // supersede the audio player's artwork requests.
-  std::uint64_t SubmitPreview(const std::string &root,const std::string &relative,const std::string &fallback="",bool publish=false) {
-    return Enqueue(root,relative,fallback,CoverMode::FullHD,true,publish);
+  std::uint64_t SubmitPreview(const std::string &root,const std::string &relative,const std::string &fallback="",bool publish=false,const std::string &source="") {
+    return Enqueue(root,relative,fallback,CoverMode::FullHD,true,publish,source);
   }
   void Cancel(std::uint64_t id) {
     std::lock_guard<std::mutex> lock(mutex);

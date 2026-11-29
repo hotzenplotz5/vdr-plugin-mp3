@@ -42,6 +42,9 @@ static mp3library::ReplayArtworkWorker replayArtwork;
 void StopReplayArtwork(void) { replayArtwork.Stop(); }
 #ifdef HAVE_MUSIC_ONLINE_COVERS
 void ConfigureReplayOnlineCache(const std::string &path) { replayArtwork.ConfigureOnlineCache(path); }
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+void ConfigureReplayAssignments(const std::string &catalog,const std::string &assignments) { replayArtwork.ConfigureAssignments(catalog,assignments); }
+#endif
 #endif
 #endif
 #include "music-resample.h"
@@ -1846,8 +1849,8 @@ void cMP3Player::Action(void)
               if(MP3Setup.BackgrMode==2) {
                 imageValid=false;
 #ifdef HAVE_MUSIC_LIBRARY
-                std::string root,relative;
-                catalogArtwork=playing->CatalogArtwork(root,relative);
+                std::string root,relative,source;
+                catalogArtwork=playing->CatalogArtwork(root,relative,&source);
                 if(catalogArtwork) {
                   // Never leave a previous track's cover visible while its
                   // successor is being prepared. The worker replaces this
@@ -1856,7 +1859,7 @@ void cMP3Player::Action(void)
                   cSong::DefaultImage(mem,len);
                   if(mem) { DeviceStillPicture(mem,len); free(mem); }
                   artworkRequest=replayArtwork.Submit(root,relative,def_usr_img?def_usr_img:"",
-                    static_cast<mp3library::CoverMode>(MP3Setup.CoverMode));
+                    static_cast<mp3library::CoverMode>(MP3Setup.CoverMode),source);
                   if(!artworkRequest) imageValid=true;
                 }
 #endif
