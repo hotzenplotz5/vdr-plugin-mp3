@@ -10,7 +10,7 @@ namespace mp3library {
 inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const std::string &assignmentPath,
     const std::vector<std::string> &sources,sqlite3_int64 id,const std::atomic<bool> &cancel,
     IdentificationResult *published=nullptr,bool review=false,
-    const std::string &selection="",const IdentificationResult *previous=nullptr){
+    const std::string &selection="",const IdentificationResult *previous=nullptr,bool refresh=false){
   using State=Worker::State;
   Worker::Snapshot result;
   auto finish=[&](State state,const std::string &detail){result.state=state;result.detail=detail;return result;};
@@ -54,11 +54,13 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
     input.album.releaseMbid=mbid;
   }
   if(cancelled())return finish(State::Cancelled,"cancelled");
-  if(!input.album.releaseMbid.empty()){
+  if(!input.album.releaseMbid.empty()&&!refresh){
     if(!selection.empty())return finish(State::Failed,"embedded release ID takes precedence");
     if(published){
       published->status=IdentificationStatus::Tagged;
       published->assignment.releaseMbid=input.album.releaseMbid;
+      EnrichmentStore existing;
+      if(existing.OpenReadOnly(assignmentPath))existing.GetReleaseMetadata(input.album.releaseMbid,published->metadata);
     }
     return finish(State::Complete,"tagged "+input.album.releaseMbid);
   }
@@ -67,14 +69,17 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
   EnrichmentStore store;
   if(!store.Open(assignmentPath))return finish(State::Failed,"enrichment database unavailable");
   if(!selection.empty()&&!previous)return finish(State::Failed,"missing candidate evidence");
-  const auto identified=selection.empty()?
-    IdentifyAlbumOnline(true,store,input.key,input.album,std::time(nullptr),cancelled,review):
+  if(refresh&&(!selection.empty()||review))return finish(State::Failed,"invalid refresh request");
+  const auto identified=refresh?
+    RefreshAlbumMetadata(true,store,input.key,input.album,std::time(nullptr),
+      [](const std::string &release,BrainzRelease &out,const OnlineCancel &stop){return BrainzHttps::Lookup(true,release,out,stop);},cancelled):
+    selection.empty()?IdentifyAlbumOnline(true,store,input.key,input.album,std::time(nullptr),cancelled,review):
     ConfirmAlbumCandidate(store,input.key,input.album,*previous,selection,std::time(nullptr),cancelled);
   if(published)*published=identified;
   switch(identified.status){
     case IdentificationStatus::Cancelled:return finish(State::Cancelled,"cancelled");
-    case IdentificationStatus::Tagged:return finish(State::Complete,"tagged "+identified.assignment.releaseMbid);
-    case IdentificationStatus::Cached:return finish(State::Complete,"cached "+identified.assignment.releaseMbid);
+    case IdentificationStatus::Tagged:return finish(State::Complete,(refresh?"refreshed tagged ":"tagged ")+identified.assignment.releaseMbid);
+    case IdentificationStatus::Cached:return finish(State::Complete,(refresh?"refreshed ":"cached ")+identified.assignment.releaseMbid);
     case IdentificationStatus::Matched:return finish(State::Complete,"matched "+identified.assignment.releaseMbid);
     case IdentificationStatus::Manual:return finish(State::Complete,"manual "+identified.assignment.releaseMbid);
     case IdentificationStatus::Probable:return finish(State::Complete,"probable; manual selection required");
@@ -105,7 +110,7 @@ public:
   ~NativeIdentificationWorker(){Stop();}
   bool Start(const std::string &catalog,const std::string &assignments,
       const std::vector<std::string> &sources,sqlite3_int64 id,bool review=false,
-      const std::string &selection="",std::uint64_t expectedRevision=0){
+      const std::string &selection="",std::uint64_t expectedRevision=0,bool refresh=false){
     if(id<=0||running.load())return false;
     IdentificationResult previous;
     {
@@ -119,9 +124,9 @@ public:
       }
       trackId=id;result=IdentificationResult();
     }
-    return worker.Start([this,catalog,assignments,sources,id,review,selection,previous](const std::atomic<bool> &cancel){
+    return worker.Start([this,catalog,assignments,sources,id,review,selection,previous,refresh](const std::atomic<bool> &cancel){
       IdentificationResult value;
-      auto state=NativeIdentifyAlbum(catalog,assignments,sources,id,cancel,&value,review,selection,&previous);
+      auto state=NativeIdentifyAlbum(catalog,assignments,sources,id,cancel,&value,review,selection,&previous,refresh);
       {
         std::lock_guard<std::mutex> lock(mutex);
         result=std::move(value);

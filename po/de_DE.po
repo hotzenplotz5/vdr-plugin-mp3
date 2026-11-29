@@ -674,3 +674,6 @@ msgstr "Treffer prüfen"
 
 msgid "Use this MusicBrainz release?"
 msgstr "Diese MusicBrainz-Veröffentlichung übernehmen?"
+
+msgid "Refresh metadata"
+msgstr "Metadaten aktualisieren"

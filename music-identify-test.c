@@ -80,6 +80,29 @@ int main(){
   local.releaseMbid=a;
   assert(ConfirmAlbumCandidate(store,key,local,review,b,203).status==IdentificationStatus::Error);
   assert(IdentifyAlbum(true,store,key,local,203,search,lookup,pace,OnlineCancel(),true).status==IdentificationStatus::Tagged);
+  // Refresh tagged and confirmed releases without searching or reassigning.
+  one.metadata.title="Refreshed";
+  const int beforeSearch=searches,beforeLookup=lookups;
+  auto refreshed=RefreshAlbumMetadata(true,store,key,local,300,lookup);
+  assert(refreshed.status==IdentificationStatus::Tagged&&refreshed.metadata.title=="Refreshed");
+  assert(searches==beforeSearch&&lookups==beforeLookup+1);
+  local.releaseMbid.clear();
+  two.metadata.releaseMbid=b;two.metadata.title="Manual refresh";two.metadata.artist="Artist";
+  two.metadata.discCount=1;two.metadata.trackCount=1;
+  refreshed=RefreshAlbumMetadata(true,store,key,local,301,lookup);
+  assert(refreshed.status==IdentificationStatus::Cached&&refreshed.metadata.title=="Manual refresh");
+  assert(refreshed.assignment.kind==AssignmentKind::Manual&&refreshed.assignment.releaseMbid==b);
+  assert(store.Get(key,AlbumEvidenceSignature(local),out)==AssignmentStatus::Found&&out.releaseMbid==b&&out.updated==201);
+  lookupStatus=BrainzStatus::Retry;
+  assert(RefreshAlbumMetadata(true,store,key,local,302,lookup).status==IdentificationStatus::Retry);
+  ReleaseMetadata previous;
+  assert(store.GetReleaseMetadata(b,previous)&&previous.title=="Manual refresh"&&previous.fetched==301);
+  assert(RefreshAlbumMetadata(false,store,key,local,303,lookup).status==IdentificationStatus::Disabled);
+  assert(RefreshAlbumMetadata(true,store,key,local,303,lookup,[]{return true;}).status==IdentificationStatus::Cancelled);
+  const EnrichmentKey missing{"missing","Artist","Album"};
+  assert(RefreshAlbumMetadata(true,store,missing,local,303,lookup).status==IdentificationStatus::NoMatch);
+  assert(searches==beforeSearch&&lookups==beforeLookup+3);
+  std::puts("MUSIC_IDENTIFY_REFRESH=PASS");
   std::puts("MUSIC_IDENTIFY_MANUAL=PASS");
   std::puts("MUSIC_IDENTIFY=PASS");
 }

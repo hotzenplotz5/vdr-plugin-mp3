@@ -1641,7 +1641,7 @@ public:
 
 #ifdef HAVE_MUSIC_ONLINE_METADATA
 struct MusicOnlineActions {
-  std::function<bool(sqlite3_int64,bool,const std::string&,std::uint64_t)> start;
+  std::function<bool(sqlite3_int64,bool,const std::string&,std::uint64_t,bool)> start;
   mp3library::NativeIdentificationWorker *worker=nullptr;
 };
 class cMenuOnlineAlbum : public cOsdMenu {
@@ -1721,16 +1721,17 @@ public:
     }
     SetHelp(view.state.state!=State::Running?tr("Identify"):nullptr,
       view.state.state!=State::Running?tr("Review matches"):nullptr,
-      ours&&view.state.state==State::Running?tr("Cancel"):nullptr,0);
+      ours&&view.state.state==State::Running?tr("Cancel"):nullptr,
+      view.state.state!=State::Running?tr("Refresh metadata"):nullptr);
     if(display)Display();
   }
   virtual bool NeedsFastResponse() override{
     return actions.worker->Running()||actions.worker->Revision()!=revision;
   }
   virtual eOSState ProcessKey(eKeys Key){
-    if(Key==kRed||Key==kGreen){
+    if(Key==kRed||Key==kGreen||Key==kBlue){
       if(!actions.worker->Running()){
-        if(!actions.start(trackId,Key==kGreen,"",0))SetStatus(tr("Identification not started"));
+        if(!actions.start(trackId,Key==kGreen,"",0,Key==kBlue))SetStatus(tr("Identification not started"));
         else Refresh();
       }
       return osContinue;
@@ -1739,7 +1740,7 @@ public:
       const auto chosen=choices.find(Current());
       if(chosen!=choices.end()&&!actions.worker->Running()){
         if(Interface->Confirm(tr("Use this MusicBrainz release?"))){
-          if(!actions.start(trackId,false,chosen->second,revision))
+          if(!actions.start(trackId,false,chosen->second,revision,false))
             SetStatus(tr("Identification not started"));
           else Refresh();
         }
@@ -2332,7 +2333,7 @@ private:
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   std::string enrichmentDb;
   mp3library::NativeIdentificationWorker identificationWorker;
-  bool StartAlbumIdentification(sqlite3_int64 id,bool review=false,const std::string &selection="",std::uint64_t revision=0);
+  bool StartAlbumIdentification(sqlite3_int64 id,bool review=false,const std::string &selection="",std::uint64_t revision=0,bool refresh=false);
 #endif
   mp3library::QueryWorker libraryQuery;
   mp3library::ServiceCatalog serviceCatalog;
@@ -2669,7 +2670,7 @@ bool cPluginMp3::StartLibraryScan(bool force)
 }
 
 #ifdef HAVE_MUSIC_ONLINE_METADATA
-bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision)
+bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision,bool refresh)
 {
   if(id<=0||libraryDb.empty()||enrichmentDb.empty()||enrichmentDb==libraryDb||
      enrichmentDb==onlineCoverCache||cCharSetConv::SystemCharacterTable()) return false;
@@ -2678,7 +2679,7 @@ bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id,bool review,const std
     if(!src->NeedsMount()&&src->BaseDir()&&src->BaseDir()[0]=='/'&&src->BaseDir()[1])
       sources.push_back(src->BaseDir());
   const auto catalogPath=libraryDb, assignmentPath=enrichmentDb;
-  return identificationWorker.Start(catalogPath,assignmentPath,sources,id,review,selection,revision);
+  return identificationWorker.Start(catalogPath,assignmentPath,sources,id,review,selection,revision,refresh);
 }
 #endif
 
@@ -2907,7 +2908,7 @@ cOsdObject *cPluginMp3::MainMenuAction(void)
     MusicOnlineActions online;
     if(!enrichmentDb.empty()&&enrichmentDb!=libraryDb&&enrichmentDb!=onlineCoverCache){
       online.worker=&identificationWorker;
-      online.start=[this](sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision){return StartAlbumIdentification(id,review,selection,revision);};
+      online.start=[this](sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision,bool refresh){return StartAlbumIdentification(id,review,selection,revision,refresh);};
     }
 #endif
     return new cMenuMP3Root(libraryDb,libraryQuery,libraryMenu,
@@ -3157,6 +3158,8 @@ const char **cPluginMp3::SVDRPHelpPages(void)
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     "LIBIDENTIFY <track-id>\n"
     "    Start explicit online album identification for a catalog track.",
+    "LIBIDENTREFRESH <track-id>\n"
+    "    Refresh metadata of a tagged or already assigned release.",
     "LIBIDENTSTATUS\n"
     "    Show the album identification state.",
     "LIBIDENTCANCEL\n"
@@ -3172,17 +3175,17 @@ cString cPluginMp3::SVDRPCommand(const char *Command, const char *Option, int &R
 {
 #ifdef HAVE_MUSIC_LIBRARY
 #ifdef HAVE_MUSIC_ONLINE_METADATA
-  if(!strcasecmp(Command,"LIBIDENTIFY")||!strcasecmp(Command,"LIBIDENTSTATUS")||!strcasecmp(Command,"LIBIDENTCANCEL")){
+  if(!strcasecmp(Command,"LIBIDENTIFY")||!strcasecmp(Command,"LIBIDENTREFRESH")||!strcasecmp(Command,"LIBIDENTSTATUS")||!strcasecmp(Command,"LIBIDENTCANCEL")){
     if(enrichmentDb.empty()||libraryDb.empty()||enrichmentDb==libraryDb||enrichmentDb==onlineCoverCache){
       ReplyCode=550;return "Online album identification not enabled";
     }
-    if(!strcasecmp(Command,"LIBIDENTIFY")){
+    if(!strcasecmp(Command,"LIBIDENTIFY")||!strcasecmp(Command,"LIBIDENTREFRESH")){
       if(!Option||!*Option){ReplyCode=501;return "Missing track ID";}
       for(const char *p=Option;*p;++p)if(*p<'0'||*p>'9'){ReplyCode=501;return "Invalid track ID";}
       errno=0;
       const long long id=strtoll(Option,nullptr,10);
       if(errno||id<=0){ReplyCode=501;return "Invalid track ID";}
-      if(StartAlbumIdentification(id))return "Album identification started";
+      if(StartAlbumIdentification(id,false,"",0,!strcasecmp(Command,"LIBIDENTREFRESH")))return "Album identification started";
       ReplyCode=550;return "Identification not started";
     }
     if(Option&&*Option){ReplyCode=501;return "Unexpected arguments";}

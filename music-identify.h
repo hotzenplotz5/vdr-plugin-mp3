@@ -180,6 +180,43 @@ inline IdentificationResult ConfirmAlbumCandidate(EnrichmentStore &store,
   if(out.metadata.releaseMbid.empty())store.GetReleaseMetadata(id,out.metadata);
   return out;
 }
+// Explicit refresh of a known release only. No search, reassignment or tag
+// rewrite; failed refreshes leave previously stored metadata untouched.
+inline IdentificationResult RefreshAlbumMetadata(bool enabled,EnrichmentStore &store,
+    const EnrichmentKey &key,const AlbumMatchData &local,std::int64_t now,
+    const BrainzLookupFn &lookup,const OnlineCancel &cancel={}){
+  IdentificationResult out;
+  if(!enabled){out.status=IdentificationStatus::Disabled;return out;}
+  if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;return out;}
+  if(now<0||!lookup)return out;
+  const auto tag=NormalizeReleaseMbid(local.releaseMbid);
+  if(!local.releaseMbid.empty()&&tag.empty())return out;
+  if(!tag.empty()){
+    out.assignment.releaseMbid=tag;
+  }else{
+    const auto evidence=AlbumEvidenceSignature(local);
+    if(evidence.empty())return out;
+    const auto status=store.Get(key,evidence,out.assignment);
+    if(status==AssignmentStatus::Missing){out.status=IdentificationStatus::NoMatch;return out;}
+    if(status==AssignmentStatus::Stale){
+      out.status=out.assignment.kind==AssignmentKind::Manual?IdentificationStatus::StaleManual:IdentificationStatus::NoMatch;
+      return out;
+    }
+    if(status!=AssignmentStatus::Found)return out;
+  }
+  if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;return out;}
+  BrainzRelease release;
+  const auto status=lookup(out.assignment.releaseMbid,release,cancel);
+  if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;return out;}
+  if(status!=BrainzStatus::Found){out.status=IdentificationTransportFailure(status);return out;}
+  if(release.album.releaseMbid!=out.assignment.releaseMbid||
+     release.metadata.releaseMbid!=out.assignment.releaseMbid)return out;
+  release.metadata.fetched=now;
+  if(!store.PutReleaseMetadata(release.metadata))return out;
+  if(!store.GetReleaseMetadata(out.assignment.releaseMbid,out.metadata))return out;
+  out.status=tag.empty()?IdentificationStatus::Cached:IdentificationStatus::Tagged;
+  return out;
+}
 // Live adapter, called only after explicit online opt-in from a worker.
 inline IdentificationResult IdentifyAlbumOnline(bool enabled,EnrichmentStore &store,
   const EnrichmentKey &key,const AlbumMatchData &local,std::int64_t now,const OnlineCancel &cancel={},bool review=false) {
