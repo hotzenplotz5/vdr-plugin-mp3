@@ -1639,10 +1639,97 @@ public:
   }
 };
 
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+struct MusicOnlineActions {
+  std::function<bool(sqlite3_int64)> start;
+  mp3library::NativeIdentificationWorker *worker=nullptr;
+};
+class cMenuOnlineAlbum : public cOsdMenu {
+  const sqlite3_int64 trackId;
+  const MusicOnlineActions actions;
+  std::uint64_t revision=0;
+  bool initialized=false;
+  void Field(const char *label,const std::string &value){
+    if(value.empty())return;
+    std::string safe=value;
+    for(char &ch:safe)if(static_cast<unsigned char>(ch)<32||ch==127)ch=' ';
+    Add(new cOsdItem((std::string(label)+": "+safe).c_str(),osUnknown,false));
+  }
+public:
+  cMenuOnlineAlbum(sqlite3_int64 id,const MusicOnlineActions &online)
+    :cOsdMenu(tr("Online album information")),trackId(id),actions(online){Refresh(false);}
+  void Refresh(bool display=true){
+    const auto next=actions.worker->Revision();
+    if(initialized&&revision==next)return;
+    revision=next;initialized=true;
+    const auto view=actions.worker->View();
+    using State=mp3library::Worker::State;
+    Clear();
+    const bool ours=view.trackId==trackId;
+    if(view.state.state==State::Running){
+      Add(new cOsdItem(ours?tr("Album identification running"):tr("Another album identification running")));
+    }else if(ours&&view.state.state!=State::Idle){
+      const char *state=view.state.state==State::Complete?tr("Album identification complete"):
+        view.state.state==State::Cancelled?tr("Album identification cancelled"):tr("Album identification failed");
+      Add(new cOsdItem(state));
+      Field(tr("Result"),view.state.detail);
+      const auto &result=view.result;
+      Field(tr("MusicBrainz release"),result.assignment.releaseMbid);
+      const auto &m=result.metadata;
+      if(!m.releaseMbid.empty()){
+        Field(tr("Metadata source"),"MusicBrainz");
+        Field(tr("Online album"),m.title);
+        Field(tr("Online artist"),m.artist);
+        Field(tr("Release date"),m.releaseDate);
+        Field(tr("Original release date"),m.firstReleaseDate);
+        Field(tr("Album type"),m.primaryType);
+        Field(tr("Country"),m.country);
+        Field(tr("Label"),m.labels);
+        Field(tr("MusicBrainz release group"),m.releaseGroupMbid);
+      }
+      if(result.status==mp3library::IdentificationStatus::Ambiguous||
+         result.status==mp3library::IdentificationStatus::Probable)
+        Field(tr("Candidates"),std::to_string(result.match.candidates.size()));
+    }else{
+      Add(new cOsdItem(tr("Identify this album online")));
+      Field(tr("Metadata source"),"MusicBrainz");
+      Add(new cOsdItem(tr("Album title and artist are sent to MusicBrainz"),osUnknown,false));
+      Add(new cOsdItem(tr("Local music files remain unchanged"),osUnknown,false));
+    }
+    SetHelp(view.state.state!=State::Running?tr("Identify"):nullptr,0,
+      ours&&view.state.state==State::Running?tr("Cancel"):nullptr,0);
+    if(display)Display();
+  }
+  virtual bool NeedsFastResponse() override{
+    return actions.worker->Running()||actions.worker->Revision()!=revision;
+  }
+  virtual eOSState ProcessKey(eKeys Key){
+    if(Key==kRed){
+      if(!actions.worker->Running()){
+        if(!actions.start(trackId))SetStatus(tr("Identification not started"));
+        else Refresh();
+      }
+      return osContinue;
+    }
+    if(Key==kYellow){
+      if(actions.worker->View().trackId==trackId&&actions.worker->Running()){
+        actions.worker->Cancel();SetStatus(tr("Cancellation requested"));
+      }
+      return osContinue;
+    }
+    return cOsdMenu::ProcessKey(Key);
+  }
+};
+#endif
+
 class cMenuMusicTrack : public cMusicArtworkMenu {
   mp3library::Track track;
   const bool favoritesSupported,playlistsSupported;
   const sqlite3_int64 playlistId;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  MusicOnlineActions online;
+  int onlineIndex=-1;
+#endif
   char playlistName[256]={0};
   std::function<bool(mp3library::PlaylistEdit,sqlite3_int64,sqlite3_int64,const std::string&)> editPlaylist;
   std::function<bool(sqlite3_int64,bool)> editFavorite;
@@ -1656,9 +1743,16 @@ class cMenuMusicTrack : public cMusicArtworkMenu {
 public:
   cMenuMusicTrack(const mp3library::Track &track,bool supports,bool playlists,sqlite3_int64 pid,
                    std::function<bool(sqlite3_int64,bool)> edit,
-                   std::function<bool(mp3library::PlaylistEdit,sqlite3_int64,sqlite3_int64,const std::string&)> editList)
+                   std::function<bool(mp3library::PlaylistEdit,sqlite3_int64,sqlite3_int64,const std::string&)> editList
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+                   ,const MusicOnlineActions &onlineActions
+#endif
+                   )
     :cMusicArtworkMenu(tr("Track details")),track(track),favoritesSupported(supports),playlistsSupported(playlists),
      playlistId(pid),editPlaylist(editList),editFavorite(edit) {
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    online=onlineActions;
+#endif
     UseArtworkSkin(1);
     const std::string title=track.title.empty()?track.path:track.title;
     Add(ArtworkItem(std::string(tr("Title"))+": "+title,title,track.artist));
@@ -1676,12 +1770,29 @@ public:
     }
     Field(tr("Source"),track.source);
     Field(tr("File"),track.path);
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    if(online.worker&&online.start){
+      onlineIndex=Count();
+      Add(ArtworkItem(tr("Online album information"),track.title,track.artist));
+    }
+#endif
     Buttons();
   }
   virtual void Display() {
     if(!HasSubMenu() && Count()) RequestPreview(0,track.source,track.path);
     cMusicArtworkMenu::Display();
   }
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  void DeliverIdentification(){
+    if(HasSubMenu())
+      if(auto *menu=dynamic_cast<cMenuOnlineAlbum*>(SubMenu()))menu->Refresh();
+  }
+  bool IdentificationFastResponse(){
+    if(HasSubMenu())
+      if(auto *menu=dynamic_cast<cMenuOnlineAlbum*>(SubMenu()))return menu->NeedsFastResponse();
+    return false;
+  }
+#endif
   bool ApplyFavorite(const mp3library::FavoriteResult &result) {
     if(result.id!=track.id) return false;
     if(result.playlist) {
@@ -1706,6 +1817,12 @@ public:
       }
       return state;
     }
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    if(onlineIndex>=0&&(Key==k0||(Key==kOk&&Current()==onlineIndex))){
+      ClearPreview();
+      return AddSubMenu(new cMenuOnlineAlbum(track.id,online));
+    }
+#endif
     if(Key==kRed && playlistsSupported)
       return AddSubMenu(new cMenuPlaylistName(playlistName,tr("Add to playlist"),tr("Save playlist")));
     if(Key==kYellow && playlistId) {
@@ -1752,6 +1869,9 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
   std::function<bool(bool)> startScan;
   ScanWorker &scanWorker;
   mp3library::FavoriteWorker &favoriteWorker;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  MusicOnlineActions online;
+#endif
   bool reloadFavorites=false;
   std::vector<View> history;
   View view;
@@ -1855,9 +1975,16 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
 public:
   cMenuMusicLibrary(const std::string &path,mp3library::QueryWorker &reader,
                     cMenuMusicLibrary *&menu,std::function<bool(bool)> scan,ScanWorker &scanner,
-                    mp3library::FavoriteWorker &favorites)
+                    mp3library::FavoriteWorker &favorites
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+                    ,const MusicOnlineActions &onlineActions
+#endif
+                    )
     :cMusicArtworkMenu(tr("Music library")),db(path),worker(reader),active(menu),startScan(scan),scanWorker(scanner),favoriteWorker(favorites) {
     active=this;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    online=onlineActions;
+#endif
     Home(false);
   }
   virtual ~cMenuMusicLibrary() {
@@ -1868,6 +1995,11 @@ public:
   // asynchronous query is outstanding. Results are still delivered by the
   // existing main-thread completion dispatcher, never by querying SQLite here.
   virtual bool NeedsFastResponse() override {
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    if(HasSubMenu())
+      if(auto *detail=dynamic_cast<cMenuMusicTrack*>(SubMenu()))
+        if(detail->IdentificationFastResponse())return true;
+#endif
     return cMusicArtworkMenu::NeedsFastResponse() || (!baselineTiming && request!=0 && !HasSubMenu());
   }
   void FavoriteChanged(const mp3library::FavoriteResult &result) {
@@ -1958,6 +2090,12 @@ public:
     cMusicArtworkMenu::Display();
     if(!HasSubMenu()) UpdateAlbumPreview();
   }
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  void DeliverIdentification(){
+    if(HasSubMenu())
+      if(auto *detail=dynamic_cast<cMenuMusicTrack*>(SubMenu()))detail->DeliverIdentification();
+  }
+#endif
   void DeliverArtwork() {
     if(HasSubMenu()) {
       if(auto *detail=dynamic_cast<cMenuMusicTrack*>(SubMenu())) detail->DeliverPreview();
@@ -2087,7 +2225,11 @@ public:
               [this](sqlite3_int64 id,bool favorite){return favoriteWorker.Submit(db,id,favorite);},
               [this](mp3library::PlaylistEdit action,sqlite3_int64 pid,sqlite3_int64 tid,const std::string &name){
                 return favoriteWorker.SubmitPlaylist(db,action,pid,tid,name);
-              }));
+              }
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+              ,online
+#endif
+              ));
           }
           if(view.query.kind!=Query::Kind::Tracks && i<rows.groups.size())
             OpenGroup(rows.groups[i]);
@@ -2105,11 +2247,21 @@ class cMenuMP3Root : public cOsdMenu {
   std::function<bool(bool)> startScan;
   mp3library::Worker &scanner;
   mp3library::FavoriteWorker &favorites;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  MusicOnlineActions online;
+#endif
 public:
   cMenuMP3Root(const std::string &path,mp3library::QueryWorker &query,
                cMenuMusicLibrary *&menu,std::function<bool(bool)> scan,mp3library::Worker &worker,
-               mp3library::FavoriteWorker &edits)
+               mp3library::FavoriteWorker &edits
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+               ,const MusicOnlineActions &onlineActions
+#endif
+               )
     :cOsdMenu(tr("MP3")),db(path),reader(query),active(menu),startScan(scan),scanner(worker),favorites(edits) {
+    #ifdef HAVE_MUSIC_ONLINE_METADATA
+    online=onlineActions;
+    #endif
     Add(new cOsdItem(tr("Music library")));
     Add(new cOsdItem(tr("Classic browser and playlists")));
   }
@@ -2117,7 +2269,11 @@ public:
     if(HasSubMenu()) return cOsdMenu::ProcessKey(Key);
     eOSState state=cOsdMenu::ProcessKey(Key);
     if(state==osUnknown && Key==kOk) {
-      if(Current()==0) return AddSubMenu(new cMenuMusicLibrary(db,reader,active,startScan,scanner,favorites));
+      if(Current()==0) return AddSubMenu(new cMenuMusicLibrary(db,reader,active,startScan,scanner,favorites
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+        ,online
+#endif
+        ));
       if(Current()==1) return AddSubMenu(new cMenuMP3);
     }
     return state;
@@ -2140,7 +2296,7 @@ private:
   mp3library::Worker libraryWorker;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   std::string enrichmentDb;
-  mp3library::Worker identificationWorker;
+  mp3library::NativeIdentificationWorker identificationWorker;
   bool StartAlbumIdentification(sqlite3_int64 id);
 #endif
   mp3library::QueryWorker libraryQuery;
@@ -2487,9 +2643,7 @@ bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id)
     if(!src->NeedsMount()&&src->BaseDir()&&src->BaseDir()[0]=='/'&&src->BaseDir()[1])
       sources.push_back(src->BaseDir());
   const auto catalogPath=libraryDb, assignmentPath=enrichmentDb;
-  return identificationWorker.Start([catalogPath,assignmentPath,sources,id](const std::atomic<bool> &cancel){
-    return mp3library::NativeIdentifyAlbum(catalogPath,assignmentPath,sources,id,cancel);
-  });
+  return identificationWorker.Start(catalogPath,assignmentPath,sources,id);
 }
 #endif
 
@@ -2649,6 +2803,9 @@ void cPluginMp3::MainThreadHook(void)
   }
   if(libraryMenu && libraryQuery.HasCompletion()) libraryMenu->Deliver();
   if(libraryMenu && libraryPreview.HasCompletion()) libraryMenu->DeliverArtwork();
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  if(libraryMenu) libraryMenu->DeliverIdentification();
+#endif
   if(servicePlayId && servicePlay.HasCompletion()) {
     mp3library::QueryResult result;
     if(servicePlay.Take(servicePlayId,result)) {
@@ -2710,9 +2867,21 @@ const char *cPluginMp3::MainMenuEntry(void)
 cOsdObject *cPluginMp3::MainMenuAction(void)
 {
 #ifdef HAVE_MUSIC_LIBRARY
-  if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable())
+  if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()){
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    MusicOnlineActions online;
+    if(!enrichmentDb.empty()&&enrichmentDb!=libraryDb&&enrichmentDb!=onlineCoverCache){
+      online.worker=&identificationWorker;
+      online.start=[this](sqlite3_int64 id){return StartAlbumIdentification(id);};
+    }
+#endif
     return new cMenuMP3Root(libraryDb,libraryQuery,libraryMenu,
-      [this](bool force){return StartLibraryScan(force);},libraryWorker,libraryFavorites);
+      [this](bool force){return StartLibraryScan(force);},libraryWorker,libraryFavorites
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      ,online
+#endif
+      );
+  }
 #endif
   return new cMenuMP3;
 }

@@ -8,7 +8,8 @@
 
 namespace mp3library {
 inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const std::string &assignmentPath,
-    const std::vector<std::string> &sources,sqlite3_int64 id,const std::atomic<bool> &cancel){
+    const std::vector<std::string> &sources,sqlite3_int64 id,const std::atomic<bool> &cancel,
+    IdentificationResult *published=nullptr){
   using State=Worker::State;
   Worker::Snapshot result;
   auto finish=[&](State state,const std::string &detail){result.state=state;result.detail=detail;return result;};
@@ -52,12 +53,19 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
     input.album.releaseMbid=mbid;
   }
   if(cancelled())return finish(State::Cancelled,"cancelled");
-  if(!input.album.releaseMbid.empty())return finish(State::Complete,"tagged "+input.album.releaseMbid);
+  if(!input.album.releaseMbid.empty()){
+    if(published){
+      published->status=IdentificationStatus::Tagged;
+      published->assignment.releaseMbid=input.album.releaseMbid;
+    }
+    return finish(State::Complete,"tagged "+input.album.releaseMbid);
+  }
   if(!ValidateAlbumFiles(root,input,cancelled))
     return finish(cancelled()?State::Cancelled:State::Failed,"album files changed; rescan required");
   EnrichmentStore store;
   if(!store.Open(assignmentPath))return finish(State::Failed,"enrichment database unavailable");
   const auto identified=IdentifyAlbumOnline(true,store,input.key,input.album,std::time(nullptr),cancelled);
+  if(published)*published=identified;
   switch(identified.status){
     case IdentificationStatus::Cancelled:return finish(State::Cancelled,"cancelled");
     case IdentificationStatus::Tagged:return finish(State::Complete,"tagged "+identified.assignment.releaseMbid);
@@ -73,5 +81,55 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
   }
   return finish(State::Failed,"unknown result");
 }
+// Owner thread starts/cancels jobs. The OSD receives immutable in-memory
+// snapshots only, not a database handle or a provider transport.
+struct NativeIdentificationView {
+  sqlite3_int64 trackId=0;
+  Worker::Snapshot state;
+  IdentificationResult result;
+};
+class NativeIdentificationWorker {
+  mutable std::mutex mutex;
+  sqlite3_int64 trackId=0;
+  IdentificationResult result;
+  std::atomic<std::uint64_t> revision{0};
+  std::atomic<bool> running{false};
+  Worker worker;
+public:
+  ~NativeIdentificationWorker(){Stop();}
+  bool Start(const std::string &catalog,const std::string &assignments,
+      const std::vector<std::string> &sources,sqlite3_int64 id){
+    if(id<=0||running.load())return false;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      trackId=id;result=IdentificationResult();
+    }
+    return worker.Start([this,catalog,assignments,sources,id](const std::atomic<bool> &cancel){
+      IdentificationResult value;
+      auto state=NativeIdentifyAlbum(catalog,assignments,sources,id,cancel,&value);
+      {
+        std::lock_guard<std::mutex> lock(mutex);
+        result=std::move(value);
+      }
+      return state;
+    },[this](const Worker::Snapshot &state){
+      running.store(state.state==Worker::State::Running);
+      revision.fetch_add(1);
+    });
+  }
+  bool Running() const{return running.load();}
+  std::uint64_t Revision() const{return revision.load();}
+  Worker::Snapshot Status() const{return worker.Status();}
+  NativeIdentificationView View() const{
+    NativeIdentificationView view;
+    view.state=worker.Status();
+    std::lock_guard<std::mutex> lock(mutex);
+    view.trackId=trackId;
+    if(view.state.state==Worker::State::Complete)view.result=result;
+    return view;
+  }
+  void Cancel(){worker.Cancel();}
+  void Stop(){worker.Stop();}
+};
 }
 #endif

@@ -587,3 +587,72 @@ msgstr "ReplayGain (Titel)"
 
 msgid "ReplayGain album"
 msgstr "ReplayGain (Album)"
+
+msgid "Online album information"
+msgstr "Online-Albuminformationen"
+
+msgid "Album identification running"
+msgstr "Albumidentifizierung läuft"
+
+msgid "Another album identification running"
+msgstr "Andere Albumidentifizierung läuft"
+
+msgid "Album identification complete"
+msgstr "Albumidentifizierung abgeschlossen"
+
+msgid "Album identification cancelled"
+msgstr "Albumidentifizierung abgebrochen"
+
+msgid "Album identification failed"
+msgstr "Albumidentifizierung fehlgeschlagen"
+
+msgid "Result"
+msgstr "Ergebnis"
+
+msgid "MusicBrainz release"
+msgstr "MusicBrainz-Veröffentlichung"
+
+msgid "Metadata source"
+msgstr "Metadatenquelle"
+
+msgid "Online album"
+msgstr "Online-Album"
+
+msgid "Online artist"
+msgstr "Online-Künstler"
+
+msgid "Release date"
+msgstr "Veröffentlichungsdatum"
+
+msgid "Original release date"
+msgstr "Erstveröffentlichung"
+
+msgid "Album type"
+msgstr "Albumtyp"
+
+msgid "Country"
+msgstr "Land"
+
+msgid "Label"
+msgstr "Label"
+
+msgid "MusicBrainz release group"
+msgstr "MusicBrainz-Veröffentlichungsgruppe"
+
+msgid "Candidates"
+msgstr "Treffer"
+
+msgid "Identify this album online"
+msgstr "Dieses Album online identifizieren"
+
+msgid "Album title and artist are sent to MusicBrainz"
+msgstr "Albumtitel und Künstler werden an MusicBrainz übertragen"
+
+msgid "Local music files remain unchanged"
+msgstr "Lokale Musikdateien bleiben unverändert"
+
+msgid "Identify"
+msgstr "Identifizieren"
+
+msgid "Identification not started"
+msgstr "Identifizierung nicht gestartet"
