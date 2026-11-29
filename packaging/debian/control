@@ -1,0 +1,26 @@
+Source: vdr-plugin-mp3
+Section: video
+Priority: optional
+Maintainer: hotzenplotz5 <hotzenplotz5@gmx.de>
+Build-Depends: debhelper-compat (= 13), vdr-dev (>= 2.6.0), pkg-config, libsndfile1-dev, libid3tag0-dev, libmad0-dev, libvorbis-dev, gettext, libsqlite3-dev, libtag1-dev, libutf8proc-dev
+Standards-Version: 4.6.0
+Homepage: https://github.com/hotzenplotz5/vdr-plugin-mp3
+Vcs-Git: https://github.com/hotzenplotz5/vdr-plugin-mp3.git
+Vcs-Browser: https://github.com/hotzenplotz5/vdr-plugin-mp3
+Rules-Requires-Root: no
+
+Package: vdr-plugin-mp3
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, ${vdr:Depends}, eject
+Recommends: ffmpeg
+Suggests: mjpegtools, netpbm
+Description: Native music player and optional music library for VDR
+ Plays local MP3, FLAC, Ogg Vorbis, Opus and other supported audio.
+ Includes a manually enabled local music catalog, search, favorites,
+ playlists, artwork and native versioned plugin services.
+
+Package: vdr-plugin-mplayer
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, ${vdr:Depends}, eject, mplayer
+Description: MPlayer playback plugin for VDR
+ Plays videos through the classic MPlayer integration.

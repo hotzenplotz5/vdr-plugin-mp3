@@ -1,0 +1,41 @@
+Development package for VDR MP3
+================================
+
+The package retains the existing yaVDR names, helper scripts, config paths
+and source definitions. No VDR-Suite service or database server is needed.
+
+The music catalog is compiled in but remains opt-in. For a system using
+VDR's conf.avail/conf.d plugin configuration, add the following argument
+to the existing [mp3] section, without replacing its other arguments:
+
+    --library-db=/var/lib/vdr-plugin-mp3/music.db
+
+For fresh configurations without an mp3.conf file, create a local fragment
+with [mp3] and that argument, following the distribution's normal activation
+mechanism. Do not create a second [mp3] activation when one already exists.
+Restart VDR manually when ready and start a scan from the music library
+menu, or via SVDRP LIBSCAN. UTF-8 locale required. Keep the database on a
+local filesystem, not the NAS.
+
+The directory /var/lib/vdr-plugin-mp3 is owned by vdr on configure.
+Back up the database, source configurations and playlists before upgrading.
+No maintainer script creates, migrates or deletes the music database.
+The plugin performs its own schema upgrade when opening the catalog.
+Removing the catalog argument restores classic mode. Existing conffiles
+and the old cache paths retain their distribution semantics.
+
+FFmpeg is recommended, not required for audio playback. Native Skin
+Designer support is not enabled in the baseline binary package until its
+matching development library is available and output acceptance is complete.
+The optional example templates and versioned service header are included.
+
+The package is built against the target distribution's vdr-dev package.
+It cannot be installed against a mismatched VDR plugin ABI. Use the same
+VDR PPA as the target installation when preparing a PPA build.
+
+Template provenance: yaVDR 0.10.5-0yavdr0~focal, prepared by the Debian VDR
+Team and seahawk, with its original copyright and helpers retained.
+See packaging/prepare-debian.py for the exact archive digest and source
+preparation. The original patch files are preserved for review under
+debian/legacy-patches; the FHS defaults and build header support are
+adapted to the current fork.
