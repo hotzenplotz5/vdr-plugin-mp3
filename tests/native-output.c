@@ -125,14 +125,11 @@ class cPluginTestOutput : public cPlugin {
   std::vector<MP3EventV1> events;
   bool eventThreadOk=true, sequenceOk=true, reentrantOk=true;
   std::string queryResult,playResult,editResult,artworkResult;
+  unsigned queryCompletions=0,playCompletions=0,editCompletions=0,artworkCompletions=0;
   std::mutex eventMutex,dispatchMutex;
   std::condition_variable dispatched;
   std::function<void()> pending;
-  template<class T> bool Invoke(const char *id,T &data) {
-    auto call=[id](T &value) {
-      auto *mp3=cPluginManager::GetPlugin("mp3");
-      return mp3 && mp3->Service(id,&value);
-    };
+  template<class T,class F> bool InvokeWith(T &data,F call) {
     if(cThread::IsMainThread()) return call(data);
     struct Request { T value; bool done=false,ok=false; };
     auto request=std::make_shared<Request>(); request->value=data;
@@ -145,6 +142,12 @@ class cPluginTestOutput : public cPlugin {
     };
     if(!dispatched.wait_for(lock,std::chrono::seconds(5),[&]{return request->done;})) return false;
     data=request->value; return request->ok;
+  }
+  template<class T> bool Invoke(const char *id,T &data) {
+    return InvokeWith(data,[id](T &value) {
+      auto *mp3=cPluginManager::GetPlugin("mp3");
+      return mp3 && mp3->Service(id,&value);
+    });
   }
 public:
   const char *Version(void) override { return "0.1"; }
@@ -170,6 +173,7 @@ public:
         for(unsigned i=16;i<20;++i) width=(width<<8)|r.png[i];
         for(unsigned i=20;i<24;++i) height=(height<<8)|r.png[i];
       }
+      ++artworkCompletions;
       artworkResult=std::to_string(r.requestId)+" "+std::to_string(r.status)+" "+std::to_string(r.bytes)+" "+std::to_string(width)+" "+std::to_string(height);
       return true;
     }
@@ -178,6 +182,7 @@ public:
       const auto &r=*static_cast<const MP3CatalogResultV1*>(data);
       if(r.size!=sizeof(r) || (r.count && !r.rows)) return false;
       eventThreadOk=eventThreadOk && cThread::IsMainThread();
+      ++queryCompletions;
       queryResult=std::to_string(r.requestId)+" "+std::to_string(r.status)+" "+std::to_string(r.flags)+" "+std::to_string(r.count);
       for(unsigned i=0;i<r.count;++i) {
         const auto &row=r.rows[i];
@@ -190,6 +195,7 @@ public:
       const auto &r=*static_cast<const MP3CatalogPlayResultV1*>(data);
       if(r.size!=sizeof(r)) return false;
       eventThreadOk=eventThreadOk && cThread::IsMainThread();
+      ++playCompletions;
       playResult=std::to_string(r.requestId)+" "+std::to_string(r.status)+" "+std::to_string(r.count);
       return true;
     }
@@ -198,6 +204,7 @@ public:
       const auto &r=*static_cast<const MP3CatalogEditResultV1*>(data);
       if(r.size!=sizeof(r)) return false;
       eventThreadOk=eventThreadOk && cThread::IsMainThread();
+      ++editCompletions;
       editResult=std::to_string(r.requestId)+" "+std::to_string(r.status);
       return true;
     }
@@ -300,6 +307,46 @@ public:
       }
       if(!valid) { code=550; return cString::sprintf("Service contract check %d failed",check); }
       return "PASS";
+    }
+    if(!strcasecmp(command,"MP3COMPLETIONS")) {
+      std::lock_guard<std::mutex> guard(eventMutex);
+      return cString::sprintf("%u %u %u %u",queryCompletions,playCompletions,editCompletions,artworkCompletions);
+    }
+    if(!strcasecmp(command,"MP3BATCH")) {
+      // Submit all four independent families and their duplicate requests in
+      // ONE owner-thread call. Even a fast worker cannot be consumed between
+      // submissions; no timing-dependent BUSY assertion.
+      struct Batch {
+        MP3CatalogQueryV1 query{};
+        MP3CatalogPlayV1 play{};
+        MP3CatalogEditV1 edit{};
+        MP3CatalogArtworkV1 art{};
+      } batch;
+      batch.query.size=sizeof(batch.query); batch.query.kind=MP3_CATALOG_TRACKS; batch.query.limit=1;
+      batch.play.size=sizeof(batch.play); batch.play.kind=MP3_PLAY_TRACK; batch.play.id=INT64_MAX;
+      batch.edit.size=sizeof(batch.edit); batch.edit.kind=MP3_EDIT_FAVORITE; batch.edit.trackId=INT64_MAX; batch.edit.favorite=1;
+      batch.art.size=sizeof(batch.art); batch.art.trackId=INT64_MAX;
+      { std::lock_guard<std::mutex> guard(eventMutex); queryResult.clear(); playResult.clear(); editResult.clear(); artworkResult.clear(); }
+      bool valid=InvokeWith(batch,[](Batch &b) {
+        auto *provider=cPluginManager::GetPlugin("mp3");
+        if(!provider) return false;
+        auto pair=[provider](const char *id,auto &data) {
+          if(!provider->Service(id,&data) || data.status!=MP3_CATALOG_ACCEPTED || !data.requestId) return false;
+          auto rejected=data;
+          return provider->Service(id,&rejected) && rejected.status==MP3_CATALOG_BUSY && !rejected.requestId;
+        };
+        // Do not short-circuit families so the test reports failure only
+        // after exercising all four independent submission paths.
+        const bool q=pair("MP3-CatalogQuery-v1",b.query);
+        const bool p=pair("MP3-CatalogPlay-v1",b.play);
+        const bool e=pair("MP3-CatalogEdit-v1",b.edit);
+        const bool a=pair("MP3-CatalogArtwork-v1",b.art);
+        return q && p && e && a;
+      });
+      if(!valid) { code=550; return "Concurrent service admission failed"; }
+      return cString::sprintf("%llu %llu %llu %llu",
+        (unsigned long long)batch.query.requestId,(unsigned long long)batch.play.requestId,
+        (unsigned long long)batch.edit.requestId,(unsigned long long)batch.art.requestId);
     }
     if(!strcasecmp(command,"MP3QUERY")) {
       MP3CatalogQueryV1 q{}; q.size=sizeof(q);

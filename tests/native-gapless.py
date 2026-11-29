@@ -215,6 +215,31 @@ with log_path.open("w") as log:
                 return async_request(f"MP3QUERY {kind} {limit} {offset} {flags} {playlist} {search}","MP3QUERYRESULT")
             def edit(kind,track=0,playlist=0,favorite=0,name=""):
                 return async_request(f"MP3EDIT {kind} {track} {playlist} {favorite} {name}","MP3EDITRESULT")
+            def contention_batch(locked=False):
+                before=list(map(int,ok("PLUG mp3testoutput MP3COMPLETIONS").split()))
+                ids=list(map(int,ok("PLUG mp3testoutput MP3BATCH").split()))
+                assert len(ids)==4 and min(ids)>0,ids
+                results=("MP3QUERYRESULT","MP3CATPLAYRESULT","MP3EDITRESULT","MP3ARTRESULT")
+                for i,(request,result_command) in enumerate(zip(ids,results)):
+                    wait("contended "+result_command,lambda:ok("PLUG mp3testoutput "+result_command).startswith(str(request)+" "))
+                    result=ok("PLUG mp3testoutput "+result_command)
+                    values=list(map(int,result.split("|",1)[0].split()))
+                    assert values[:2]==[request,0 if i==0 and not locked else 5],result
+                    if i==0: assert values[-1]==(0 if locked else 1),result
+                    if i==1: assert values[-1]==0,result
+                    if i==3: assert values[2:]==[0,0,0],result
+                after=list(map(int,ok("PLUG mp3testoutput MP3COMPLETIONS").split()))
+                assert after==[n+1 for n in before],(before,after)
+                print(f"NATIVE_SERVICE_CONTENTION locked={locked} ids={ids} completions={after} PASS",flush=True)
+                return ids
+            first_batch=contention_batch()
+            # Hold a local SQLite exclusive lock until all failure events arrive.
+            # This tests completion semantics, not a network filesystem outage.
+            with sqlite3.connect(work/"music.db",timeout=5) as locked_db:
+                locked_db.execute("BEGIN EXCLUSIVE")
+                second_batch=contention_batch(locked=True)
+                locked_db.rollback()
+            assert all(new>old for old,new in zip(first_batch,second_batch)),(first_batch,second_batch)
             values,rows=query(1,1,search="Part")
             assert values[-1]==1 and values[2]&16, (values,rows)
             first=int(rows[0].split(",")[0])
