@@ -28,7 +28,7 @@
 #endif
 
 namespace mp3library {
-enum class ArtworkOrigin { None, TrackFile, AlbumFile, Embedded, ArtistFile, BackgroundFile };
+enum class ArtworkOrigin { None, TrackFile, AlbumFile, Embedded, ArtistFile, BackgroundFile, OnlineCover };
 struct Artwork {
   ArtworkOrigin origin=ArtworkOrigin::None;
   std::string mime;
