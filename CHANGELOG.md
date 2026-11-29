@@ -6,6 +6,9 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ### 2026-11-29 — Large catalog optimization and service boundary tests (MP3-9/10)
 
+- [f306b4e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f306b4edc6931aa5348c71478655faa2a8c66987): split service boundary checks into individual SVDRP test commands after the combined command exceeded the test socket timeout in runs 46237293599 and 46237377519. Production service dispatch unchanged; corrected CI pending.
+- Full baseline runs 46237121973 (a41eef5) and 46237194966 (cf9d548) passed 15/15, including v6 migration and native controls.
+
 - [a41eef5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a41eef5d14be8970db3efcbd6160aaa5936175b5): schema v6 transactional browse, exact album identity and artist/genre indexes, use indexable exact predicates. Preserve read-only v2-v5 and existing IDs, favorites and playlists; explicit v5 migration test.
 - [cf9d548](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/cf9d548a590ce9ffb9768ac12c35ac4a9daf7656): deterministic 100k catalog VM-work comparison and elapsed timings, Unicode rare substring and superseded worker request. Catalog job 141265727380 passed.
 - [f49dde2](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f49dde2caa25d2f1a76234d23c7c143b719c938a): native malformed query/edit/play/artwork and ABI/thread contract tests.
