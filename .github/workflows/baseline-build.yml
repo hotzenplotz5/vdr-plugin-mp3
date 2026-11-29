@@ -125,6 +125,9 @@ jobs:
           "$RUNNER_TEMP/music-prefetch-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-resample-test.c -o "$RUNNER_TEMP/music-resample-test"
           "$RUNNER_TEMP/music-resample-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-mp3-gapless-test.c -o "$RUNNER_TEMP/music-mp3-gapless-test"
+          ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=431:sample_rate=48000 -t 2.001 -ac 2 -c:a libmp3lame "$RUNNER_TEMP/gapless-fixture.mp3"
+          "$RUNNER_TEMP/music-mp3-gapless-test" "$RUNNER_TEMP/gapless-fixture.mp3"
           tags=(-metadata 'title=Grüße = Test' -metadata 'artist=Künstler' -metadata 'album=Sampler' -metadata 'album_artist=Various Artists' -metadata 'genre=Jazz' -metadata 'track=3/12' -metadata 'disc=2/3' -metadata 'date=2024-03-01')
           for pair in mp3:libmp3lame flac:flac ogg:libvorbis opus:libopus; do
             ext=${pair%:*}
@@ -192,6 +195,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-gapless"
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-mixed-rates" --mode mixed
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-peak-gain" --mode clip
 
       - name: Reopen native cache and catalog without regenerating fixtures
         run: |
@@ -206,3 +211,4 @@ jobs:
           make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/specialized-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITHOUT_LIBSNDFILE=1 WITHOUT_MPLAYER=1
           cp "$RUNNER_TEMP/plugin-lib/libvdr-mp3testoutput.so.14" "$RUNNER_TEMP/specialized-lib/"
           python3 tests/native-smoke.py "$vdrdir" "$RUNNER_TEMP/specialized-lib" "$RUNNER_TEMP/native-specialized" --specialized
+          python3 tests/native-gapless.py "$vdrdir" "$RUNNER_TEMP/specialized-lib" "$RUNNER_TEMP/native-mp3-gapless" --mode mp3

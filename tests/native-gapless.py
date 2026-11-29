@@ -1,4 +1,5 @@
-"""Native VDR sample-exact split FLAC transition test (no physical device)."""
+"""Native VDR split-track PCM regressions (no physical device)."""
+import argparse
 import math
 import os
 from pathlib import Path
@@ -9,7 +10,13 @@ import subprocess
 import sys
 import time
 
-vdr, plugins, work = map(Path, sys.argv[1:4])
+parser=argparse.ArgumentParser()
+parser.add_argument("vdr",type=Path)
+parser.add_argument("plugins",type=Path)
+parser.add_argument("work",type=Path)
+parser.add_argument("--mode",choices=("flac","mp3","mixed","clip"),default="flac")
+args=parser.parse_args()
+vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
     (work / name).mkdir(parents=True, exist_ok=True)
 config, audio = work / "config", work / "audio"
@@ -19,27 +26,38 @@ for name in ("sources.conf", "channels.conf"):
 (config / "svdrphosts.conf").write_text("127.0.0.1\n")
 (config / "setup.conf").write_text(
     "PrimaryDVB = 1\nmp3.BgrScan = 0\nmp3.BackgrMode = 0\n"
-    "mp3.TargetLevel = 0\nmp3.AudioMode = 0\nmp3.ReplayGainMode = 3\n"
+    "mp3.TargetLevel = 0\nmp3.AudioMode = 0\n"
+    f"mp3.ReplayGainMode = {1 if args.mode=='clip' else 3}\n"
+    "mp3.Only48kHz = 1\n"
     "mp3.AudioOutMode = 0\nmp3.AbortAtEOL = 1\nmp3.EnqueueSongs = 0\n"
     "mp3.InitLoopMode = 0\nmp3.InitShuffleMode = 0\nmp3.KeepSelect = 0\n"
 )
 
-# A non-period-aligned split with nonzero samples on both sides. Compare
-# actual VDR LPCM output against the original signed big-endian stereo PCM.
-split, frames = 96037, 192173
-pcm = bytearray()
-for i in range(frames):
-    left = round(12000 * math.sin(2 * math.pi * 431 * i / 48000))
-    right = round(9000 * math.cos(2 * math.pi * 617 * i / 48000))
-    pcm.extend(struct.pack(">hh", left, right))
-for number, part in enumerate((pcm[:split*4], pcm[split*4:]), 1):
+# A non-period-aligned split with nonzero samples on both sides.
+split, frames=96037,192173
+rates=(44100,32000) if args.mode=="mixed" else (48000,48000)
+counts=(split,frames-split)
+parts=[]
+for number,(rate,frame_count) in enumerate(zip(rates,counts),1):
+    part=bytearray()
+    for i in range(frame_count):
+        t=(i+(split if number==2 and rates[0]==rates[1] else 0))/rate
+        left=round((30000 if args.mode=="clip" else 12000)*math.sin(2*math.pi*431*t))
+        right=round(9000*math.cos(2*math.pi*617*t))
+        part.extend(struct.pack(">hh",left,right))
+    parts.append(part)
+    ext="mp3" if args.mode=="mp3" else "flac"
+    tags=["-metadata","REPLAYGAIN_TRACK_GAIN=+12 dB","-metadata","REPLAYGAIN_TRACK_PEAK=0.95"] if args.mode=="clip" else []
     subprocess.run(
-        ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-         "-f", "s16be", "-ar", "48000", "-ac", "2", "-i", "pipe:0",
-         "-c:a", "flac", "-metadata", f"title=Part {number}",
-         "-metadata", "artist=CI", "-metadata", "album=Continuous",
-         "-metadata", f"track={number}", str(audio / f"part{number}.flac")],
-        input=part, check=True)
+        ["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+         "-f","s16be","-ar",str(rate),"-ac","2","-i","pipe:0",
+         "-c:a","libmp3lame" if ext=="mp3" else "flac",
+         "-metadata",f"title=Part {number}","-metadata","artist=CI",
+         "-metadata","album=Continuous","-metadata",f"track={number}"]+tags+
+        [str(audio/f"part{number}.{ext}")],input=part,check=True)
+pcm=b"".join(parts)
+output_counts=[(n*48000+r-1)//r for n,r in zip(counts,rates)]
+expected_bytes=sum(output_counts)*4
 expected_hash=14695981039346656037
 for byte in pcm:
     expected_hash=((expected_hash^byte)*1099511628211)&((1<<64)-1)
@@ -92,7 +110,7 @@ with log_path.open("w") as log:
         ok("PLUG mp3 LIBSCAN")
         wait("scan",lambda:"2 indexed" in ok("PLUG mp3 LIBSTATUS"))
         ok("PLUG mp3testoutput DELAY 5")
-        ok(f"PLUG mp3testoutput PCMCAPTURE {split*4}")
+        ok(f"PLUG mp3testoutput PCMCAPTURE {output_counts[0]*4}")
         ok("PLUG mp3 MAIN",250)
         wait("root",lambda:osd("MP3","Music library"))
         ok("HITK Ok",250)
@@ -100,14 +118,19 @@ with log_path.open("w") as log:
         ok("HITK Down",250); ok("HITK Ok",250)
         wait("album",lambda:osd("Albums","Continuous"))
         ok("HITK Blue",250)
-        wait("continuous PCM",lambda:capture()[0]>=len(pcm),40)
+        wait("continuous PCM",lambda:capture()[0]>=expected_bytes or command("PLUG mp3 CURR")[0]==550,40)
         wait("end",lambda:command("PLUG mp3 CURR")[0]==550)
         count,actual_hash,gap=capture()
-        assert count==len(pcm) and actual_hash==expected_hash,(count,actual_hash,len(pcm),expected_hash)
+        assert count==expected_bytes,(args.mode,count,expected_bytes)
+        if args.mode=="flac": assert actual_hash==expected_hash,(actual_hash,expected_hash)
+        if args.mode=="clip":
+            peak,clipped=map(int,ok("PLUG mp3testoutput PCMPEAK").split())
+            assert abs(peak-round(30000*0.999/0.95))<=2 and clipped==0,(peak,clipped)
+            print(f"native peak-limited ReplayGain PCM peak {peak}, clipped {clipped} passed",flush=True)
         # Synthetic packet timing only, not acoustic gaplessness. Allow
         # normal runner scheduling jitter, but reject a stalled transition.
         assert 0<=gap<250000,gap
-        print(f"native split FLAC sample-exact transition passed: {count} bytes, boundary packet interval {gap} us",flush=True)
+        print(f"native split {args.mode} transition passed: {count} bytes, boundary packet interval {gap} us",flush=True)
     finally:
         if process.poll() is None:
             process.terminate()
@@ -119,4 +142,7 @@ with log_path.open("w") as log:
     assert process.returncode==0,process.returncode
 log_text=log_path.read_text(errors="replace")
 assert "using prefetched catalog decoder" in log_text,"next decoder was not prepared in time"
+if args.mode=="mp3":
+    # Dedicated libmad run, not sndfile (which already trims MP3 padding).
+    assert log_text.count("validated Xing/LAME audible samples=")>=2,log_text[-1000:]
 print("native next catalog decoder prefetch verified",flush=True)

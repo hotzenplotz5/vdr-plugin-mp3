@@ -24,6 +24,7 @@ static std::mutex captureMutex;
 static bool capturing=false;
 static std::uint64_t captureBytes=0,captureHash=14695981039346656037ULL,captureBoundary=0;
 static long long boundaryGapUs=-1;
+static unsigned capturePeak=0,captureClipped=0;
 static std::chrono::steady_clock::time_point lastPacket;
 
 class cTestAudioDevice : public cDevice {
@@ -72,6 +73,13 @@ public:
             else if(captureBytes<captureBoundary && captureBytes+length-offset>captureBoundary)
               boundaryGapUs=0; // boundary inside a single packet
             for(int i=offset;i<length;++i) { captureHash^=data[i]; captureHash*=1099511628211ULL; }
+            for(int i=offset;i+1<length;i+=2) {
+              int sample=(int(data[i])<<8)|data[i+1];
+              if(sample>=32768) sample-=65536;
+              unsigned magnitude=sample<0?-sample:sample;
+              if(magnitude>capturePeak) capturePeak=magnitude;
+              if(sample==32767 || sample==-32768) ++captureClipped;
+            }
             captureBytes+=length-offset; lastPacket=now;
           }
         }
@@ -127,8 +135,13 @@ public:
     if(!strcasecmp(command,"PCMCAPTURE")) {
       std::lock_guard<std::mutex> lock(captureMutex);
       captureBytes=0; captureHash=14695981039346656037ULL;
+      capturePeak=captureClipped=0;
       captureBoundary=strtoull(option?option:"0",nullptr,10); boundaryGapUs=-1; capturing=true;
       return "Capture started";
+    }
+    if(!strcasecmp(command,"PCMPEAK")) {
+      std::lock_guard<std::mutex> lock(captureMutex);
+      return cString::sprintf("%u %u",capturePeak,captureClipped);
     }
     if(!strcasecmp(command,"PCMRESULT")) {
       std::lock_guard<std::mutex> lock(captureMutex);
