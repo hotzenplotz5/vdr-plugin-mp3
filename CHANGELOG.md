@@ -4,6 +4,12 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Native OSD dispatch latency (MP3-10)
+
+- [56a82c4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/56a82c4346417cc2dc0e4df810250da52abd7c45): use VDR's native NeedsFastResponse only for outstanding visible catalog queries; completion/cancellation restores normal input wait. Add opt-in native monotonic tracing of key entry, submission, worker execution, publication, main-thread delivery and menu display. No new polling loop or synthetic remote keys. Runtime verification pending.
+- [4f23005](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4f23005a9251c9d4ad75bade3b883888e0ff8573): compare fast and original VDR wait with the same native 100,002-track navigation test in the existing CI job; report per-stage timings without a wall-clock threshold.
+- Baseline [b8a1df1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b8a1df1efa3ea6b42a4aa975200f54ca245a25aa), run 46250459010: 15/15 green, actual native OSD and unavailable-source regressions passed. Approximately 1004 ms key-to-observed-page latency despite indexed reads below 1 ms. Physical output and real NAS interruption not verified.
+
 ### 2026-11-29 — Responsive catalog cancellation and unavailable-source acceptance (MP3-10)
 
 - [d5482c4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d5482c4a71aa518f8f94d71c0f832402b9776d66): native 100,002-entry OSD navigation, page changes, observed remote-key-to-menu latency, process RSS snapshots and recovery from an exclusive database lock. Synthetic entries are never played; no wall-clock performance gate. CI pending.

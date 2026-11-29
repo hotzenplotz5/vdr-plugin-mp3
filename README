@@ -556,3 +556,12 @@ cancel as well as during query execution. This is not a deadline for
 blocked network filesystem calls. Native OSD and unavailable-source
 regressions use disposable fixtures; physical NAS/TV acceptance remains
 open.
+The native catalog menu now requests VDR's fast input response only while
+an asynchronous catalog request is pending. VDR 2.8.4 reduces its own
+input wait from 1000 ms to 10 ms in this mode. Completed worker events
+are still consumed by the main-thread hook; no periodic SQL query, fake
+remote key or additional thread is introduced. This is a native bounded
+wait hint, not a direct worker-to-VDR wakeup API. The idle wait resumes
+when the query completes or is cancelled. CI compares the original wait
+and fast response using the same synthetic 100,002-track navigation test
+and monotonic stage measurements; new runtime results are pending.
