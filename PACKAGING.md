@@ -54,10 +54,21 @@ set on the state directory, not recursively on arbitrary music sources.
 - Stock VDR 2.6.0 (Noble) and 2.6.9 (Resolute); generated dependency
   vdr-abi-2.6.0-debian. Not approved for the user's 2.8.4 yaVDR.
 - [Run 46236613613](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46236613613):
-  extra PPA profile and disposable install/upgrade checks, pending.
-  Only an actual VDR 2.8.4 package candidate is accepted in this profile;
-  an archive name alone is not proof. Workflow inputs allow an explicit
-  matching target PPA and supplemental dependency PPA.
+  4/4 passed at c8faa0117a080ff03e56fa987b5bfcf4aa9b5c34.
+  All four builds verified package contents, actual legacy upgrades and
+  installed plugin loading. Actual apt downloads came from
+  ppa:seahawk1986-hotmail/vdr-2.8.4 for both target series.
+  Noble job 141263942308 used vdr-dev 2.8.4-0yavdr1~noble and
+  upgraded the old 0.10.5-1yavdr7~noble packages; Resolute job
+  141263942420 used vdr-dev 2.8.4-0yavdr1~resolute and upgraded
+  0.10.5-1yavdr13~resolute. Both depend on vdr-abi-2.8.4-0yavdr
+  and VDR loaded both plugins (2.8.4/14).
+  Configuration edits survived the upgrade, state/cache directory
+  permissions were verified as vdr, and a DB sentinel survived reinstall.
+  Target artifacts: 15300586578 (Noble), 15300685674 (Resolute).
+  Package version: 0.10.5+git20261129070822.c8faa0117a08-1~noble1
+  or -1~resolute1. Workflow inputs allow an explicit matching PPA
+  and supplemental dependency PPA. Physical audio/OSD is not tested.
 
 ## Launchpad preparation
 

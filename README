@@ -533,5 +533,7 @@ The yaVDR packaging template is pinned in packaging/prepare-debian.py;
 the generated source is self-contained. See PACKAGING.md for source
 preparation, target ABI checks, artifacts and publication status.
 Noble and Resolute stock amd64 builds passed run 46236275108.
-Those packages are not approved for an installation with a different
-VDR ABI. No new daemon or VDR-Suite dependency is introduced.
+Run 46236613613 passed all four stock and Seahawk 2.8.4 builds,
+archive upgrades and installed plugin loading in disposable containers.
+The target packages depend on vdr-abi-2.8.4-0yavdr; select the matching
+series and ABI. No physical VDR or published PPA acceptance yet. No new daemon or VDR-Suite dependency is introduced.
