@@ -1,0 +1,105 @@
+name: Ubuntu development packages
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/debian-packages.yml'
+      - 'Makefile'
+  workflow_dispatch:
+    inputs:
+      vdr_ppa:
+        description: 'Optional exact target VDR PPA (ppa:owner/name); empty uses Ubuntu'
+        type: string
+        default: ''
+      dependency_ppa:
+        description: 'Optional dependency PPA for the selected VDR PPA'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - series: noble
+            image: 'ubuntu:24.04'
+          - series: resolute
+            image: 'ubuntu:26.04'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ${{ matrix.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      TARGET_SERIES: ${{ matrix.series }}
+      VDR_PPA: ${{ inputs.vdr_ppa }}
+      DEPENDENCY_PPA: ${{ inputs.dependency_ppa }}
+    steps:
+      - name: Install source preparation and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 dpkg-dev devscripts build-essential debhelper pkg-config gettext binutils
+          if [[ -n "$VDR_PPA$DEPENDENCY_PPA" ]]; then
+            apt-get install -y --no-install-recommends software-properties-common
+            for ppa in "$DEPENDENCY_PPA" "$VDR_PPA"; do
+              [[ -z "$ppa" ]] && continue
+              [[ "$ppa" =~ ^ppa:[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$ ]]
+              add-apt-repository -y "$ppa"
+            done
+            apt-get update
+          fi
+          apt-get install -y --no-install-recommends vdr-dev libsndfile1-dev libid3tag0-dev libmad0-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev
+          apt-cache policy vdr-dev
+          dpkg-query -W vdr-dev libtag1-dev libsndfile1-dev
+      - uses: actions/checkout@v4
+      - name: Stage pinned yaVDR packaging and build unsigned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 packaging/prepare-debian.py --series "$TARGET_SERIES" --output "$RUNNER_TEMP/package" | tee "$RUNNER_TEMP/stage.log"
+          source_dir="$(sed -n 's/^SOURCE_DIR=//p' "$RUNNER_TEMP/stage.log")"
+          test -d "$source_dir/debian"
+          cd "$source_dir"
+          dpkg-buildpackage -S -us -uc
+      - name: Re-extract source and build binary packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/package"
+          mkdir rebuild
+          dsc=(vdr-plugin-mp3_*.dsc)
+          test "${#dsc[@]}" -eq 1
+          dpkg-source -x "${dsc[0]}" rebuild/source
+          cd rebuild/source
+          dpkg-buildpackage -b -us -uc -j2
+      - name: Inspect package contents and dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/package/rebuild"
+          bash "$GITHUB_WORKSPACE/packaging/verify-debs.sh"
+      - name: Collect development artifacts
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/package-artifacts"
+          cd "$RUNNER_TEMP/package"
+          cp ./*.dsc ./*.orig.tar.gz ./*.debian.tar.* ./*.changes "$GITHUB_WORKSPACE/package-artifacts/"
+          cp rebuild/*.deb rebuild/*.changes rebuild/*.buildinfo "$GITHUB_WORKSPACE/package-artifacts/"
+          cp "$RUNNER_TEMP/stage.log" "$GITHUB_WORKSPACE/package-artifacts/"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: vdr-plugin-mp3-${{ matrix.series }}-${{ github.sha }}
+          path: package-artifacts/
+          if-no-files-found: error
