@@ -166,7 +166,7 @@ jobs:
       - name: Install VDR and plugin build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg python3 libcurl4-openssl-dev
+          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg python3 libcurl4-openssl-dev libjson-c-dev
       - name: Build pinned VDR executable and both plugins
         run: |
           set -euo pipefail
@@ -175,7 +175,7 @@ jobs:
           test "$(git -C "$vdrdir" rev-parse HEAD)" = 241c3f24d5af215536032f30c0cdb745e2d832e7
           make -C "$vdrdir" -j2 vdr include-dir
           mkdir -p "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/plugin-locale"
-          make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITH_MUSIC_ONLINE_COVERS=1
+          make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITH_MUSIC_ONLINE_COVERS=1 WITH_MUSIC_ONLINE_METADATA=1
           test -s "$RUNNER_TEMP/plugin-lib/libvdr-mp3.so.14"
           test -s "$RUNNER_TEMP/plugin-lib/libvdr-mplayer.so.14"
       - name: Verify native dynamic plugin loading without starting VDR

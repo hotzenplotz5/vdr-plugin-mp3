@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#ifndef VDR_MP3_MUSIC_IDENTIFY_NATIVE_H
+#define VDR_MP3_MUSIC_IDENTIFY_NATIVE_H
+#include "music-identify-catalog.h"
+#include "music-tags.h"
+#include "music-worker.h"
+#include <cerrno>
+
+namespace mp3library {
+inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const std::string &assignmentPath,
+    const std::vector<std::string> &sources,sqlite3_int64 id,const std::atomic<bool> &cancel){
+  using State=Worker::State;
+  Worker::Snapshot result;
+  auto finish=[&](State state,const std::string &detail){result.state=state;result.detail=detail;return result;};
+  auto cancelled=[&]{return cancel.load();};
+  AlbumIdentificationInput input;
+  {
+    Catalog catalog;
+    auto check=[](void *context)->int{return static_cast<const std::atomic<bool>*>(context)->load()?1:0;};
+    auto *context=const_cast<std::atomic<bool>*>(&cancel);
+    if(!catalog.OpenReadOnly(catalogPath,check,context))
+      return finish(cancelled()?State::Cancelled:State::Failed,"catalog unavailable");
+    catalog.SetProgressHandler(1000,check,context);
+    if(!LoadAlbumIdentification(catalog,id,input))
+      return finish(cancelled()?State::Cancelled:State::Failed,"album unavailable, incomplete or exceeds 256 tracks");
+  }
+  if(std::find(sources.begin(),sources.end(),input.key.source)==sources.end())
+    return finish(State::Failed,"source not configured");
+  char canonical[PATH_MAX+1];
+  if(cancelled())return finish(State::Cancelled,"cancelled");
+  if(!realpath(input.key.source.c_str(),canonical))return finish(State::Failed,"source unavailable");
+  const std::string root=canonical;
+  // Inspect every track's explicit release ID before any online search.
+  // A missing/unreadable source or conflicting tags never trigger guessing.
+  for(const auto &track:input.tracks){
+    if(cancelled())return finish(State::Cancelled,"cancelled");
+    std::string dir,name;
+    if(!SplitTrackPath(track.path,dir,name))return finish(State::Failed,"invalid track path");
+    const auto path=ArtworkJoin(root,track.path);
+    if(!ArtworkRegular(path))return finish(State::Failed,"track unavailable");
+    TagLib::FileRef ref(path.c_str(),false);
+    if(ref.isNull()||!ref.file()||!ref.file()->isValid())
+      return finish(State::Failed,"track tags unavailable");
+    const auto properties=ref.file()->properties();
+    const auto values=properties.value("MUSICBRAINZ_ALBUMID");
+    if(values.size()==0)continue;
+    const auto mbid=MusicReleaseMbid(properties);
+    if(mbid.empty()||(!input.album.releaseMbid.empty()&&mbid!=input.album.releaseMbid))
+      return finish(State::Complete,"ambiguous release tags");
+    input.album.releaseMbid=mbid;
+  }
+  if(cancelled())return finish(State::Cancelled,"cancelled");
+  if(!input.album.releaseMbid.empty())return finish(State::Complete,"tagged "+input.album.releaseMbid);
+  EnrichmentStore store;
+  if(!store.Open(assignmentPath))return finish(State::Failed,"enrichment database unavailable");
+  const auto identified=IdentifyAlbumOnline(true,store,input.key,input.album,std::time(nullptr),cancelled);
+  switch(identified.status){
+    case IdentificationStatus::Cancelled:return finish(State::Cancelled,"cancelled");
+    case IdentificationStatus::Tagged:return finish(State::Complete,"tagged "+identified.assignment.releaseMbid);
+    case IdentificationStatus::Cached:return finish(State::Complete,"cached "+identified.assignment.releaseMbid);
+    case IdentificationStatus::Matched:return finish(State::Complete,"matched "+identified.assignment.releaseMbid);
+    case IdentificationStatus::Probable:return finish(State::Complete,"probable; manual selection required");
+    case IdentificationStatus::Ambiguous:return finish(State::Complete,"ambiguous; manual selection required");
+    case IdentificationStatus::NoMatch:return finish(State::Complete,"no match");
+    case IdentificationStatus::StaleManual:return finish(State::Complete,"manual assignment stale; correction required");
+    case IdentificationStatus::Retry:return finish(State::Failed,"provider unavailable or rate limited; retry manually");
+    case IdentificationStatus::Disabled:return finish(State::Failed,"disabled");
+    case IdentificationStatus::Error:return finish(State::Failed,"identification or persistence failed");
+  }
+  return finish(State::Failed,"unknown result");
+}
+}
+#endif

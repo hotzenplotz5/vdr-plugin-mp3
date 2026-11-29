@@ -144,6 +144,15 @@ ifeq ($(WITH_MUSIC_LIBRARY),1)
       INCLUDES += $(shell pkg-config --cflags libcurl)
       LIBS += $(shell pkg-config --libs libcurl)
     endif
+    # Explicit online album identification, separate opt-in from covers.
+    ifeq ($(WITH_MUSIC_ONLINE_METADATA),1)
+      ifneq ($(WITH_MUSIC_ONLINE_COVERS),1)
+        $(error WITH_MUSIC_ONLINE_METADATA requires WITH_MUSIC_ONLINE_COVERS=1)
+      endif
+      DEFINES += -DHAVE_MUSIC_ONLINE_METADATA
+      INCLUDES += $(shell pkg-config --cflags json-c)
+      LIBS += $(shell pkg-config --libs json-c)
+    endif
     # Optional normalized Unicode case folding for music search.
     WITH_MUSIC_UTF8PROC ?= $(shell pkg-config --exists libutf8proc && echo 1)
     ifeq ($(WITH_MUSIC_UTF8PROC),1)

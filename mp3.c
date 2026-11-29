@@ -36,6 +36,9 @@
 #include "music-favorites.h"
 #include "music-path.h"
 #include "music-replay-artwork.h"
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+#include "music-identify-native.h"
+#endif
 #ifdef HAVE_MUSIC_SKINDESIGNER
 #include <libskindesignerapi/skindesignerapi.h>
 #include <libskindesignerapi/skindesignerosdbase.h>
@@ -2135,6 +2138,11 @@ private:
   std::string onlineCoverCache;
 #endif
   mp3library::Worker libraryWorker;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  std::string enrichmentDb;
+  mp3library::Worker identificationWorker;
+  bool StartAlbumIdentification(sqlite3_int64 id);
+#endif
   mp3library::QueryWorker libraryQuery;
   mp3library::ServiceCatalog serviceCatalog;
   mp3library::QueryWorker servicePlay,serviceArtworkQuery;
@@ -2191,6 +2199,9 @@ cPluginMp3::~cPluginMp3()
   serviceCatalog.Stop();
   libraryQuery.Stop();
   libraryWorker.Stop();
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  identificationWorker.Stop();
+#endif
   libraryFavorites.Stop();
   libraryPreview.Stop();
   StopReplayArtwork();
@@ -2227,6 +2238,9 @@ const char *cPluginMp3::CommandLineHelp(void)
                      "      --library-db=FILE   enable manual music catalog scans (absolute local path)\n"
 #ifdef HAVE_MUSIC_ONLINE_COVERS
                      "      --online-cover-cache=FILE  opt in to online release covers (separate local cache)\n"
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+                     "      --online-enrichment-db=FILE  opt in to explicit MusicBrainz album identification\n"
+#endif
 #endif
 #endif
                      ,
@@ -2266,6 +2280,9 @@ bool cPluginMp3::ProcessArgs(int argc, char *argv[])
       { "library-db", required_argument, NULL, 1000 },
 #ifdef HAVE_MUSIC_ONLINE_COVERS
       { "online-cover-cache", required_argument, NULL, 1001 },
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      { "online-enrichment-db", required_argument, NULL, 1002 },
+#endif
 #endif
 #endif
       { NULL }
@@ -2289,6 +2306,11 @@ bool cPluginMp3::ProcessArgs(int argc, char *argv[])
       case 1001:
         if(!optarg || optarg[0]!='/' || !optarg[1]) return false;
         onlineCoverCache=optarg; break;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      case 1002:
+        if(!optarg || optarg[0]!='/' || !optarg[1]) return false;
+        enrichmentDb=optarg; break;
+#endif
 #endif
 #endif
       case 'B':
@@ -2455,6 +2477,22 @@ bool cPluginMp3::StartLibraryScan(bool force)
   });
 }
 
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id)
+{
+  if(id<=0||libraryDb.empty()||enrichmentDb.empty()||enrichmentDb==libraryDb||
+     enrichmentDb==onlineCoverCache||cCharSetConv::SystemCharacterTable()) return false;
+  std::vector<std::string> sources;
+  for(cFileSource *src=MP3Sources.First();src;src=MP3Sources.Next(src))
+    if(!src->NeedsMount()&&src->BaseDir()&&src->BaseDir()[0]=='/'&&src->BaseDir()[1])
+      sources.push_back(src->BaseDir());
+  const auto catalogPath=libraryDb, assignmentPath=enrichmentDb;
+  return identificationWorker.Start([catalogPath,assignmentPath,sources,id](const std::atomic<bool> &cancel){
+    return mp3library::NativeIdentifyAlbum(catalogPath,assignmentPath,sources,id,cancel);
+  });
+}
+#endif
+
 bool cPluginMp3::Start(void)
 {
 #ifdef HAVE_MUSIC_ONLINE_COVERS
@@ -2478,6 +2516,9 @@ void cPluginMp3::Stop(void)
   serviceCatalog.Stop();
   libraryQuery.Stop();
   libraryWorker.Stop();
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  identificationWorker.Stop();
+#endif
   libraryFavorites.Stop();
   libraryPreview.Stop();
   StopReplayArtwork();
@@ -2902,6 +2943,14 @@ const char **cPluginMp3::SVDRPHelpPages(void)
     "    Show the current catalog scan state.",
     "LIBCANCEL\n"
     "    Request cancellation of the current catalog scan.",
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    "LIBIDENTIFY <track-id>\n"
+    "    Start explicit online album identification for a catalog track.",
+    "LIBIDENTSTATUS\n"
+    "    Show the album identification state.",
+    "LIBIDENTCANCEL\n"
+    "    Request cancellation of album identification.",
+#endif
 #endif
     NULL
     };
@@ -2911,6 +2960,35 @@ const char **cPluginMp3::SVDRPHelpPages(void)
 cString cPluginMp3::SVDRPCommand(const char *Command, const char *Option, int &ReplyCode)
 {
 #ifdef HAVE_MUSIC_LIBRARY
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  if(!strcasecmp(Command,"LIBIDENTIFY")||!strcasecmp(Command,"LIBIDENTSTATUS")||!strcasecmp(Command,"LIBIDENTCANCEL")){
+    if(enrichmentDb.empty()||libraryDb.empty()||enrichmentDb==libraryDb||enrichmentDb==onlineCoverCache){
+      ReplyCode=550;return "Online album identification not enabled";
+    }
+    if(!strcasecmp(Command,"LIBIDENTIFY")){
+      if(!Option||!*Option){ReplyCode=501;return "Missing track ID";}
+      for(const char *p=Option;*p;++p)if(*p<'0'||*p>'9'){ReplyCode=501;return "Invalid track ID";}
+      errno=0;
+      const long long id=strtoll(Option,nullptr,10);
+      if(errno||id<=0){ReplyCode=501;return "Invalid track ID";}
+      if(StartAlbumIdentification(id))return "Album identification started";
+      ReplyCode=550;return "Identification not started";
+    }
+    if(Option&&*Option){ReplyCode=501;return "Unexpected arguments";}
+    if(!strcasecmp(Command,"LIBIDENTCANCEL")){identificationWorker.Cancel();return "Cancellation requested";}
+    auto snapshot=identificationWorker.Status();
+    const char *state="unknown";
+    switch(snapshot.state){
+      case mp3library::Worker::State::Idle:state="idle";break;
+      case mp3library::Worker::State::Running:state="running";break;
+      case mp3library::Worker::State::Complete:state="complete";break;
+      case mp3library::Worker::State::Cancelled:state="cancelled";break;
+      case mp3library::Worker::State::Failed:state="failed";break;
+    }
+    for(char &ch:snapshot.detail)if(ch=='\r'||ch=='\n')ch=' ';
+    return cString::sprintf("%s: %s",state,snapshot.detail.c_str());
+  }
+#endif
   if(!strcasecmp(Command,"LIBSCAN") || !strcasecmp(Command,"LIBSTATUS") || !strcasecmp(Command,"LIBCANCEL")) {
     bool scan=!strcasecmp(Command,"LIBSCAN");
     bool full=scan && !strcasecmp(Option,"FULL");
