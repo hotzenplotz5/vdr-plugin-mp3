@@ -108,12 +108,13 @@ with log_path.open("w") as log:
         return tuple(map(int,ok("PLUG mp3testoutput PCMRESULT").split()))
     try:
         wait("startup",ready,40)
-        ok("PLUG mp3 LIBSCAN")
+        if args.mode=="services": assert ok("PLUG mp3testoutput MP3SCAN 1")=="0"
+        else: ok("PLUG mp3 LIBSCAN")
         wait("scan",lambda:"2 indexed" in ok("PLUG mp3 LIBSTATUS"))
         ok("PLUG mp3testoutput DELAY 5")
         ok(f"PLUG mp3testoutput PCMCAPTURE {output_counts[0]*4}")
         if args.mode=="services":
-            assert int(ok("PLUG mp3testoutput MP3CAP")) & 127 == 127
+            assert int(ok("PLUG mp3testoutput MP3CAP")) & 511 == 511
             def async_request(command,result_command,expected_count=None):
                 request,status=map(int,ok("PLUG mp3testoutput "+command).split())
                 assert request>0 and status==0,(request,status,command)
@@ -139,6 +140,13 @@ with log_path.open("w") as log:
             assert query(2)[0][-1]==1
             assert query(3)[0][-1]==1
             assert query(4)[0][-1]==0
+            missing,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
+            assert missing[2:]==[0,0,0],missing
+            subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+                            "-f","lavfi","-i","color=c=green:s=64x96","-frames:v","1",
+                            "-threads","1",str(audio/"part1.png")],check=True)
+            art,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
+            assert art[2]>24 and 0<art[3]<=512 and 0<art[4]<=512,art
             edit(1,track=first,favorite=1)
             values,rows=query(1,flags=2)
             assert values[-1]==1 and rows[0].startswith(str(first)+",1,")
@@ -191,7 +199,8 @@ with log_path.open("w") as log:
                     fields,name=ok("PLUG mp3testoutput MP3STATE").split("|",1)
                     return list(map(int,fields.split())),name
                 def control(action,value=0):
-                    assert ok(f"PLUG mp3testoutput MP3CMD {action} {value}")=="0"
+                    result=ok(f"PLUG mp3testoutput MP3CMD {action} {value}")
+                    assert result=="0",(action,value,result)
                 def current(name):
                     fields,filename=state()
                     return fields[0]==2 and fields[1]>0 and filename.endswith(name)

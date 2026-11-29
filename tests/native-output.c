@@ -11,6 +11,9 @@
 #include <string>
 #include <vector>
 #include <sstream>
+#include <functional>
+#include <memory>
+#include <condition_variable>
 #include "../service.h"
 #include <vdr/status.h>
 #include <vdr/device.h>
@@ -121,7 +124,28 @@ class cPluginTestOutput : public cPlugin {
   cTestMenuStatus status;
   std::vector<MP3EventV1> events;
   bool eventThreadOk=true, sequenceOk=true, reentrantOk=true;
-  std::string queryResult,playResult,editResult;
+  std::string queryResult,playResult,editResult,artworkResult;
+  std::mutex eventMutex,dispatchMutex;
+  std::condition_variable dispatched;
+  std::function<void()> pending;
+  template<class T> bool Invoke(const char *id,T &data) {
+    auto call=[id](T &value) {
+      auto *mp3=cPluginManager::GetPlugin("mp3");
+      return mp3 && mp3->Service(id,&value);
+    };
+    if(cThread::IsMainThread()) return call(data);
+    struct Request { T value; bool done=false,ok=false; };
+    auto request=std::make_shared<Request>(); request->value=data;
+    std::unique_lock<std::mutex> lock(dispatchMutex);
+    if(pending) return false;
+    pending=[this,request,call] {
+      const bool ok=call(request->value);
+      { std::lock_guard<std::mutex> guard(dispatchMutex); request->ok=ok; request->done=true; }
+      dispatched.notify_all();
+    };
+    if(!dispatched.wait_for(lock,std::chrono::seconds(5),[&]{return request->done;})) return false;
+    data=request->value; return request->ok;
+  }
 public:
   const char *Version(void) override { return "0.1"; }
   const char *Description(void) override { return "CI audio sink, not a real output plugin"; }
@@ -129,7 +153,26 @@ public:
     new cTestAudioDevice; // owned by VDR's device registry
     return true;
   }
+  void MainThreadHook() override {
+    std::function<void()> work;
+    { std::lock_guard<std::mutex> guard(dispatchMutex); work=std::move(pending); pending=nullptr; }
+    if(work) work();
+  }
   bool Service(const char *id,void *data) override {
+    std::lock_guard<std::mutex> guard(eventMutex);
+    if(!strcmp(id,"MP3-CatalogArtworkResult-v1")) {
+      if(!data) return true;
+      const auto &r=*static_cast<const MP3CatalogArtworkResultV1*>(data);
+      if(r.size!=sizeof(r) || (r.bytes && !r.png)) return false;
+      eventThreadOk=eventThreadOk && cThread::IsMainThread();
+      unsigned width=0,height=0;
+      if(r.bytes>=24 && !memcmp(r.png,"\211PNG\r\n\032\n",8)) {
+        for(unsigned i=16;i<20;++i) width=(width<<8)|r.png[i];
+        for(unsigned i=20;i<24;++i) height=(height<<8)|r.png[i];
+      }
+      artworkResult=std::to_string(r.requestId)+" "+std::to_string(r.status)+" "+std::to_string(r.bytes)+" "+std::to_string(width)+" "+std::to_string(height);
+      return true;
+    }
     if(!strcmp(id,"MP3-CatalogResult-v1")) {
       if(!data) return true;
       const auto &r=*static_cast<const MP3CatalogResultV1*>(data);
@@ -186,8 +229,23 @@ public:
     if(!strcasecmp(command,"MP3CMD")) {
       MP3PlaybackControlV1 c{}; c.size=sizeof(c);
       std::istringstream in(option?option:"");
-      if(!(in>>c.action>>c.seconds) || !mp3 || !mp3->Service("MP3-PlaybackControl-v1",&c)) { code=550; return "Unavailable"; }
+      if(!(in>>c.action>>c.seconds) || !Invoke("MP3-PlaybackControl-v1",c)) { code=550; return "Unavailable"; }
       return cString::sprintf("%u",c.result);
+    }
+    if(!strcasecmp(command,"MP3ART")) {
+      MP3CatalogArtworkV1 q{}; q.size=sizeof(q); q.trackId=strtoll(option?option:"0",nullptr,10);
+      { std::lock_guard<std::mutex> guard(eventMutex); artworkResult.clear(); }
+      if(!Invoke("MP3-CatalogArtwork-v1",q)) { code=550; return "Unavailable"; }
+      return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
+    }
+    if(!strcasecmp(command,"MP3ARTRESULT")) {
+      std::lock_guard<std::mutex> guard(eventMutex);
+      return cString(artworkResult.empty()?"pending":artworkResult.c_str());
+    }
+    if(!strcasecmp(command,"MP3SCAN")) {
+      MP3CatalogScanV1 q{}; q.size=sizeof(q); q.action=atoi(option?option:"0");
+      if(!Invoke("MP3-CatalogScan-v1",q)) { code=550; return "Unavailable"; }
+      return cString::sprintf("%u",q.status);
     }
     if(!strcasecmp(command,"MP3QUERY")) {
       MP3CatalogQueryV1 q{}; q.size=sizeof(q);
@@ -196,20 +254,20 @@ public:
       if(!(in>>q.kind>>q.limit>>q.offset>>q.flags>>q.playlistId)) { code=501; return "Bad query"; }
       std::getline(in>>std::ws,search);
       strn0cpy(q.search,search.c_str(),sizeof(q.search));
-      queryResult.clear();
-      if(!mp3 || !mp3->Service("MP3-CatalogQuery-v1",&q)) { code=550; return "Unavailable"; }
+      { std::lock_guard<std::mutex> guard(eventMutex); queryResult.clear(); }
+      if(!Invoke("MP3-CatalogQuery-v1",q)) { code=550; return "Unavailable"; }
       return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
     }
-    if(!strcasecmp(command,"MP3QUERYRESULT")) return queryResult.empty()?"pending":queryResult.c_str();
+    if(!strcasecmp(command,"MP3QUERYRESULT")) { std::lock_guard<std::mutex> guard(eventMutex); return cString(queryResult.empty()?"pending":queryResult.c_str()); }
     if(!strcasecmp(command,"MP3CATPLAY")) {
       MP3CatalogPlayV1 q{}; q.size=sizeof(q);
       std::istringstream in(option?option:"");
       if(!(in>>q.kind>>q.id>>q.enqueue)) { code=501; return "Bad play"; }
-      playResult.clear();
-      if(!mp3 || !mp3->Service("MP3-CatalogPlay-v1",&q)) { code=550; return "Unavailable"; }
+      { std::lock_guard<std::mutex> guard(eventMutex); playResult.clear(); }
+      if(!Invoke("MP3-CatalogPlay-v1",q)) { code=550; return "Unavailable"; }
       return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
     }
-    if(!strcasecmp(command,"MP3CATPLAYRESULT")) return playResult.empty()?"pending":playResult.c_str();
+    if(!strcasecmp(command,"MP3CATPLAYRESULT")) { std::lock_guard<std::mutex> guard(eventMutex); return cString(playResult.empty()?"pending":playResult.c_str()); }
     if(!strcasecmp(command,"MP3EDIT")) {
       MP3CatalogEditV1 q{}; q.size=sizeof(q);
       std::istringstream in(option?option:"");
@@ -217,12 +275,13 @@ public:
       if(!(in>>q.kind>>q.trackId>>q.playlistId>>q.favorite)) { code=501; return "Bad edit"; }
       std::getline(in>>std::ws,name);
       strn0cpy(q.name,name.c_str(),sizeof(q.name));
-      editResult.clear();
-      if(!mp3 || !mp3->Service("MP3-CatalogEdit-v1",&q)) { code=550; return "Unavailable"; }
+      { std::lock_guard<std::mutex> guard(eventMutex); editResult.clear(); }
+      if(!Invoke("MP3-CatalogEdit-v1",q)) { code=550; return "Unavailable"; }
       return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
     }
-    if(!strcasecmp(command,"MP3EDITRESULT")) return editResult.empty()?"pending":editResult.c_str();
+    if(!strcasecmp(command,"MP3EDITRESULT")) { std::lock_guard<std::mutex> guard(eventMutex); return cString(editResult.empty()?"pending":editResult.c_str()); }
     if(!strcasecmp(command,"MP3EVENTS")) {
+      std::lock_guard<std::mutex> guard(eventMutex);
       std::string result;
       for(const auto &e:events) {
         if(!result.empty()) result+=';';
