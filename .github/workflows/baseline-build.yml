@@ -131,6 +131,8 @@ jobs:
           "$RUNNER_TEMP/music-brainz-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-enrichment-test.c -lsqlite3 -o "$RUNNER_TEMP/music-enrichment-test"
           "$RUNNER_TEMP/music-enrichment-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-identify-test.c -lsqlite3 $(pkg-config --cflags --libs libcurl json-c) -o "$RUNNER_TEMP/music-identify-test"
+          "$RUNNER_TEMP/music-identify-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -DHAVE_MUSIC_TAGLIB music-artwork-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-artwork-test"
           ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i color=c=blue:s=32x32 -frames:v 1 -threads 1 "$RUNNER_TEMP/artwork-fixture.png"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-replay-artwork-test.c -o "$RUNNER_TEMP/music-replay-artwork-test"
