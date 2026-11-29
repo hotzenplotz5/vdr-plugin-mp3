@@ -59,6 +59,7 @@
 #include "i18n.h"
 #include "version.h"
 #include "service.h"
+#include "music-events.h"
 
 #ifdef HAVE_MUSIC_LIBRARY
 #include <memory>
@@ -282,6 +283,7 @@ public:
   virtual void Hide(void);
   bool Visible(void) { return visible; }
   bool Active(void) const { return player && player->Active(); }
+  unsigned ControlRequest(unsigned action,int seconds);
   static bool SetPlayList(cPlayList *plist);
   };
 
@@ -311,6 +313,23 @@ void cMP3Control::Stop(void)
   delete player; player=0;
   mgr->Halt();
   mgr->Flush(); //XXX remove later
+}
+
+unsigned cMP3Control::ControlRequest(unsigned action,int seconds)
+{
+  if(!Active()) return MP3_CONTROL_INACTIVE;
+  switch(action) {
+    case MP3_CONTROL_PLAY: player->Play(); break;
+    case MP3_CONTROL_PAUSE: if(player->IsStream()) return MP3_CONTROL_INVALID; player->PauseOnly(); break;
+    case MP3_CONTROL_STOP: player->StopAsync(); break;
+    case MP3_CONTROL_NEXT: if(!mgr->Next()) return MP3_CONTROL_INVALID; player->Play(); break;
+    case MP3_CONTROL_PREVIOUS: if(!mgr->Prev()) return MP3_CONTROL_INVALID; player->Play(); break;
+    case MP3_CONTROL_SEEK_RELATIVE:
+      if(player->IsStream() || !seconds || seconds<-3600 || seconds>3600) return MP3_CONTROL_INVALID;
+      player->SkipSeconds(seconds); break;
+    default: return MP3_CONTROL_INVALID;
+  }
+  return MP3_CONTROL_ACCEPTED;
 }
 
 bool cMP3Control::SetPlayList(cPlayList *plist)
@@ -1459,6 +1478,7 @@ static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks)
     if(!playlist) playlist.reset(new cPlayList(source,subdir,name.c_str()));
     std::unique_ptr<cSong> song(new cSong(source,subdir,name.c_str(),true));
     song->SetReplayGain(track.replayGain);
+    song->SetCatalogTrackId(track.id);
     // The decoder publishes authoritative replay metadata once it starts.
     playlist->Add(song.release());
   }
@@ -2098,8 +2118,8 @@ public:
 #ifdef HAVE_MUSIC_LIBRARY
   virtual bool Start(void);
   virtual void Stop(void);
+  #endif
   virtual void MainThreadHook(void);
-#endif
   virtual void Housekeeping(void);
   virtual const char *MainMenuEntry(void);
   virtual cOsdObject *MainMenuAction(void);
@@ -2362,6 +2382,16 @@ bool cPluginMp3::StartLibraryScan(bool force)
     result.detail=std::to_string(indexed)+" indexed; "+std::to_string(unchanged)+" unchanged; "+std::to_string(failed)+" incomplete sources";
     isyslog("mp3: library scan: %s",result.detail.c_str());
     return result;
+  },[](const Worker::Snapshot &snapshot) {
+    unsigned state=MP3_SCAN_IDLE;
+    switch(snapshot.state) {
+      case Worker::State::Idle: break;
+      case Worker::State::Running: state=MP3_SCAN_RUNNING; break;
+      case Worker::State::Complete: state=MP3_SCAN_COMPLETE; break;
+      case Worker::State::Cancelled: state=MP3_SCAN_CANCELLED; break;
+      case Worker::State::Failed: state=MP3_SCAN_FAILED; break;
+    }
+    mp3audio::playbackEvents.Scan(state);
   });
 }
 
@@ -2381,22 +2411,32 @@ void cPluginMp3::Stop(void)
   libraryPreview.Stop();
   StopReplayArtwork();
 }
+#endif
 
 void cPluginMp3::MainThreadHook(void)
 {
+#ifdef HAVE_MUSIC_LIBRARY
   // VDR supplies the owner-thread dispatch point. No timer, scanner or SQL
   // polling here: only consume a worker completion event when present.
   if(libraryFavorites.HasCompletion()) {
     mp3library::FavoriteResult result;
     if(libraryFavorites.Take(result)) {
       if(!result.ok) esyslog("mp3: favorite edit failed: %s",result.error.c_str());
+      else mp3audio::playbackEvents.LibraryChanged();
       if(libraryMenu) libraryMenu->FavoriteChanged(result);
     }
   }
   if(libraryMenu && libraryQuery.HasCompletion()) libraryMenu->Deliver();
   if(libraryMenu && libraryPreview.HasCompletion()) libraryMenu->DeliverArtwork();
-}
 #endif
+  // Bounded owner-thread event dispatch, independent of menu visibility.
+  // No plugin callback executes while any event/queue/player lock is held.
+  if(mp3audio::playbackEvents.HasEvents()) {
+    MP3EventV1 event;
+    for(unsigned i=0;i<32 && mp3audio::playbackEvents.Take(event);++i)
+      cPluginManager::CallAllServices("MP3-Event-v1",&event);
+  }
+}
 
 void cPluginMp3::Housekeeping(void)
 {
@@ -2507,6 +2547,42 @@ bool cPluginMp3::ExternalPlay(const char *path, bool test)
 
 bool cPluginMp3::Service(const char *Id, void *Data)
 {
+  if(!strcasecmp(Id,"MP3-Capabilities-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CapabilitiesV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+      data.flags=MP3_CAP_PLAYBACK_STATE|MP3_CAP_PLAYBACK_CONTROL|MP3_CAP_EVENTS;
+#ifdef HAVE_MUSIC_LIBRARY
+      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED;
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-PlaybackState-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3PlaybackStateV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+      data=mp3audio::playbackEvents.Snapshot();
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-PlaybackControl-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3PlaybackControlV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+      if(!cThread::IsMainThread()) { data.result=MP3_CONTROL_WRONG_THREAD; return true; }
+      data.result=MP3_CONTROL_INACTIVE;
+#if APIVERSNUM > 20402
+      cMutexLock ControlMutexLock;
+      cControl *control=cControl::Control(ControlMutexLock);
+#else
+      cControl *control=cControl::Control();
+#endif
+      if(control && typeid(*control)==typeid(cMP3Control))
+        data.result=static_cast<cMP3Control*>(control)->ControlRequest(data.action,data.seconds);
+    }
+    return true;
+  }
   if(!strcasecmp(Id,"MP3-Play-v1")) {
     if(Data) {
       struct MP3ServiceData *msd=(struct MP3ServiceData *)Data;

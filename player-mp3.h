@@ -83,7 +83,8 @@ private:
   cSong *scan;
   bool stopscan, shutdown, scanRequested;
   std::atomic<bool> throttle, release;
-  unsigned long long queueRevision;
+  unsigned long long queueRevision, eventQueueRevision;
+  void QueueChanged(void); // listMutex held
   int scanMode;
   std::thread worker;
   //
@@ -94,7 +95,7 @@ public:
   cPlayManager(void);
   ~cPlayManager();
   // Control interface (to be called from frontend thread only!)
-  void Flush(void);
+  void Flush(bool notify=true);
   void Add(cPlayList *pl,bool replace=false);
   bool Next(void);
   bool Prev(void);
@@ -102,7 +103,7 @@ public:
   void ToggleShuffle(void);
   void ToggleLoop(void);
   bool Info(int num, cMP3PlayInfo *info);
-  void Halt(void);
+  void Halt(bool notify=true);
   // Player interface (to be called from player thread only!)
   cSong *Current(bool &prepared);
   bool NewCurrent(void);
@@ -127,7 +128,7 @@ private:
   cRingBufferFrame *ringBuffer;
   cMutex playModeMutex;
   cCondVar playModeCond;
-  enum eCommand { cmdPlay, cmdPause, cmdRestart, cmdSkip };
+  enum eCommand { cmdPlay, cmdPause, cmdPauseOnly, cmdRestart, cmdSkip };
   struct Command { eCommand type; int seconds; };
   std::deque<Command> commands;
 //
@@ -139,7 +140,7 @@ private:
   std::atomic<ePlayMode> playMode;
   enum eState { msStart, msStop, msDecode, msNormalize, msResample, msOutput, msError, msEof, msWait, msRestart };
   eState state;
-  bool levelgood, resetResample;
+  bool levelgood, resetResample, seekEventPending;
   std::atomic<bool> isStream;
   unsigned int dvbSampleRate;
 //
@@ -158,6 +159,8 @@ public:
   cMP3Player(void);
   virtual ~cMP3Player();
   void Pause(void);
+  void PauseOnly(void) { Request(cmdPauseOnly); }
+  void StopAsync(void) { RequestStop(); }
   void Play(void);
   bool PrevCheck(void);
   void SkipSeconds(int secs);

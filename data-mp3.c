@@ -127,6 +127,7 @@ cSong::cSong(cSong *Song)
   obj=new cFileObj(Song->obj);
   Init();
   localOnly=Song->localOnly;
+  catalogTrackId=Song->catalogTrackId;
 #ifdef HAVE_MUSIC_LIBRARY
   replayGain=Song->replayGain;
 #endif

@@ -26,6 +26,7 @@
 #include <mutex>
 #include <memory>
 #include <string>
+#include <cstdint>
 #include <vdr/tools.h>
 #include "data.h"
 #ifdef HAVE_MUSIC_LIBRARY
@@ -49,6 +50,7 @@ public:
 private:
   cFileObj *obj;
   bool fromDOS, decoderFailed, localOnly;
+  std::int64_t catalogTrackId=0;
 #ifdef HAVE_MUSIC_LIBRARY
   mp3library::ReplayGain replayGain;
 #endif
@@ -82,6 +84,8 @@ public:
   bool Image(unsigned char * &mem, int &len);
   static void DefaultImage(unsigned char * &mem,int &len);
   bool CatalogArtwork(std::string &root,std::string &relative) const;
+  void SetCatalogTrackId(std::int64_t id) { catalogTrackId=id; }
+  std::int64_t CatalogTrackId() const { return catalogTrackId; }
 #ifdef HAVE_MUSIC_LIBRARY
   // Set before queue publication; immutable on all playback/scan clones.
   void SetReplayGain(const mp3library::ReplayGain &gain) { replayGain=gain; }

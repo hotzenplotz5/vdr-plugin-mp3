@@ -42,6 +42,8 @@ static mp3library::ReplayArtworkWorker replayArtwork;
 void StopReplayArtwork(void) { replayArtwork.Stop(); }
 #endif
 #include "music-resample.h"
+#include "music-events.h"
+mp3audio::EventBus mp3audio::playbackEvents;
 #include "common.h"
 #include "setup-mp3.h"
 #include "player-mp3.h"
@@ -681,7 +683,7 @@ void cShuffle::Del(int pos)
 
 int cShuffle::First(void)
 {
-  return shuffle[0];
+  return max>0 && shuffle ? shuffle[0] : -1;
 }
 
 int cShuffle::Next(int curr)
@@ -730,11 +732,12 @@ cPlayManager::cPlayManager(void)
 {
   curr=0; currIndex=maxIndex=-1;
   scan=0; stopscan=true; shutdown=scanRequested=false;
-  throttle=false; release=false; queueRevision=0; scanMode=0;
+  throttle=false; release=false; queueRevision=eventQueueRevision=0; scanMode=0;
   play=playEntry=0; playNew=eol=false;
   shuffle=new cShuffle;
   loopMode=(MP3Setup.InitLoopMode>0);
   shuffleMode=(MP3Setup.InitShuffleMode>0);
+  QueueChanged();
 #ifdef HAVE_MUSIC_LIBRARY
   prefetch.reset(new mp3library::PrefetchWorker<cSong>([](cSong &song) {
     cDecoder *decoder=song.Decoder();
@@ -877,6 +880,11 @@ void cPlayManager::Throttle(bool thr)
   }
 }
 
+void cPlayManager::QueueChanged(void)
+{
+  mp3audio::playbackEvents.Queue(eventQueueRevision,currIndex+1,maxIndex+1,loopMode,shuffleMode);
+}
+
 void cPlayManager::ToggleShuffle(void)
 {
   cMutexLock guard(&listMutex);
@@ -890,6 +898,7 @@ void cPlayManager::ToggleShuffle(void)
     shuffle->Shuffle(maxIndex+1,-1);
     Next();
     }
+  QueueChanged();
 }
 
 void cPlayManager::ToggleLoop(void)
@@ -900,6 +909,7 @@ void cPlayManager::ToggleLoop(void)
   prefetch->Cancel();
 #endif
   d(printf("mgr: loop mode toggled : %d\n",loopMode))
+  QueueChanged();
 }
 
 bool cPlayManager::Info(int num, cMP3PlayInfo *pi)
@@ -944,7 +954,7 @@ void cPlayManager::Add(cPlayList *pl,bool replace)
   cMutexLock lock(&listMutex);
   // Replace as one queue transaction, so the player never sees an empty
   // intermediate queue between Flush and Add.
-  if(replace) Flush();
+  if(replace) Flush(false);
   bool real=false;
   for(cSong *song=pl->First(); song; song=pl->cList<cSong>::Next(song)) {
     cSong *ns=new cSong(song);
@@ -952,6 +962,7 @@ void cPlayManager::Add(cPlayList *pl,bool replace)
     real=true;
     }
   if(real) {
+    ++eventQueueRevision;
     scanMode=MP3Setup.BgrScan;
     stopscan=scanMode<=0;
     if(stopscan) { release=true; bgCond.Broadcast(); }
@@ -967,22 +978,25 @@ void cPlayManager::Add(cPlayList *pl,bool replace)
     maxIndex=list.Count()-1;
     if(shuffleMode) shuffle->Shuffle(maxIndex+1,currIndex);
     if(!curr) Next();
-    }
+    QueueChanged();
+    } else if(replace) QueueChanged();
 }
 
-void cPlayManager::Flush(void)
+void cPlayManager::Flush(bool notify)
 {
   cMutexLock guard(&listMutex);
-  Halt();
+  Halt(false);
   // Neither worker retains a queue-row pointer across this invalidation.
   // Their independent song objects keep the source alive until I/O ends.
   ++queueRevision; scan=playEntry=0;
   list.Clear();
   maxIndex=-1;
   shuffle->Flush();
+  ++eventQueueRevision;
+  if(notify) QueueChanged();
 }
 
-void cPlayManager::Halt(void)
+void cPlayManager::Halt(bool notify)
 {
   cMutexLock guard(&listMutex);
   curr=0; currIndex=-1;
@@ -992,6 +1006,7 @@ void cPlayManager::Halt(void)
 #endif
   stopscan=true; release=true; scanRequested=false;
   bgCond.Broadcast();
+  if(notify) QueueChanged();
 }
 
 bool cPlayManager::Next(void)
@@ -1031,6 +1046,7 @@ bool cPlayManager::Next(void)
     playNew=true; eol=false;
     RequestScan();
     d(printf("mgr: next -> %d\n",currIndex))
+    QueueChanged();
     return true;
     }
   return false;
@@ -1054,6 +1070,7 @@ bool cPlayManager::Prev(void)
     playNew=true; eol=false;
     RequestScan();
     d(printf("mgr: prev -> %d\n",currIndex))
+    QueueChanged();
     return true;
     }
   return false;
@@ -1078,6 +1095,7 @@ void cPlayManager::Goto(int num)
     playNew=true; eol=false;
     RequestScan();
     d(printf("mgr: goto -> %d\n",currIndex))
+    QueueChanged();
     }
 }
 
@@ -1527,7 +1545,7 @@ cMP3Player::cMP3Player()
   ringBuffer=new cRingBufferFrame(MP3BUFSIZE);
   rframe=0; pframe=0; decoder=0; output=0;
   playMode=pmStartup; state=msStop;
-  playindex=total=0; dvbSampleRate=0; resetResample=false;
+  playindex=total=0; dvbSampleRate=0; resetResample=seekEventPending=false;
 }
 
 cMP3Player::~cMP3Player()
@@ -1561,7 +1579,11 @@ void cMP3Player::SetPlayMode(ePlayMode mode)
 {
   cMutexLock guard(&playModeMutex);
   if(mode!=playMode) {
+    const ePlayMode previous=playMode;
     playMode=mode;
+    const unsigned publicMode=mode==pmStopped?MP3_STATE_STOPPED:mode==pmPaused?MP3_STATE_PAUSED:
+      previous==pmPaused?MP3_STATE_PLAYING:MP3_STATE_STARTING;
+    mp3audio::playbackEvents.Mode(publicMode,playindex.load());
     playModeCond.Broadcast();
   }
 }
@@ -1605,6 +1627,7 @@ void cMP3Player::ApplyCommands(void)
     switch(command.type) {
       case cmdPlay: DoPlay(); break;
       case cmdPause: DoPause(); break;
+      case cmdPauseOnly: if(playMode==pmPlay) DoPause(); break;
       case cmdRestart:
         if(!isStream && playMode!=pmStartup) {
           state=msRestart; Empty();
@@ -1722,6 +1745,9 @@ void cMP3Player::Action(void)
       pframe=ringBuffer->Get();
       if(pframe) {
         playindex=pframe->Index();
+        if(seekEventPending) {
+          mp3audio::playbackEvents.Seek(playindex.load()); seekEventPending=false;
+        }
         p=pframe->Data();
         pc=pframe->Count();
         SOF=true;
@@ -1761,7 +1787,7 @@ void cMP3Player::Action(void)
           imageValid=true;
           d(printf("mp3: starting play\n"))
           mgr->Throttle(true);
-          playindex=readindex=total=0;
+          playindex=readindex=total=0; seekEventPending=false;
           resample[0].Reset(); resample[1].Reset(); endAfterOutput=false;
           {
 
@@ -1798,6 +1824,8 @@ void cMP3Player::Action(void)
                   total=SecondsToFrames(si->Total);
                 }
               d(printf("mp3: isStream=%d levelgood=%d haslevel=%d\n",(int)isStream.load(),levelgood,haslevel))
+              mp3audio::playbackEvents.Track(playing->CatalogTrackId(),si && si->Title?si->Title:playing->Name(),
+                si?si->Artist:nullptr,playing->FullPath(),si && si->Total>=0?static_cast<int>(std::min<long long>(2147483647LL,1000LL*si->Total)):-1,isStream);
               output->Init();
               level.Init();
               if(MP3Setup.BackgrMode==2) {
@@ -2105,12 +2133,14 @@ void cMP3Player::DoSkip(int secs)
           }
         } while(f && playindex<skipindex);
       d(printf("\nmp3: skipped play=%d skip=%d\n",playindex.load(),skipindex))
+      seekEventPending=true;
       }
     else {
       if(decoder && decoder->Skip(secs,bufsecs)) {
         levelgood=false;
         // Any pending PCM belongs to the old position after a successful seek.
         state=msDecode;
+        seekEventPending=true;
       }
       Empty();
       }
