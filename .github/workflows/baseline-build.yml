@@ -95,7 +95,7 @@ jobs:
       - name: Install standalone catalog test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg
+          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg libcurl4-openssl-dev
           dpkg-query -W libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg
       - name: Build and run catalog tests without VDR
         run: |
@@ -121,6 +121,8 @@ jobs:
           "$RUNNER_TEMP/music-artwork-local-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-online-cache-test.c -lsqlite3 -o "$RUNNER_TEMP/music-online-cache-test"
           "$RUNNER_TEMP/music-online-cache-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-online-cover-test.c -lsqlite3 $(pkg-config --cflags --libs libcurl) -o "$RUNNER_TEMP/music-online-cover-test"
+          "$RUNNER_TEMP/music-online-cover-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -DHAVE_MUSIC_TAGLIB music-artwork-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-artwork-test"
           ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i color=c=blue:s=32x32 -frames:v 1 -threads 1 "$RUNNER_TEMP/artwork-fixture.png"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-replay-artwork-test.c -o "$RUNNER_TEMP/music-replay-artwork-test"
