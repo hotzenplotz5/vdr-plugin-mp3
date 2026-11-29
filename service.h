@@ -42,7 +42,8 @@ struct MPlayerServiceData {
 // Initialize size to sizeof(struct). A null Data pointer is a feature probe.
 enum MP3CapabilityV1 {
   MP3_CAP_PLAYBACK_STATE=1, MP3_CAP_PLAYBACK_CONTROL=2,
-  MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16
+  MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
+  MP3_CAP_CATALOG_EDIT=64
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -126,6 +127,42 @@ struct MP3CatalogResultV1 {
   uint32_t size, kind, status, flags, count;
   uint64_t requestId;
   const MP3CatalogRowV1 *rows;
+  char error[256];
+};
+
+// Submit a playback request by catalog identity. enqueue=0 replaces the
+// current MP3 queue; enqueue=1 appends. Result acknowledges queue admission,
+// not decoder success. Track playback events separately report actual start.
+enum MP3CatalogPlayKindV1 {
+  MP3_PLAY_TRACK=1, MP3_PLAY_ALBUM=2, MP3_PLAY_PLAYLIST=3
+};
+struct MP3CatalogPlayV1 {
+  uint32_t size, kind, enqueue, status;
+  int64_t id; // track or playlist ID; zero for album
+  char source[4096], album[1024], albumArtist[1024];
+  uint64_t requestId;
+};
+struct MP3CatalogPlayResultV1 {
+  uint32_t size, status, count;
+  uint64_t requestId;
+  char error[256];
+};
+// Edit completion is asynchronous. One accepted write at a time, sharing
+// the existing native edit worker so it cannot race OSD edit admission.
+enum MP3CatalogEditKindV1 {
+  MP3_EDIT_FAVORITE=1, MP3_EDIT_CREATE_PLAYLIST=2, MP3_EDIT_APPEND_BY_NAME=3,
+  MP3_EDIT_REMOVE_TRACK=4, MP3_EDIT_RENAME_PLAYLIST=5, MP3_EDIT_DELETE_PLAYLIST=6,
+  MP3_EDIT_MOVE_UP=7, MP3_EDIT_MOVE_DOWN=8
+};
+struct MP3CatalogEditV1 {
+  uint32_t size, kind, favorite, status;
+  int64_t trackId, playlistId;
+  char name[256];
+  uint64_t requestId;
+};
+struct MP3CatalogEditResultV1 {
+  uint32_t size, status;
+  uint64_t requestId;
   char error[256];
 };
 

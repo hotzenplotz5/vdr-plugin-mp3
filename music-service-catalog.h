@@ -47,6 +47,7 @@ public:
     if(in.kind!=MP3_CATALOG_TRACKS && (in.artist[0] || in.album[0] || in.albumArtist[0] ||
        in.genre[0] || in.search[0] || in.flags || in.playlistId)) return;
     if(in.kind==MP3_CATALOG_PLAYLISTS && in.source[0]) return;
+    if(in.albumArtist[0] && !(in.flags&MP3_CATALOG_EXACT_ALBUM_ARTIST)) return;
     q.source=in.source; q.artist=in.artist; q.album=in.album; q.albumArtist=in.albumArtist;
     q.genre=in.genre; q.search=in.search; q.playlistId=in.playlistId;
     q.exactAlbumArtist=(in.flags&MP3_CATALOG_EXACT_ALBUM_ARTIST)!=0;

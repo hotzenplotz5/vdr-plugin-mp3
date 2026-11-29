@@ -285,7 +285,7 @@ public:
   bool Visible(void) { return visible; }
   bool Active(void) const { return player && player->Active(); }
   unsigned ControlRequest(unsigned action,int seconds);
-  static bool SetPlayList(cPlayList *plist);
+  static bool SetPlayList(cPlayList *plist,int enqueue=-1);
   };
 
 cMP3Control::cMP3Control(void)
@@ -339,8 +339,9 @@ unsigned cMP3Control::ControlRequest(unsigned action,int seconds)
   return MP3_CONTROL_ACCEPTED;
 }
 
-bool cMP3Control::SetPlayList(cPlayList *plist)
+bool cMP3Control::SetPlayList(cPlayList *plist,int enqueue)
 {
+  const bool append=enqueue<0?MP3Setup.EnqueueSongs!=0:enqueue!=0;
   bool res;
 #if APIVERSNUM > 20402
   cMutexLock ControlMutexLock;
@@ -358,8 +359,8 @@ bool cMP3Control::SetPlayList(cPlayList *plist)
   // is there a running MP3 player?
   if(control && typeid(*control)==typeid(cMP3Control)) {
     // add songs to running playlist
-    mgr->Add(plist,!MP3Setup.EnqueueSongs);
-    if(!MP3Setup.EnqueueSongs)
+    mgr->Add(plist,!append);
+    if(!append)
       static_cast<cMP3Control*>(control)->player->Play();
     res=true;
     }
@@ -1470,7 +1471,7 @@ void PropagateImage(const char *image)
 #ifdef HAVE_MUSIC_LIBRARY
 // Native catalog preview. All database reads are submitted to the plugin-owned
 // worker. Only VDR's main thread creates or changes OSD objects.
-static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks)
+static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks,int enqueue=-1)
 {
   // Only path construction and in-memory queue operations on the OSD thread.
   // Filesystem and decoder validation is deferred to the player/scan workers.
@@ -1490,7 +1491,7 @@ static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks)
     playlist->Add(song.release());
   }
   if(!playlist || !playlist->Count()) return false;
-  cMP3Control::SetPlayList(playlist.release());
+  cMP3Control::SetPlayList(playlist.release(),enqueue);
   return true;
 }
 
@@ -2110,6 +2111,11 @@ private:
   mp3library::Worker libraryWorker;
   mp3library::QueryWorker libraryQuery;
   mp3library::ServiceCatalog serviceCatalog;
+  mp3library::QueryWorker servicePlay;
+  std::uint64_t servicePlayId=0,serviceEditId=0,serviceEditNext=0;
+  bool serviceEnqueue=false;
+  void CatalogPlay(MP3CatalogPlayV1 &data);
+  void CatalogEdit(MP3CatalogEditV1 &data);
   mp3library::FavoriteWorker libraryFavorites;
   cMenuMusicLibrary *libraryMenu=nullptr; // owner-thread only
   bool StartLibraryScan(bool force);
@@ -2148,6 +2154,7 @@ cPluginMp3::cPluginMp3(void)
 cPluginMp3::~cPluginMp3()
 {
 #ifdef HAVE_MUSIC_LIBRARY
+  servicePlay.Stop();
   serviceCatalog.Stop();
   libraryQuery.Stop();
   libraryWorker.Stop();
@@ -2414,12 +2421,84 @@ bool cPluginMp3::Start(void)
 
 void cPluginMp3::Stop(void)
 {
+  servicePlay.Stop();
   serviceCatalog.Stop();
   libraryQuery.Stop();
   libraryWorker.Stop();
   libraryFavorites.Stop();
   libraryPreview.Stop();
   StopReplayArtwork();
+}
+#endif
+
+#ifdef HAVE_MUSIC_LIBRARY
+void cPluginMp3::CatalogPlay(MP3CatalogPlayV1 &data)
+{
+  data.status=MP3_CATALOG_INVALID;
+  if(libraryDb.empty() || cCharSetConv::SystemCharacterTable()) { data.status=MP3_CATALOG_DISABLED; return; }
+  if(servicePlayId) { data.status=MP3_CATALOG_BUSY; return; }
+  if(data.enqueue>1 || !memchr(data.source,0,sizeof(data.source)) ||
+     !memchr(data.album,0,sizeof(data.album)) || !memchr(data.albumArtist,0,sizeof(data.albumArtist))) return;
+  mp3library::Query q;
+  switch(data.kind) {
+    case MP3_PLAY_TRACK:
+    case MP3_PLAY_PLAYLIST:
+      if(data.id<=0 || data.source[0] || data.album[0] || data.albumArtist[0]) return;
+      if(data.kind==MP3_PLAY_TRACK) { q.trackId=data.id; q.limit=1; }
+      else { q.kind=mp3library::Query::Kind::PlaylistPlayback; q.playlistId=data.id; }
+      break;
+    case MP3_PLAY_ALBUM:
+      if(data.id || !data.source[0] || !data.album[0]) return;
+      q.kind=mp3library::Query::Kind::AlbumPlayback;
+      q.source=data.source; q.album=data.album; q.albumArtist=data.albumArtist; q.exactAlbumArtist=true;
+      break;
+    default: return;
+  }
+  servicePlayId=servicePlay.Submit(libraryDb,q);
+  if(!servicePlayId) { data.status=MP3_CATALOG_FAILED; return; }
+  serviceEnqueue=data.enqueue!=0;
+  data.requestId=servicePlayId; data.status=MP3_CATALOG_ACCEPTED;
+}
+
+void cPluginMp3::CatalogEdit(MP3CatalogEditV1 &data)
+{
+  using mp3library::PlaylistEdit;
+  data.status=MP3_CATALOG_INVALID;
+  if(libraryDb.empty() || cCharSetConv::SystemCharacterTable()) { data.status=MP3_CATALOG_DISABLED; return; }
+  if(serviceEditId) { data.status=MP3_CATALOG_BUSY; return; }
+  if(!memchr(data.name,0,sizeof(data.name)) || data.trackId<0 || data.playlistId<0 || data.favorite>1) return;
+  bool accepted=false;
+  if(data.kind==MP3_EDIT_FAVORITE) {
+    if(!data.trackId || data.playlistId || data.name[0]) return;
+    accepted=libraryFavorites.Submit(libraryDb,data.trackId,data.favorite!=0);
+  } else {
+    PlaylistEdit action;
+    switch(data.kind) {
+      case MP3_EDIT_CREATE_PLAYLIST:
+        if(data.trackId || data.playlistId || !data.name[0]) return;
+        action=PlaylistEdit::Create; break;
+      case MP3_EDIT_APPEND_BY_NAME:
+        if(!data.trackId || data.playlistId || !data.name[0]) return;
+        action=PlaylistEdit::Append; break;
+      case MP3_EDIT_RENAME_PLAYLIST:
+        if(!data.playlistId || data.trackId || !data.name[0]) return;
+        action=PlaylistEdit::Rename; break;
+      case MP3_EDIT_DELETE_PLAYLIST:
+        if(!data.playlistId || data.trackId || data.name[0]) return;
+        action=PlaylistEdit::Delete; break;
+      case MP3_EDIT_REMOVE_TRACK:
+      case MP3_EDIT_MOVE_UP:
+      case MP3_EDIT_MOVE_DOWN:
+        if(!data.playlistId || !data.trackId || data.name[0]) return;
+        action=data.kind==MP3_EDIT_REMOVE_TRACK?PlaylistEdit::Remove:
+          data.kind==MP3_EDIT_MOVE_UP?PlaylistEdit::MoveUp:PlaylistEdit::MoveDown; break;
+      default: return;
+    }
+    accepted=libraryFavorites.SubmitPlaylist(libraryDb,action,data.playlistId,data.trackId,data.name);
+  }
+  if(!accepted) { data.status=MP3_CATALOG_BUSY; return; }
+  if(++serviceEditNext==0) ++serviceEditNext;
+  data.requestId=serviceEditId=serviceEditNext; data.status=MP3_CATALOG_ACCEPTED;
 }
 #endif
 
@@ -2433,11 +2512,31 @@ void cPluginMp3::MainThreadHook(void)
     if(libraryFavorites.Take(result)) {
       if(!result.ok) esyslog("mp3: favorite edit failed: %s",result.error.c_str());
       else mp3audio::playbackEvents.LibraryChanged();
+      const auto requestId=serviceEditId;
+      serviceEditId=0;
       if(libraryMenu) libraryMenu->FavoriteChanged(result);
+      if(requestId) {
+        MP3CatalogEditResultV1 event{}; event.size=sizeof(event); event.requestId=requestId;
+        event.status=result.ok?MP3_CATALOG_ACCEPTED:MP3_CATALOG_FAILED;
+        strn0cpy(event.error,result.error.c_str(),sizeof(event.error));
+        cPluginManager::CallAllServices("MP3-CatalogEditResult-v1",&event);
+      }
     }
   }
   if(libraryMenu && libraryQuery.HasCompletion()) libraryMenu->Deliver();
   if(libraryMenu && libraryPreview.HasCompletion()) libraryMenu->DeliverArtwork();
+  if(servicePlayId && servicePlay.HasCompletion()) {
+    mp3library::QueryResult result;
+    if(servicePlay.Take(servicePlayId,result)) {
+      MP3CatalogPlayResultV1 event{}; event.size=sizeof(event); event.requestId=servicePlayId;
+      servicePlayId=0;
+      const bool ok=result.ok && LibraryPlayTracks(result.tracks,serviceEnqueue?1:0);
+      event.status=ok?MP3_CATALOG_ACCEPTED:MP3_CATALOG_FAILED;
+      event.count=ok?static_cast<uint32_t>(result.tracks.size()):0;
+      if(!ok) strn0cpy(event.error,result.error.empty()?"Catalog track or source unavailable":result.error.c_str(),sizeof(event.error));
+      cPluginManager::CallAllServices("MP3-CatalogPlayResult-v1",&event);
+    }
+  }
   if(serviceCatalog.HasCompletion()) {
     MP3CatalogResultV1 result{};
     std::vector<MP3CatalogRowV1> rows;
@@ -2568,7 +2667,35 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       if(data.size!=sizeof(data)) return false;
       data.flags=MP3_CAP_PLAYBACK_STATE|MP3_CAP_PLAYBACK_CONTROL|MP3_CAP_EVENTS;
 #ifdef HAVE_MUSIC_LIBRARY
-      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY;
+      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT;
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-CatalogPlay-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogPlayV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+      data.requestId=0;
+      if(!cThread::IsMainThread()) { data.status=MP3_CATALOG_WRONG_THREAD; return true; }
+#ifdef HAVE_MUSIC_LIBRARY
+      CatalogPlay(data);
+#else
+      data.status=MP3_CATALOG_DISABLED;
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-CatalogEdit-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogEditV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+      data.requestId=0;
+      if(!cThread::IsMainThread()) { data.status=MP3_CATALOG_WRONG_THREAD; return true; }
+#ifdef HAVE_MUSIC_LIBRARY
+      CatalogEdit(data);
+#else
+      data.status=MP3_CATALOG_DISABLED;
 #endif
     }
     return true;
