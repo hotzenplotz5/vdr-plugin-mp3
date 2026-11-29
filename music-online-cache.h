@@ -16,6 +16,7 @@ constexpr std::int64_t OnlineCoverNegativeTtl=24*60*60;
 // worker; no OSD or player thread access. One versioned provider/size per DB.
 class OnlineCoverCache {
   sqlite3 *db=nullptr;
+  bool ready=false;
   std::int64_t budget, entries;
   struct Statement {
     sqlite3_stmt *s=nullptr;
@@ -69,12 +70,13 @@ public:
     if(!ok || !Exec("COMMIT")) {Exec("ROLLBACK"); return false;}
     // Default rollback journal, bounded database (including free pages and
     // metadata); journal is transient and may occupy additional disk space.
-    return Exec("PRAGMA journal_mode=DELETE; PRAGMA max_page_count=20000;");
+    ready=Exec("PRAGMA journal_mode=DELETE; PRAGMA max_page_count=20000;");
+    return ready;
   }
   OnlineCoverStatus Get(const std::string &mbid,Artwork &out,std::int64_t now) {
     out=Artwork();
     const auto id=NormalizeReleaseMbid(mbid);
-    if(!db || id.empty() || now<0) return OnlineCoverStatus::Miss;
+    if(!ready || id.empty() || now<0) return OnlineCoverStatus::Miss;
     OnlineCoverStatus result=OnlineCoverStatus::Miss;
     {
       Statement q;
@@ -93,7 +95,7 @@ public:
   }
   bool Put(const std::string &mbid,OnlineCoverStatus status,const Artwork &art,std::int64_t now) {
     const auto id=NormalizeReleaseMbid(mbid);
-    if(!db || id.empty() || now<0 || now>INT64_MAX-OnlineCoverPositiveTtl ||
+    if(!ready || id.empty() || now<0 || now>INT64_MAX-OnlineCoverPositiveTtl ||
        (status!=OnlineCoverStatus::Found && status!=OnlineCoverStatus::NotFound)) return false;
     const bool found=status==OnlineCoverStatus::Found;
     const auto size=found?art.bytes.size():0;

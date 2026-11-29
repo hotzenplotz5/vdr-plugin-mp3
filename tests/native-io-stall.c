@@ -3,6 +3,7 @@
 // No production library, network mount or actual NFS failure is simulated.
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <curl/curl.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -48,4 +49,14 @@ int fstatat64(int fd, const char *name, struct stat64 *st, int flags)
     if (!next) _exit(95);
     hold_once(name,flags);
     return next(fd,name,st,flags);
+}
+
+// Native cached-cover fixture must never reach the real network. The
+// interposed function aborts even before DNS if a cache lookup regresses.
+CURLcode curl_easy_perform(CURL *handle)
+{
+    if (getenv("MP3_TEST_NO_ONLINE_HTTP")) _exit(96);
+    CURLcode (*next)(CURL *)=dlsym(RTLD_NEXT,"curl_easy_perform");
+    if (!next) _exit(97);
+    return next(handle);
 }

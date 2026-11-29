@@ -60,6 +60,9 @@ public:
     State().next=now+std::chrono::seconds(1);
     return true;
   }
+  void Backoff() {
+    if(guard.owns_lock()) State().next=Clock::now()+std::chrono::seconds(60);
+  }
 };
 
 // Worker-only HTTPS transport. No arbitrary URLs, authentication, cookies,
@@ -135,6 +138,7 @@ public:
       if(status!=CURLE_OK) return OnlineCoverStatus::Retry;
       long code=0;
       if(curl_easy_getinfo(p,CURLINFO_RESPONSE_CODE,&code)!=CURLE_OK) return OnlineCoverStatus::Retry;
+      if(code==429 || code==503) slot.Backoff();
       if(code==301 || code==302 || code==303 || code==307 || code==308) {
         char *target=nullptr;
         if(curl_easy_getinfo(p,CURLINFO_REDIRECT_URL,&target)!=CURLE_OK || !target) return OnlineCoverStatus::Retry;

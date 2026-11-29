@@ -22,7 +22,7 @@ parser.add_argument("--osd-baseline",action="store_true",help="retain original V
 args=parser.parse_args()
 assert not args.osd_baseline or args.mode=="large-osd"
 assert not args.io_stall_shim or args.mode=="services"
-assert not args.cached_online_cover or args.mode=="services"
+assert not args.cached_online_cover or (args.mode=="services" and args.io_stall_shim)
 vdr,plugins,work=args.vdr,args.plugins,args.work
 for name in ("config/plugins", "cache", "resource", "video", "audio"):
     (work / name).mkdir(parents=True, exist_ok=True)
@@ -98,6 +98,8 @@ if args.io_stall_shim:
     stall_env={"LD_PRELOAD":str(args.io_stall_shim.resolve()),
                "MP3_TEST_IO_ARM":str(arm),"MP3_TEST_IO_FIFO":str(fifo),
                "MP3_TEST_IO_ENTERED":str(entered)}
+if args.cached_online_cover:
+    stall_env["MP3_TEST_NO_ONLINE_HTTP"]="1"
 with log_path.open("w") as log:
     process=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
                              env={**os.environ,**stall_env,"LC_ALL":"C.UTF-8",
@@ -279,6 +281,15 @@ with log_path.open("w") as log:
             if args.cached_online_cover:
                 cached,_=async_request(f"MP3ART {second}","MP3ARTRESULT")
                 assert cached[2]>24 and cached[3]==512 and 0<cached[4]<=512,cached
+                local=audio/"part2.png"
+                subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+                                "-f","lavfi","-i","color=c=red:s=64x96","-frames:v","1",
+                                "-threads","1",str(local)],check=True)
+                try:
+                    preferred,_=async_request(f"MP3ART {second}","MP3ARTRESULT")
+                    assert preferred[2]>24 and preferred[4]==512 and 0<preferred[3]<512,preferred
+                finally:
+                    local.unlink()
                 print("NATIVE_ONLINE_COVER_CACHE=PASS",flush=True)
             subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
                             "-f","lavfi","-i","color=c=green:s=64x96","-frames:v","1",

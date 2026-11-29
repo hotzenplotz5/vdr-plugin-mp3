@@ -26,6 +26,7 @@
 #include <deque>
 #include <memory>
 #include <thread>
+#include <string>
 #include <vdr/thread.h>
 #include <vdr/player.h>
 
