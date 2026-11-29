@@ -232,10 +232,11 @@ with log_path.open("w") as log:
                 # No PCM must be output for a missing file. Playback service
                 # acceptance is queue admission, not successful decoding.
                 ok("PLUG mp3testoutput PCMCAPTURE 0")
+                before_sequence=playback_fields()[7]
                 async_request(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
                 def missing_finished():
-                    fields=list(map(int,ok("PLUG mp3testoutput MP3STATE").split("|",1)[0].split()))
-                    return fields[0]==0 and command("PLUG mp3 CURR")[0]==550
+                    fields=playback_fields()
+                    return fields[7]>before_sequence and fields[0]==0 and command("PLUG mp3 CURR")[0]==550
                 wait("missing track stops",missing_finished)
                 assert capture()[0]==0
             finally:

@@ -77,7 +77,7 @@ int main()
   assert(sqlite3_exec(locker,"BEGIN EXCLUSIVE",nullptr,nullptr,nullptr)==SQLITE_OK);
   int checks=0;
   Catalog blocked;
-  assert(!blocked.OpenReadOnly(path,[](void *arg) {
+  assert(!blocked.OpenReadOnly(path,[](void *arg)->int {
     return ++*static_cast<int*>(arg)>=3;
   },&checks));
   assert(checks==3 && !blocked.Error().empty());
