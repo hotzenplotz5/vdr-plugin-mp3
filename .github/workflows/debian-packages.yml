@@ -29,8 +29,16 @@ jobs:
         include:
           - series: noble
             image: 'ubuntu:24.04'
+            profile: ubuntu
           - series: resolute
             image: 'ubuntu:26.04'
+            profile: ubuntu
+          - series: noble
+            image: 'ubuntu:24.04'
+            profile: seahawk
+          - series: resolute
+            image: 'ubuntu:26.04'
+            profile: seahawk
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
@@ -38,6 +46,7 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
       TARGET_SERIES: ${{ matrix.series }}
+      TARGET_PROFILE: ${{ matrix.profile }}
       VDR_PPA: ${{ inputs.vdr_ppa }}
       DEPENDENCY_PPA: ${{ inputs.dependency_ppa }}
     steps:
@@ -46,19 +55,40 @@ jobs:
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git python3 dpkg-dev devscripts build-essential debhelper pkg-config gettext binutils
-          if [[ -n "$VDR_PPA$DEPENDENCY_PPA" ]]; then
-            apt-get install -y --no-install-recommends software-properties-common
+          apt-get install -y --no-install-recommends ca-certificates curl git python3 dpkg-dev devscripts build-essential debhelper pkg-config gettext binutils
+          if [[ "$TARGET_PROFILE" == seahawk ]]; then
+            apt-get install -y --no-install-recommends software-properties-common python3-launchpadlib
+            if [[ -z "$VDR_PPA" ]]; then
+              # Try the exact version archive first. The older named archive
+              # can only be used if it actually publishes VDR 2.8.4.
+              for candidate in vdr-2.8.4 vdr-2.8.3; do
+                if curl -fsS --max-time 30 -o /dev/null "https://ppa.launchpadcontent.net/seahawk1986-hotmail/$candidate/ubuntu/dists/$TARGET_SERIES/Release"; then
+                  VDR_PPA="ppa:seahawk1986-hotmail/$candidate"
+                  break
+                fi
+              done
+              [[ -n "$VDR_PPA" ]] || { echo "No target VDR PPA accessible"; exit 1; }
+            fi
+            if [[ -z "$DEPENDENCY_PPA" ]] && curl -fsS --max-time 30 -o /dev/null "https://ppa.launchpadcontent.net/seahawk1986-hotmail/$TARGET_SERIES-main/ubuntu/dists/$TARGET_SERIES/Release"; then
+              DEPENDENCY_PPA="ppa:seahawk1986-hotmail/$TARGET_SERIES-main"
+            fi
             for ppa in "$DEPENDENCY_PPA" "$VDR_PPA"; do
               [[ -z "$ppa" ]] && continue
               [[ "$ppa" =~ ^ppa:[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$ ]]
               add-apt-repository -y "$ppa"
             done
             apt-get update
+            apt-cache policy vdr-dev
+            candidate_version=$(apt-cache policy vdr-dev | awk '/Candidate:/ {print $2}')
+            [[ "$candidate_version" == 2.8.4 || "$candidate_version" == 2.8.4-* || "$candidate_version" == 2.8.4+* ]] || {
+              echo "Expected VDR 2.8.4; actual candidate: $candidate_version"
+              exit 1
+            }
           fi
           apt-get install -y --no-install-recommends vdr-dev libsndfile1-dev libid3tag0-dev libmad0-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev
           apt-cache policy vdr-dev
           dpkg-query -W vdr-dev libtag1-dev libsndfile1-dev
+          echo "TARGET_VDR_DEV=$(dpkg-query -W -f='${Version}' vdr-dev)"
       - uses: actions/checkout@v4
       - name: Stage pinned yaVDR packaging and build unsigned source
         shell: bash
@@ -87,6 +117,12 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/package/rebuild"
           bash "$GITHUB_WORKSPACE/packaging/verify-debs.sh"
+      - name: Install and verify package upgrade in disposable container
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/package/rebuild"
+          bash "$GITHUB_WORKSPACE/packaging/test-install.sh"
       - name: Collect development artifacts
         if: success()
         shell: bash
@@ -94,12 +130,12 @@ jobs:
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/package-artifacts"
           cd "$RUNNER_TEMP/package"
-          cp ./*.dsc ./*.orig.tar.gz ./*.debian.tar.* ./*.changes "$GITHUB_WORKSPACE/package-artifacts/"
+          cp ./*.dsc ./*.orig.tar.gz ./*.debian.tar.* ./*.changes ./*.buildinfo "$GITHUB_WORKSPACE/package-artifacts/"
           cp rebuild/*.deb rebuild/*.changes rebuild/*.buildinfo "$GITHUB_WORKSPACE/package-artifacts/"
           cp "$RUNNER_TEMP/stage.log" "$GITHUB_WORKSPACE/package-artifacts/"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: vdr-plugin-mp3-${{ matrix.series }}-${{ github.sha }}
+          name: vdr-plugin-mp3-${{ matrix.series }}-${{ matrix.profile }}-${{ github.sha }}
           path: package-artifacts/
           if-no-files-found: error
