@@ -407,3 +407,10 @@ if args.mode=="mp3":
     # Dedicated libmad run, not sndfile (which already trims MP3 padding).
     assert log_text.count("validated Xing/LAME audible samples=")>=2,log_text[-1000:]
 if args.mode not in ("disabled","large-osd"): print("native next catalog decoder prefetch verified",flush=True)
+# Re-run the same 100k fixture and key sequence with the original idle wait.
+# Both variants use real VDR; timings are descriptive, not a threshold gate.
+if args.mode=="large-osd" and not args.osd_baseline:
+    subprocess.run([sys.executable,__file__,str(vdr),str(plugins),
+                    str(work.with_name(work.name+"-baseline")),
+                    "--mode","large-osd","--osd-baseline"],check=True)
+
