@@ -4,6 +4,16 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-29 — Experimental opt-in release covers (MP3-6)
+
+- [25e29d5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/25e29d5cffcd620e4669607c49501d5cdc2fc5f7): dedicated SQLite CAA front-500 cache, positive and negative TTL, LRU eviction, bounded payload/count, offline tests.
+- [60880dd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/60880ddb0c8e86947ddd6e824398b1c5edeb0a0d): bounded HTTPS transport, fixed provider URL and redirect host validation, cancellation, rate slot, status classification and injectable cache/transport policy; offline tests.
+- [70edb74](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/70edb747c49efe504352024e1594eba7ef50e070): separate SQLite application identity, reject foreign nonempty databases.
+- [87d9b05](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/87d9b05e66d520f982c5a20a06f945d4c495c66a): opt-in build flag WITH_MUSIC_ONLINE_COVERS and explicit --online-cover-cache path; wire existing native menu, service and replay artwork workers, never OSD/decoder network calls. Native test uses preseeded cache; default package/build unchanged.
+- [5da4236](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5da42364835e4a96491940e064f6037ce3eb2685): native fixture aborts before any curl_easy_perform; check local sidecar precedence over cached cover; cooldown on HTTP 429/503; invalid cache never usable. All new CI results pending. Live provider transfer, actual hardware, untagged album matching and setup UI are open.
+
+- Previous HEAD 04ff7ba, run 46256212465: 15/15 jobs; native NATIVE_SCAN_STALL=PASS, scan cancel/status 0.7 ms, service contention and both OSD A/B variants pass; catalog job confirms actual tag round-trips for MP3, FLAC, Vorbis and Opus. No actual NAS hang claimed.
+
 ### 2026-11-29 — Online artwork identity foundation (MP3-6)
 
 - [3814c0c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3814c0cfb00f485f73af25038f045932a2ba68a7): validate exact MusicBrainz release UUID from TagLib MUSICBRAINZ_ALBUMID (reject nil, malformed or ambiguous values; never substitute release group or recording IDs); construct only the fixed Cover Art Archive HTTPS front-500 URL. Test property maps and real MP3/FLAC/Vorbis/Opus tag round-trips. This is a preparatory helper, not wired to runtime or network; CI pending. No schema, runtime configuration or dependency changes.
