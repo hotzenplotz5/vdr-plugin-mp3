@@ -95,7 +95,7 @@ jobs:
       - name: Install standalone catalog test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg libcurl4-openssl-dev
+          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg libcurl4-openssl-dev libjson-c-dev
           dpkg-query -W libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg
       - name: Build and run catalog tests without VDR
         run: |
@@ -127,6 +127,8 @@ jobs:
           "$RUNNER_TEMP/music-album-match-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -DHAVE_MUSIC_UTF8PROC music-album-match-test.c $(pkg-config --cflags --libs libutf8proc) -o "$RUNNER_TEMP/music-album-match-unicode-test"
           "$RUNNER_TEMP/music-album-match-unicode-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-brainz-test.c -lsqlite3 $(pkg-config --cflags --libs libcurl json-c) -o "$RUNNER_TEMP/music-brainz-test"
+          "$RUNNER_TEMP/music-brainz-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -DHAVE_MUSIC_TAGLIB music-artwork-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-artwork-test"
           ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i color=c=blue:s=32x32 -frames:v 1 -threads 1 "$RUNNER_TEMP/artwork-fixture.png"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-replay-artwork-test.c -o "$RUNNER_TEMP/music-replay-artwork-test"
