@@ -2,6 +2,7 @@
 #ifndef VDR_MP3_MUSIC_ENRICHMENT_H
 #define VDR_MP3_MUSIC_ENRICHMENT_H
 #include "music-album-match.h"
+#include "music-release-metadata.h"
 #include <sqlite3.h>
 
 namespace mp3library {
@@ -52,6 +53,7 @@ inline std::string AlbumEvidenceSignature(const AlbumMatchData &album) {
 class EnrichmentStore {
   sqlite3 *db=nullptr;
   bool ready=false;
+  int schema=0;
   struct Statement {
     sqlite3_stmt *s=nullptr;
     ~Statement(){sqlite3_finalize(s);}
@@ -109,7 +111,11 @@ public:
         "evidence TEXT NOT NULL,mbid TEXT NOT NULL,kind INTEGER NOT NULL CHECK(kind IN(1,2)),"
         "score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 100),updated INTEGER NOT NULL,"
         "PRIMARY KEY(source,artist,album)) WITHOUT ROWID; PRAGMA application_id=1297101637; PRAGMA user_version=1");
-    }else if(ok)ok=id==applicationId&&version==1;
+    }else if(ok)ok=id==applicationId&&(version==1||version==2);
+    if(ok&&version<2)ok=Exec("CREATE TABLE release_metadata_v2(mbid TEXT PRIMARY KEY,release_group TEXT NOT NULL,"
+      "title TEXT NOT NULL,artist TEXT NOT NULL,release_date TEXT NOT NULL,first_date TEXT NOT NULL,"
+      "country TEXT NOT NULL,primary_type TEXT NOT NULL,labels TEXT NOT NULL,artist_ids TEXT NOT NULL,"
+      "discs INTEGER NOT NULL,tracks INTEGER NOT NULL,fetched INTEGER NOT NULL) WITHOUT ROWID; PRAGMA user_version=2");
     if(!ok||!Exec("COMMIT")){Exec("ROLLBACK");return false;}
     // Reject a missing/incompatible table rather than silently repairing it.
     Statement probe;
@@ -117,6 +123,7 @@ public:
     // Bound disk growth without silently evicting user decisions. SQLite
     // journal/free space can add overhead; storage exhaustion is an error.
     ready=ready&&Exec("PRAGMA journal_mode=DELETE; PRAGMA max_page_count=32768");
+    if(ready)schema=2;
     return ready;
   }
   // Artwork consumers never initialize or migrate the assignment database.
@@ -126,9 +133,10 @@ public:
     int id=0,version=0;
     if(sqlite3_busy_timeout(db,100)!=SQLITE_OK ||
        !Scalar("PRAGMA application_id",id)||!Scalar("PRAGMA user_version",version)||
-       id!=0x4d503345||version!=1)return false;
+       id!=0x4d503345||(version!=1&&version!=2))return false;
     Statement probe;
     ready=probe.Prepare(db,"SELECT source,artist,album,evidence,mbid,kind,score,updated FROM album_assignment_v1 LIMIT 0");
+    if(ready)schema=version;
     return ready;
   }
   AssignmentStatus Get(const EnrichmentKey &key,const std::string &signature,AlbumAssignment &out){
@@ -146,6 +154,44 @@ public:
     if(evidence.empty()||mbid.empty()||(kind!=1&&kind!=2)||score<0||score>100||updated<0)return AssignmentStatus::Error;
     out.releaseMbid=mbid;out.kind=static_cast<AssignmentKind>(kind);out.score=score;out.updated=updated;
     return evidence==signature?AssignmentStatus::Found:AssignmentStatus::Stale;
+  }
+  // Supplemental provider records are independent of local assignments.
+  // Missing fields remain empty; no fallback guesses are written to local tags.
+  bool PutReleaseMetadata(const ReleaseMetadata &m){
+    const auto id=NormalizeReleaseMbid(m.releaseMbid);
+    if(!ready||schema!=2||id.empty()||m.fetched<0||m.discCount<0||m.discCount>4096||
+       m.trackCount<0||m.trackCount>4096||m.discCount>m.trackCount)return false;
+    if(!m.releaseGroupMbid.empty()&&NormalizeReleaseMbid(m.releaseGroupMbid)!=m.releaseGroupMbid)return false;
+    const std::string *fields[]={&m.releaseGroupMbid,&m.title,&m.artist,&m.releaseDate,
+      &m.firstReleaseDate,&m.country,&m.primaryType,&m.labels,&m.artistMbids};
+    for(const auto *field:fields)if(field->size()>4096||field->find('\0')!=std::string::npos)return false;
+    if(m.title.empty()||m.artist.empty())return false;
+    Statement s;
+    bool ok=s.Prepare(db,"INSERT INTO release_metadata_v2 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) "
+      "ON CONFLICT(mbid) DO UPDATE SET release_group=excluded.release_group,title=excluded.title,artist=excluded.artist,"
+      "release_date=excluded.release_date,first_date=excluded.first_date,country=excluded.country,"
+      "primary_type=excluded.primary_type,labels=excluded.labels,artist_ids=excluded.artist_ids,"
+      "discs=excluded.discs,tracks=excluded.tracks,fetched=excluded.fetched "
+      "WHERE excluded.fetched>=release_metadata_v2.fetched")&&s.Text(1,id);
+    for(int i=0;i<9&&ok;++i)ok=s.Text(i+2,*fields[i]);
+    return ok&&s.Int(11,m.discCount)&&s.Int(12,m.trackCount)&&s.Int(13,m.fetched)&&s.Done();
+  }
+  bool GetReleaseMetadata(const std::string &release,ReleaseMetadata &out){
+    out=ReleaseMetadata();
+    const auto id=NormalizeReleaseMbid(release);
+    if(!ready||schema!=2||id.empty())return false;
+    Statement s;
+    if(!s.Prepare(db,"SELECT release_group,title,artist,release_date,first_date,country,primary_type,labels,artist_ids,"
+       "discs,tracks,fetched FROM release_metadata_v2 WHERE mbid=?1")||!s.Text(1,id)||sqlite3_step(s.s)!=SQLITE_ROW)return false;
+    ReleaseMetadata m;m.releaseMbid=id;
+    std::string *fields[]={&m.releaseGroupMbid,&m.title,&m.artist,&m.releaseDate,
+      &m.firstReleaseDate,&m.country,&m.primaryType,&m.labels,&m.artistMbids};
+    for(int i=0;i<9;++i)*fields[i]=ColumnText(s.s,i,4096);
+    m.discCount=sqlite3_column_int(s.s,9);m.trackCount=sqlite3_column_int(s.s,10);m.fetched=sqlite3_column_int64(s.s,11);
+    if(m.title.empty()||m.artist.empty()||m.discCount<0||m.trackCount<m.discCount||
+       m.trackCount>4096||m.fetched<0||
+       (!m.releaseGroupMbid.empty()&&NormalizeReleaseMbid(m.releaseGroupMbid)!=m.releaseGroupMbid))return false;
+    out=std::move(m);return true;
   }
   bool PutAutomatic(const EnrichmentKey &key,const std::string &signature,const AlbumMatchResult &match,std::int64_t now){
     if(match.status!=AlbumMatchStatus::Exact||match.candidates.size()!=1||!match.candidates[0].verified||

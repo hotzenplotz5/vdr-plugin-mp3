@@ -3,6 +3,7 @@
 #define VDR_MP3_MUSIC_BRAINZ_H
 
 #include "music-album-match.h"
+#include "music-release-metadata.h"
 #include "music-online-cover.h"
 #include <json-c/json.h>
 #include <memory>
@@ -14,6 +15,7 @@ enum class BrainzStatus { Found, Disabled, Cancelled, Busy, Missing, Retry, Inva
 struct BrainzRelease {
   AlbumMatchData album;
   std::string releaseGroupMbid, date, country;
+  ReleaseMetadata metadata;
 };
 struct BrainzSearchResult {
   std::vector<BrainzRelease> releases;
@@ -48,7 +50,7 @@ inline std::string BrainzSearchUrl(const AlbumMatchData &local) {
 inline std::string BrainzLookupUrl(const std::string &mbid) {
   const auto id=NormalizeReleaseMbid(mbid);
   return id.empty()?"":"https://musicbrainz.org/ws/2/release/"+id+
-    "?fmt=json&inc=recordings%2Bartist-credits%2Brelease-groups";
+    "?fmt=json&inc=recordings%2Bartist-credits%2Brelease-groups%2Blabels";
 }
 inline json_object *BrainzField(json_object *object,const char *key) {
   json_object *v=nullptr;
@@ -84,6 +86,38 @@ inline std::string BrainzCredit(json_object *object) {
     if(s.size()>4096) return "";
   }
   return s;
+}
+// Optional lists remain bounded; no user ratings, tags or annotations.
+inline std::string BrainzArtistIds(json_object *object) {
+  auto *credit=BrainzField(object,"artist-credit");
+  if(!credit||!json_object_is_type(credit,json_type_array))return "";
+  const auto n=json_object_array_length(credit);
+  if(n>64)return "";
+  std::string result;
+  std::set<std::string> seen;
+  for(std::size_t i=0;i<n;++i){
+    const auto id=NormalizeReleaseMbid(BrainzText(BrainzField(json_object_array_get_idx(credit,i),"artist"),"id"));
+    if(id.empty()||!seen.insert(id).second)continue;
+    if(!result.empty())result+=",";
+    result+=id;
+  }
+  return result;
+}
+inline std::string BrainzLabels(json_object *object) {
+  auto *labels=BrainzField(object,"label-info");
+  if(!labels||!json_object_is_type(labels,json_type_array))return "";
+  const auto n=json_object_array_length(labels);
+  if(n>64)return "";
+  std::string result;
+  std::set<std::string> seen;
+  for(std::size_t i=0;i<n;++i){
+    const auto name=BrainzText(BrainzField(json_object_array_get_idx(labels,i),"label"),"name");
+    if(name.empty()||!seen.insert(name).second)continue;
+    if(!result.empty())result+="; ";
+    result+=name;
+    if(result.size()>4096)return "";
+  }
+  return result;
 }
 inline int BrainzYear(const std::string &date) {
   if(date.size()<4 || (date.size()>4 && date[4]!='-')) return 0;
@@ -144,6 +178,14 @@ inline bool BrainzReadRelease(json_object *o,bool full,BrainzRelease &out) {
     AlbumTrackMap positions;
     if(!AlbumMatchLayout(a,positions)) return false;
   }
+  auto &m=r.metadata;
+  m.releaseMbid=a.releaseMbid;m.releaseGroupMbid=r.releaseGroupMbid;
+  m.title=a.title;m.artist=a.albumArtist;m.releaseDate=r.date;m.country=r.country;
+  auto *group=BrainzField(o,"release-group");
+  m.firstReleaseDate=BrainzText(group,"first-release-date");
+  m.primaryType=BrainzText(group,"primary-type");
+  m.labels=BrainzLabels(o);m.artistMbids=BrainzArtistIds(o);
+  m.discCount=a.discCount;m.trackCount=a.trackCount;
   out=std::move(r);
   return true;
 }
