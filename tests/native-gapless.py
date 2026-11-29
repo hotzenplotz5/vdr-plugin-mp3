@@ -219,7 +219,10 @@ with log_path.open("w") as log:
                 before_clear=int(ok("PLUG mp3testoutput CLEARS"))
                 control(6,1)
                 wait("seek clears output",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before_clear)
-                wait("seek event",lambda:"4,2," in ok("PLUG mp3testoutput MP3EVENTS"))
+                def event_snapshot():
+                    flags,raw=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)
+                    return flags,[list(map(int,row.split(","))) for row in raw.split(";") if row]
+                wait("seek event",lambda:any(e[:2]==[4,2] for e in event_snapshot()[1]))
                 wait("second track after seek",lambda:current("part2.flac"),40)
                 wait("repeat wraps to first",lambda:current("part1.flac"),40)
                 control(7,0); wait("loop off",lambda:state()[0][4]==0)
@@ -228,10 +231,9 @@ with log_path.open("w") as log:
                 wait("shuffle playback continues",lambda:capture()[0]>before+10000)
                 control(3); wait("stopped",lambda:state()[0][0]==0)
                 # Snapshot is updated by the player before the main-thread broadcast.
-                wait("stop event delivered",lambda:"1,0," in ok("PLUG mp3testoutput MP3EVENTS"))
-                flags,raw=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)
+                wait("stop event delivered",lambda:any(e[:2]==[1,0] for e in event_snapshot()[1]))
+                flags,events=event_snapshot()
                 assert flags=="1 1 1",flags
-                events=[list(map(int,row.split(","))) for row in raw.split(";") if row]
                 assert {1,2,3,4,5}.issubset({e[0] for e in events}),events
                 assert any(e[0]==5 and e[4]==2 for e in events),events
                 assert any(e[0]==1 and e[1]==3 for e in events),events
