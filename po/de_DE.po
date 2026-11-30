@@ -707,3 +707,9 @@ msgstr "Online-Covercache geleert"
 
 msgid "Cover cache missing, busy or invalid"
 msgstr "Covercache fehlt, ist gesperrt oder ungültig"
+
+msgid "1: Remove saved album assignment"
+msgstr "1: Gespeicherte Albumzuordnung entfernen"
+
+msgid "Remove saved album assignment?"
+msgstr "Gespeicherte Albumzuordnung entfernen?"

@@ -42,7 +42,14 @@ int main(){
     assert(db.Get(key,signature,out)==AssignmentStatus::Stale);
     assert(db.PutManual(key,signature,a,4));
     assert(db.Get(key,signature,out)==AssignmentStatus::Found&&out.releaseMbid==a);
-    assert(db.Remove(key));assert(db.Get(key,signature,out)==AssignmentStatus::Missing);
+    const auto old=out;
+    assert(db.PutManual(key,signature,b,5));
+    assert(!db.RemoveObserved(key,old));
+    assert(db.Get(key,signature,out)==AssignmentStatus::Found&&out.releaseMbid==b);
+    assert(db.RemoveObserved(key,out));
+    assert(db.Get(key,signature,out)==AssignmentStatus::Missing);
+    assert(!db.RemoveObserved(key,old));
+    assert(db.Remove(key));
   }
   // Locked and corrupted storage must fail closed, and recover once the
   // lock is released. Neither failure may replace an existing assignment.

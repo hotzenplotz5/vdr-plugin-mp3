@@ -1699,12 +1699,13 @@ public:
 struct MusicOnlineActions {
   std::function<bool(sqlite3_int64,bool,const std::string&,std::uint64_t,bool)> start;
   mp3library::NativeIdentificationWorker *worker=nullptr;
+  std::function<bool(sqlite3_int64,std::uint64_t)> remove;
 };
 class cMenuOnlineAlbum : public cOsdMenu {
   const sqlite3_int64 trackId;
   const MusicOnlineActions actions;
   std::uint64_t revision=0;
-  bool initialized=false;
+  bool initialized=false,canRemove=false;
   std::map<int,std::string> choices;
   void Field(const char *label,const std::string &value){
     if(value.empty())return;
@@ -1721,7 +1722,7 @@ public:
     revision=next;initialized=true;
     const auto view=actions.worker->View();
     using State=mp3library::Worker::State;
-    Clear();choices.clear();
+    Clear();choices.clear();canRemove=false;
     const bool ours=view.trackId==trackId;
     if(view.state.state==State::Running){
       Add(new cOsdItem(ours?tr("Album identification running"):tr("Another album identification running")));
@@ -1736,6 +1737,12 @@ public:
          result.status==mp3library::IdentificationStatus::Matched||
          result.status==mp3library::IdentificationStatus::Manual)
         Field(tr("Assignment"),result.assignment.kind==mp3library::AssignmentKind::Manual?tr("Manual"):tr("Automatic"));
+      canRemove=actions.remove&&!result.evidence.empty()&&!result.assignment.releaseMbid.empty()&&
+        (result.status==mp3library::IdentificationStatus::Cached||
+         result.status==mp3library::IdentificationStatus::Matched||
+         result.status==mp3library::IdentificationStatus::Manual||
+         result.status==mp3library::IdentificationStatus::StaleManual);
+      if(canRemove)Add(new cOsdItem(tr("1: Remove saved album assignment"),osUnknown,false));
       const auto &m=result.metadata;
       if(!m.releaseMbid.empty()){
         Field(tr("Metadata source"),"MusicBrainz");
@@ -1785,6 +1792,13 @@ public:
     return actions.worker->Running()||actions.worker->Revision()!=revision;
   }
   virtual eOSState ProcessKey(eKeys Key){
+    if(Key==k1){
+      if(canRemove&&!actions.worker->Running()&&Interface->Confirm(tr("Remove saved album assignment?"))){
+        if(!actions.remove(trackId,revision))SetStatus(tr("Identification not started"));
+        else Refresh();
+      }
+      return osContinue;
+    }
     if(Key==kRed||Key==kGreen||Key==kBlue){
       if(!actions.worker->Running()){
         if(!actions.start(trackId,Key==kGreen,"",0,Key==kBlue))SetStatus(tr("Identification not started"));
@@ -2393,7 +2407,7 @@ private:
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   std::string enrichmentDb;
   mp3library::NativeIdentificationWorker identificationWorker;
-  bool StartAlbumIdentification(sqlite3_int64 id,bool review=false,const std::string &selection="",std::uint64_t revision=0,bool refresh=false);
+  bool StartAlbumIdentification(sqlite3_int64 id,bool review=false,const std::string &selection="",std::uint64_t revision=0,bool refresh=false,bool remove=false);
 #endif
   mp3library::QueryWorker libraryQuery;
   mp3library::ServiceCatalog serviceCatalog;
@@ -2733,7 +2747,7 @@ bool cPluginMp3::StartLibraryScan(bool force)
 }
 
 #ifdef HAVE_MUSIC_ONLINE_METADATA
-bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision,bool refresh)
+bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision,bool refresh,bool remove)
 {
   if(!MP3Setup.OnlineEnabled||id<=0||libraryDb.empty()||enrichmentDb.empty()||enrichmentDb==libraryDb||
      enrichmentDb==onlineCoverCache||cCharSetConv::SystemCharacterTable()) return false;
@@ -2742,7 +2756,7 @@ bool cPluginMp3::StartAlbumIdentification(sqlite3_int64 id,bool review,const std
     if(!src->NeedsMount()&&src->BaseDir()&&src->BaseDir()[0]=='/'&&src->BaseDir()[1])
       sources.push_back(src->BaseDir());
   const auto catalogPath=libraryDb, assignmentPath=enrichmentDb;
-  return identificationWorker.Start(catalogPath,assignmentPath,sources,id,review,selection,revision,refresh);
+  return identificationWorker.Start(catalogPath,assignmentPath,sources,id,review,selection,revision,refresh,remove);
 }
 #endif
 
@@ -3008,6 +3022,7 @@ cOsdObject *cPluginMp3::MainMenuAction(void)
     if(MP3Setup.OnlineEnabled&&!enrichmentDb.empty()&&enrichmentDb!=libraryDb&&enrichmentDb!=onlineCoverCache){
       online.worker=&identificationWorker;
       online.start=[this](sqlite3_int64 id,bool review,const std::string &selection,std::uint64_t revision,bool refresh){return StartAlbumIdentification(id,review,selection,revision,refresh);};
+      online.remove=[this](sqlite3_int64 id,std::uint64_t revision){return StartAlbumIdentification(id,false,"",revision,false,true);};
     }
 #endif
     return new cMenuMP3Root(libraryDb,libraryQuery,libraryMenu,

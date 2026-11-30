@@ -705,6 +705,41 @@ if args.cached_enriched_cover:
             with sqlite3.connect(cover_cache) as db:
                 assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==0
             print("NATIVE_ONLINE_RESTART_PERSISTENCE=PASS",flush=True)
+            # Local covers prevent any CAA request after the cache clear.
+            shutil.copyfile(audio/"part1.png",audio/"part2.png")
+            assert ok("PLUG mp3 LIBONLINE ON")=="enabled"
+            ok("PLUG mp3 MAIN",250)
+            wait("removal root",lambda:osd("MP3","Music library"))
+            ok("HITK Ok",250)
+            wait("removal library",lambda:osd("Music library","Artists"))
+            for _ in range(3): ok("HITK Down",250)
+            wait("removal all tracks",lambda:osd("Music library","All tracks"))
+            ok("HITK Ok",250)
+            wait("removal tracks",lambda:osd("All tracks","Part 1"))
+            ok("HITK Ok",250)
+            wait("removal detail",lambda:osd("Track details","Part 1"))
+            ok("HITK 0",250)
+            wait("removal online menu",lambda:osd("Online album information","Identify this album online"))
+            ok("HITK Red",250)
+            wait("removal cached assignment",lambda:"1: Remove saved album assignment" in
+                 ok("PLUG mp3testoutput OSDROWS"))
+            ok("HITK 1",250)
+            wait("removal confirmation",lambda:"Remove saved album assignment?" in ok("PLUG mp3testoutput OSDMESSAGE"))
+            ok("HITK Back",250)
+            wait("removal declined",lambda:"Remove saved album assignment?" not in ok("PLUG mp3testoutput OSDMESSAGE"))
+            with sqlite3.connect(assignment_db) as db:
+                assert db.execute("SELECT mbid FROM album_assignment_v1").fetchone()==(ALTERNATIVE,)
+            ok("HITK 1",250)
+            wait("removal confirmation again",lambda:"Remove saved album assignment?" in ok("PLUG mp3testoutput OSDMESSAGE"))
+            ok("HITK Ok",250)
+            wait("removed assignment",lambda:ok("PLUG mp3 LIBIDENTSTATUS")=="complete: assignment removed")
+            with sqlite3.connect(assignment_db) as db:
+                assert db.execute("SELECT count(*) FROM album_assignment_v1").fetchone()[0]==0
+                assert db.execute("SELECT count(*) FROM release_metadata_v2 WHERE mbid=?",(ALTERNATIVE,)).fetchone()[0]==1
+            with sqlite3.connect(work/"music.db") as db:
+                assert db.execute("SELECT count(*) FROM tracks").fetchone()[0]==2
+            assert (audio/"part1.flac").exists() and (audio/"part2.flac").exists()
+            print("NATIVE_ONLINE_ASSIGNMENT_REMOVE=PASS",flush=True)
         finally:
             if process.poll() is None:
                 process.terminate()

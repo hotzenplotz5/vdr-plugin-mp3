@@ -10,7 +10,7 @@ namespace mp3library {
 inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const std::string &assignmentPath,
     const std::vector<std::string> &sources,sqlite3_int64 id,const std::atomic<bool> &cancel,
     IdentificationResult *published=nullptr,bool review=false,
-    const std::string &selection="",const IdentificationResult *previous=nullptr,bool refresh=false){
+    const std::string &selection="",const IdentificationResult *previous=nullptr,bool refresh=false,bool remove=false){
   using State=Worker::State;
   Worker::Snapshot result;
   auto finish=[&](State state,const std::string &detail){result.state=state;result.detail=detail;return result;};
@@ -55,7 +55,7 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
   }
   if(cancelled())return finish(State::Cancelled,"cancelled");
   if(!input.album.releaseMbid.empty()&&!refresh){
-    if(!selection.empty())return finish(State::Failed,"embedded release ID takes precedence");
+    if(!selection.empty()||remove)return finish(State::Failed,"embedded release ID takes precedence");
     if(published){
       published->status=IdentificationStatus::Tagged;
       published->assignment.releaseMbid=input.album.releaseMbid;
@@ -67,6 +67,30 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
   if(!ValidateAlbumFiles(root,input,cancelled))
     return finish(cancelled()?State::Cancelled:State::Failed,"album files changed; rescan required");
   EnrichmentStore store;
+  if(remove){
+    if(!previous||review||refresh||!selection.empty()||!input.album.releaseMbid.empty()||
+       previous->key.source!=input.key.source||previous->key.artist!=input.key.artist||
+       previous->key.album!=input.key.album||previous->evidence.empty()||
+       previous->evidence!=AlbumEvidenceSignature(input.album))
+      return finish(State::Failed,"album assignment changed; identify again");
+    if(cancelled())return finish(State::Cancelled,"cancelled");
+    // A removal is never a reason to create or migrate a missing database.
+    // Open an existing database only after confirming that the observed row exists.
+    AlbumAssignment observed;
+    {
+      EnrichmentStore reader;
+      if(!reader.OpenReadOnly(assignmentPath))return finish(State::Failed,"enrichment database unavailable");
+      const auto status=reader.Get(input.key,previous->evidence,observed);
+      if(status!=AssignmentStatus::Found&&status!=AssignmentStatus::Stale)
+        return finish(State::Failed,"album assignment changed; identify again");
+    }
+    if(cancelled())return finish(State::Cancelled,"cancelled");
+    if(!store.Open(assignmentPath))return finish(State::Failed,"enrichment database unavailable");
+    if(cancelled())return finish(State::Cancelled,"cancelled");
+    if(!store.RemoveObserved(input.key,previous->assignment))
+      return finish(State::Failed,"album assignment changed; identify again");
+    return finish(State::Complete,"assignment removed");
+  }
   if(!store.Open(assignmentPath))return finish(State::Failed,"enrichment database unavailable");
   if(!selection.empty()&&!previous)return finish(State::Failed,"missing candidate evidence");
   if(refresh&&(!selection.empty()||review))return finish(State::Failed,"invalid refresh request");
@@ -113,23 +137,27 @@ public:
   ~NativeIdentificationWorker(){Stop();}
   bool Start(const std::string &catalog,const std::string &assignments,
       const std::vector<std::string> &sources,sqlite3_int64 id,bool review=false,
-      const std::string &selection="",std::uint64_t expectedRevision=0,bool refresh=false){
+      const std::string &selection="",std::uint64_t expectedRevision=0,bool refresh=false,bool remove=false){
     if(id<=0||running.load())return false;
     IdentificationResult previous;
     {
       std::lock_guard<std::mutex> lock(mutex);
-      if(!selection.empty()){
+      if(!selection.empty()||remove){
         if(trackId!=id||revision.load()!=expectedRevision||
-           worker.Status().state!=Worker::State::Complete||
-           std::none_of(result.match.candidates.begin(),result.match.candidates.end(),
+           worker.Status().state!=Worker::State::Complete)return false;
+        if(remove){
+          if(result.evidence.empty()||result.assignment.releaseMbid.empty()||
+             (result.status!=IdentificationStatus::Cached&&result.status!=IdentificationStatus::Matched&&
+              result.status!=IdentificationStatus::Manual&&result.status!=IdentificationStatus::StaleManual))return false;
+        }else if(std::none_of(result.match.candidates.begin(),result.match.candidates.end(),
              [&](const AlbumMatchCandidate &c){return c.releaseMbid==selection;}))return false;
         previous=result;
       }
       trackId=id;result=IdentificationResult();
     }
-    return worker.Start([this,catalog,assignments,sources,id,review,selection,previous,refresh](const std::atomic<bool> &cancel){
+    return worker.Start([this,catalog,assignments,sources,id,review,selection,previous,refresh,remove](const std::atomic<bool> &cancel){
       IdentificationResult value;
-      auto state=NativeIdentifyAlbum(catalog,assignments,sources,id,cancel,&value,review,selection,&previous,refresh);
+      auto state=NativeIdentifyAlbum(catalog,assignments,sources,id,cancel,&value,review,selection,&previous,refresh,remove);
       {
         std::lock_guard<std::mutex> lock(mutex);
         result=std::move(value);

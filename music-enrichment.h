@@ -201,6 +201,17 @@ public:
   bool PutManual(const EnrichmentKey &key,const std::string &signature,const std::string &release,std::int64_t now){
     return Put(key,signature,release,AssignmentKind::Manual,0,now);
   }
+  // Compare the observed decision before deleting. A changed row must
+  // never be removed by an older confirmation dialog.
+  bool RemoveObserved(const EnrichmentKey &key,const AlbumAssignment &expected){
+    if(!ready||!ValidKey(key)||NormalizeReleaseMbid(expected.releaseMbid)!=expected.releaseMbid||
+       expected.releaseMbid.empty())return false;
+    Statement s;
+    return s.Prepare(db,"DELETE FROM album_assignment_v1 WHERE source=?1 AND artist=?2 AND album=?3 "
+      "AND mbid=?4 AND kind=?5 AND score=?6 AND updated=?7")&&s.Key(key)&&
+      s.Text(4,expected.releaseMbid)&&s.Int(5,static_cast<int>(expected.kind))&&
+      s.Int(6,expected.score)&&s.Int(7,expected.updated)&&s.Done()&&sqlite3_changes(db)==1;
+  }
   bool Remove(const EnrichmentKey &key){
     if(!ready||!ValidKey(key))return false;
     Statement s;
