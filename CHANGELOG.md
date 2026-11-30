@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — modern replay visual polish
+
+- [3e700a1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3e700a1ed9dc1ec8402692713618d57644652f1b): fix missing explicit functional/vector/algorithm includes in classic/minimal setup builds after CI failure. [04ccf81](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/04ccf81283728a8598e394e6b362f35284b5e710): prefer 32-bit transparent native replay OSD, retain indexed black fallback, scale regular sans fonts and margins to safe area, wrap title over two lines and ellipsize by measured UTF-8 width, add active lyric accent and thinner progress bar. Darken only the blurred modern ambient video; centered cover behavior unchanged. [43c14ea](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/43c14ea97dc443729235b8ea3b64c368d0e3bedd): memory-backed native TrueColor OSD fixture checks actual drawing calls and Info cycle. Local FFmpeg filter test passed SD/HD/Full HD; new CI and physical acceptance pending.
+
 ### 2026-11-30 — categorized native plugin setup
 
 - [a5a3236](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a5a3236c8f46560cc8db65928254f2c912f4754e): replace the flat MP3 settings list with native playback, display, music library/navigation, lyrics, online services, classic playback and advanced categories. Each page edits a private copy; OK applies, Back cancels. Retain all setup.conf keys/values, conditional build support and cover-cache maintenance. [8c58d19](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8c58d19a0faae836d33e3c985017d831f5fb25de): actual native SVDRP setup navigation and save/cancel/reopen regression added. New CI pending.

@@ -760,7 +760,14 @@ MP3-13 experimental native Now Playing:
   and choose Ambient Now Playing background (AmbientReplay=1 by default).
   Use Images background (BackgrMode=2), then start a new catalog playback
   session. The cover worker prepares a left-aligned still image and the
-  native replay OSD draws a right-hand metadata and progress panel.
+  native replay OSD draws right-hand metadata and progress over the dimmed
+  ambient video. Prefer a transparent 32-bit TrueColor OSD; if unavailable,
+  try 8-bit/4-bit with an opaque black background. Regular sans-serif
+  faces scale with the available safe area, title wraps to two lines,
+  other labels use measured ellipses, and active lyrics have a mint
+  marker and white text. Classic rendering and centered cover unchanged.
+  Smooth animated lyric transitions and physical output verification remain
+  open. Long metadata still uses the existing bounded playback snapshot.
   The native MP3 plugin setup is organized into categories:
   Playback (repeat, shuffle, queue behavior, ReplayGain);
   Display (modern view, background, cover resolution, initial view, details);
