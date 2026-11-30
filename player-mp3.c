@@ -1609,7 +1609,7 @@ cMP3Player::cMP3Player()
   replayLyrics.View(false);
   replayLyrics.Track("","");
 #ifdef HAVE_MUSIC_ONLINE_METADATA
-  replayLyrics.ConfigureOnline(MP3Setup.LyricsEnabled && MP3Setup.OnlineLyrics,true);
+  replayLyrics.ConfigureOnline(MP3Setup.OnlineLyricsAllowed(),true);
 #endif
   artworkWake=std::make_shared<ArtworkWake>(); artworkWake->owner=this;
   modernRequested=MP3Setup.ModernReplay!=0;

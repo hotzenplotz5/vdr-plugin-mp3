@@ -166,9 +166,11 @@ cMenuSetupMP3::cMenuSetupMP3(
   static const char *gainModes[]={tr("Legacy normalizer"),tr("ReplayGain track"),tr("ReplayGain album"),tr("disabled")};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-  if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Online music services"), &data.OnlineEnabled));
 #ifdef HAVE_MUSIC_ONLINE_METADATA
+  Add(new cMenuEditBoolItem(tr("Setup.MP3$Online music services"), &data.OnlineEnabled));
   if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Automatic missing cover download"), &data.AutoCoverDownload));
+#else
+  if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Online music services"), &data.OnlineEnabled));
 #endif
 #endif
 #endif
@@ -245,7 +247,6 @@ void cMenuSetupMP3::Store(void)
   SetupStore("PreferTimedLyrics", MP3Setup.PreferTimedLyrics);
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   SetupStore("OnlineLyrics", MP3Setup.OnlineLyrics);
-  ConfigureReplayLyrics(MP3Setup.LyricsEnabled && MP3Setup.OnlineLyrics);
 #endif
   SetupStore("DefaultReplayView", MP3Setup.DefaultReplayView);
   SetupStore("RememberReplayView", MP3Setup.RememberReplayView);
@@ -3071,6 +3072,8 @@ void cPluginMp3::ApplyOnlineSettings()
   serviceArtwork.ConfigureAssignments(libraryDb,assignments);
   ConfigureReplayAssignments(libraryDb,assignments,!assignments.empty()&&MP3Setup.AutoCoverDownload&&!cCharSetConv::SystemCharacterTable());
   if(!enabled)identificationWorker.Invalidate();
+  // Global online opt-out also revokes lyrics; lyrics do not need cover paths.
+  ConfigureReplayLyrics(!libraryDb.empty() && MP3Setup.OnlineLyricsAllowed());
 #endif
 }
 bool cPluginMp3::ClearOnlineCovers()

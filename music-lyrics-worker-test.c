@@ -100,7 +100,34 @@ int main(int argc,char **argv) {
   online.View(false);online.View(true);assert(await()->origin==Origin::Online && remoteCalls==1);
   online.ConfigureOnline(false);assert(await()->origin==Origin::None && remoteCalls==1);
   online.ConfigureOnline(true);assert(await()->origin==Origin::Online && remoteCalls==2);
-  online.View(false);online.Stop();write("track.txt","First\nZweite Zeile");
+  online.View(false);online.Stop();
+  std::mutex remoteMutex;
+  std::condition_variable remoteGate;
+  bool enteredRemote=false, releaseRemote=false;
+  Session interrupted(ResolveLocal,[&](bool,const Signature&,bool,const OnlineCancel &cancel){
+    std::unique_lock<std::mutex> lock(remoteMutex);
+    enteredRemote=true;remoteGate.notify_all();
+    assert(remoteGate.wait_for(lock,std::chrono::seconds(3),[&]{return releaseRemote;}));
+    assert(cancel());
+    ProviderResult r;r.status=ProviderStatus::Found;r.id=3;r.lyrics=Parse("[00:01]Stale",true);return r;
+  });
+  interrupted.ConfigureOnline(true);
+  interrupted.Track(root,"track.mp3",signature);interrupted.View(true);
+  {
+    std::unique_lock<std::mutex> lock(remoteMutex);
+    assert(remoteGate.wait_for(lock,std::chrono::seconds(3),[&]{return enteredRemote;}));
+  }
+  interrupted.ConfigureOnline(false);
+  {
+    std::lock_guard<std::mutex> lock(remoteMutex);
+    releaseRemote=true;remoteGate.notify_all();
+  }
+  for(int n=0;n<300 && interrupted.Get().pending;++n)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  auto finalSnapshot=interrupted.Get();
+  assert(!finalSnapshot.pending && finalSnapshot.result && finalSnapshot.result->origin==Origin::None);
+  interrupted.Stop();
+  write("track.txt","First\nZweite Zeile");
   std::puts("music integrated lyrics local priority, opt-in, hidden view and cache reset passed");
 #endif
   assert(unlink((root+"/track.txt").c_str())==0);

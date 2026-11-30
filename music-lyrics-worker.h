@@ -230,8 +230,11 @@ private:
 #ifdef HAVE_MUSIC_ONLINE_METADATA
         // Every local source wins, even unsynchronized text. Never send
         // a filename or path; only the four copied catalog signature fields.
+        std::string dir,name;
         if(request.online && !Available(local.lyrics) && !cancelled() &&
-           ValidSignature(request.signature) && Regular(Join(request.root,request.relative))) {
+           ValidSignature(request.signature) && !request.root.empty() && request.root.front()=='/' &&
+           mp3library::SplitTrackPath(request.relative,dir,name) &&
+           Regular(Join(request.root,request.relative)) && !cancelled()) {
           const auto remote=cache.Resolve(true,request.signature,request.preferTimed,fetch,cancelled);
           if(remote.status==ProviderStatus::Found) {
             local.lyrics=remote.lyrics;local.origin=Origin::Online;

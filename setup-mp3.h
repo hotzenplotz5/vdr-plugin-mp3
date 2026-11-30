@@ -65,6 +65,7 @@ public:
   int OnlineEnabled; // only effective with explicit CLI paths
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   int AutoCoverDownload; // additional opt-in to artist/album search
+  bool OnlineLyricsAllowed() const {return OnlineEnabled && LyricsEnabled && OnlineLyrics;}
 #endif
 #endif
 #endif
