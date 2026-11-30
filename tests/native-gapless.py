@@ -721,12 +721,16 @@ with log_path.open("w") as log:
     assert process.returncode==0,process.returncode
 if args.cached_enriched_cover:
     # A real VDR process restart must read the setting saved with native OK.
-    # Do not enable the fixture transport in the restarted process.
+    # Reopen a fresh, loopback-only provider for the remaining native
+    # lifecycle regressions. The initial cache/opt-in checks must use no HTTP.
+    restart_fixture_dir=work/"restart-provider"
+    restart_fixture_dir.mkdir()
+    restart_fixture=BrainzFixture(restart_fixture_dir)
     restart_log=work/"restart.log"
     with restart_log.open("w") as log:
         process=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
                                  env={**os.environ,"LC_ALL":"C.UTF-8","LD_PRELOAD":str(args.io_stall_shim.resolve()),
-                                      "MP3_TEST_NO_ONLINE_HTTP":"1"})
+                                      "MP3_TEST_NO_ONLINE_HTTP":"1",**restart_fixture.env})
         try:
             wait("VDR restart",ready,40)
             assert ok("PLUG mp3 LIBONLINE")=="disabled"
@@ -771,13 +775,121 @@ if args.cached_enriched_cover:
                 assert db.execute("SELECT count(*) FROM tracks").fetchone()[0]==2
             assert (audio/"part1.flac").exists() and (audio/"part2.flac").exists()
             print("NATIVE_ONLINE_ASSIGNMENT_REMOVE=PASS",flush=True)
+            assert not restart_fixture.requests,restart_fixture.requests
+
+            # A source modification between review and confirmation must
+            # reject the selected edition, even though the OSD still offers it.
+            wait("removal result displayed",lambda:"assignment removed" in ok("PLUG mp3testoutput OSDROWS"))
+            ok("HITK Green",250)
+            wait("fresh review",lambda:ok("PLUG mp3 LIBIDENTSTATUS")==
+                 "complete: ambiguous; manual selection required")
+            wait("fresh candidates displayed",lambda:ALTERNATIVE in ok("PLUG mp3testoutput OSDROWS"))
+            ok("HITK Down",250)
+            wait("first stale candidate",lambda:osd("Online album information",ORIGINAL))
+            ok("HITK Down",250)
+            wait("second stale candidate",lambda:osd("Online album information",ALTERNATIVE))
+            path=audio/"part1.flac"
+            st=path.stat()
+            os.utime(path,ns=(st.st_atime_ns,st.st_mtime_ns+1_000_000_000))
+            ok("HITK Ok",250)
+            wait("stale choice prompt",lambda:"Use this MusicBrainz release?" in ok("PLUG mp3testoutput OSDMESSAGE"))
+            ok("HITK Ok",250)
+            wait("stale choice rejected",lambda:ok("PLUG mp3 LIBIDENTSTATUS")==
+                 "failed: album files changed; rescan required")
+            with sqlite3.connect(assignment_db) as db:
+                assert db.execute("SELECT count(*) FROM album_assignment_v1").fetchone()[0]==0
+            assert restart_fixture.requests==["search",ORIGINAL,ALTERNATIVE],restart_fixture.requests
+            print("NATIVE_ONLINE_STALE_SELECTION=PASS",flush=True)
+
+            # Add an independently tagged album only after the existing
+            # two-track playback, scanner and restart acceptance is complete.
+            other=audio/"part3.flac"
+            subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+                            "-i",str(path),"-c:a","copy","-metadata","title=Part 3",
+                            "-metadata","album=Other","-metadata","track=1",
+                            "-metadata","MUSICBRAINZ_ALBUMID="+ORIGINAL,str(other)],check=True)
+            shutil.copyfile(audio/"part1.png",audio/"part3.png")
+            for _ in range(5): ok("HITK Back",250)
+            wait("menu closed before rescan",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
+            ok("PLUG mp3 LIBSCAN")
+            wait("changed file and other album scanned",lambda:
+                 ok("PLUG mp3 LIBSTATUS").startswith("complete:") and "3 indexed" in ok("PLUG mp3 LIBSTATUS"))
+            with sqlite3.connect(work/"music.db") as db:
+                other_id=db.execute("SELECT id FROM tracks WHERE path='part3.flac' AND album='Other'").fetchone()[0]
+                assert db.execute("SELECT count(*) FROM tracks").fetchone()[0]==3
+
+            def open_album(part):
+                ok("PLUG mp3 MAIN",250)
+                wait("album root",lambda:osd("MP3","Music library"))
+                ok("HITK Ok",250)
+                wait("album library",lambda:osd("Music library","Artists"))
+                for _ in range(3): ok("HITK Down",250)
+                wait("album all tracks",lambda:osd("Music library","All tracks"))
+                ok("HITK Ok",250)
+                wait("album track list",lambda:osd("All tracks","Part 1"))
+                for n in range(2,part+1):
+                    ok("HITK Down",250)
+                    wait("select album track",lambda:osd("All tracks",f"Part {n}"))
+                ok("HITK Ok",250)
+                wait("album details",lambda:osd("Track details",f"Part {part}"))
+                ok("HITK 0",250)
+                wait("album online menu",lambda:osd("Online album information"))
+
+            # The existing job belongs to album 1, not the tagged album 2.
+            # Close the first menu while the provider is held, then explicitly
+            # observe the other album menu and cancel on the owning album.
+            open_album(1)
+            restart_fixture.hold.set()
+            ok("HITK Green",250)
+            wait("second provider request entered",restart_fixture.entered.is_set)
+            wait("own job running",lambda:osd("Online album information","Album identification running"))
+            ok("HITK Back",250)
+            wait("left running job",lambda:osd("Track details","Part 1"))
+            ok("HITK Back",250)
+            wait("back to tracks",lambda:osd("All tracks","Part 1"))
+            for n in (2,3):
+                ok("HITK Down",250)
+                wait("other track selected",lambda:osd("All tracks",f"Part {n}"))
+            ok("HITK Ok",250)
+            wait("other album details",lambda:osd("Track details","Part 3"))
+            ok("HITK 0",250)
+            wait("other album sees foreign job",lambda:osd("Online album information","Another album identification running"))
+            assert ALTERNATIVE not in ok("PLUG mp3testoutput OSDROWS")
+            ok("HITK Back",250)
+            wait("other details restored",lambda:osd("Track details","Part 3"))
+            ok("HITK Back",250)
+            wait("other track restored",lambda:osd("All tracks","Part 3"))
+            for n in (2,1):
+                ok("HITK Up",250)
+                wait("return track selected",lambda:osd("All tracks",f"Part {n}"))
+            ok("HITK Ok",250)
+            wait("own details restored",lambda:osd("Track details","Part 1"))
+            ok("HITK 0",250)
+            wait("own job still running",lambda:osd("Online album information","Album identification running"))
+            ok("HITK Yellow",250)
+            wait("native yellow cancellation",lambda:ok("PLUG mp3 LIBIDENTSTATUS").startswith("cancelled:"))
+            restart_fixture.release.set()
+            assert restart_fixture.requests==["search",ORIGINAL,ALTERNATIVE,"search"],restart_fixture.requests
+            for _ in range(5): ok("HITK Back",250)
+            wait("menu closed before tagged request",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
+            open_album(3)
+            wait("tagged album has no previous result",lambda:osd("Online album information","Identify this album online"))
+            ok("HITK Red",250)
+            wait("tagged album wins",lambda:ok("PLUG mp3 LIBIDENTSTATUS")=="complete: tagged "+ORIGINAL)
+            with sqlite3.connect(assignment_db) as db:
+                assert db.execute("SELECT count(*) FROM album_assignment_v1").fetchone()[0]==0
+            assert restart_fixture.requests==["search",ORIGINAL,ALTERNATIVE,"search"],restart_fixture.requests
+            assert not restart_fixture.errors,restart_fixture.errors
+            print("NATIVE_ONLINE_ALBUM_SWITCH_CANCEL=PASS",flush=True)
         finally:
+            restart_fixture.release.set()
             if process.poll() is None:
                 process.terminate()
                 try: process.wait(timeout=20)
                 except subprocess.TimeoutExpired:
                     process.kill(); process.wait()
                     raise AssertionError("restarted VDR shutdown timed out")
+            restart_fixture.close()
             print(restart_log.read_text(errors="replace")[-4000:],flush=True)
         assert process.returncode==0,process.returncode
 log_text=log_path.read_text(errors="replace")
