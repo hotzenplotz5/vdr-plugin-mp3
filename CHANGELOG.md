@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — replay key compiler warnings
+
+- [66d602d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/66d602d6e73c9ee676cb7a3dc568ce8a31d764b3): dispatch combined VDR repeat-key codes as integers in MP3 and MPlayer replay controls, preserving all case values, flag semantics and existing actions. Removes enum-switch warning cause without suppressing diagnostics. Build validation pending.
+
 ### 2026-11-30 — physical cover compatibility
 
 - [4104b6b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4104b6baea2282440233b0abdb7d2124befa259b): wrap catalog MPEG-2 still images in bounded video PES on the existing worker, matching VDR StillPicture's PES/TS contract. Raw ES was incompatible with vaapivideo 1.10.1. Preserve classic image path and PNG previews; add packet boundary/payload regression and require valid PES at the native artwork sink. CI and physical retest pending.
