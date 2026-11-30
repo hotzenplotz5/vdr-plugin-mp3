@@ -55,6 +55,7 @@ public:
   int ModernReplay, AmbientReplay; // opt-in native catalog Now Playing
   int LyricsEnabled, PreferTimedLyrics;
   int DefaultReplayView, RememberReplayView, LastReplayView;
+  int InitialReplayView(void) const;
   int ReplayGainMode; // 0=legacy, 1=track, 2=album, 3=off (catalog only)
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   int OnlineEnabled; // only effective with explicit CLI paths

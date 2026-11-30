@@ -23,6 +23,12 @@
 
 #include "common.h"
 #include "setup-mp3.h"
+#ifdef HAVE_MUSIC_LIBRARY
+#include "music-replay-view.h"
+int cMP3Setup::InitialReplayView(void) const {
+  return mp3library::InitialReplayView(DefaultReplayView,RememberReplayView!=0,LastReplayView,LyricsEnabled!=0);
+}
+#endif
 
 cMP3Setup MP3Setup;
 
@@ -45,7 +51,7 @@ cMP3Setup::cMP3Setup(void)
   PreferTimedLyrics = 1;
   DefaultReplayView = 0;
   RememberReplayView = 0;
-  LastReplayView = 0;
+  LastReplayView = -1;
   ReplayGainMode = 0;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   OnlineEnabled = 1; // preserves existing explicit CLI opt-in

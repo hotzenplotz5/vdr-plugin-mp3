@@ -37,6 +37,7 @@
 #include "music-path.h"
 #include "music-replay-artwork.h"
 #include "music-lyrics-worker.h"
+#include "music-replay-view.h"
 #ifdef HAVE_MUSIC_ONLINE_METADATA
 #include "music-identify-native.h"
 #endif
@@ -394,8 +395,7 @@ cMP3Control::cMP3Control(void)
   osd=0; disp=0;
   font=cFont::GetFont(fontOsd);
 #ifdef HAVE_MUSIC_LIBRARY
-  replayView=MP3Setup.RememberReplayView?MP3Setup.LastReplayView:MP3Setup.DefaultReplayView;
-  if(replayView==1 && !MP3Setup.LyricsEnabled) replayView=0;
+  replayView=MP3Setup.InitialReplayView();
 #endif
   cStatus::MsgReplaying(this,"MP3",0,true);
 }
@@ -575,7 +575,7 @@ bool cMP3Control::OpenModern(void)
   double aspect=1.0;
   cDevice::PrimaryDevice()->GetOsdSize(width,height,aspect);
   if(width<=0 || height<=0) return false;
-  const auto g=mp3library::NowPlayingGeometry(static_cast<mp3library::CoverMode>(MP3Setup.CoverMode));
+  const auto g=mp3library::NowPlayingGeometry(static_cast<mp3library::CoverMode>(player->ReplayCoverMode()));
   const int left=std::max(Setup.OSDLeft,width*g.infoLeft/g.width);
   const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*g.infoRight/g.width);
   const int y=std::max(Setup.OSDTop,height*15/100);
@@ -599,8 +599,7 @@ bool cMP3Control::OpenModern(void)
 void cMP3Control::CycleReplayView(void)
 {
   const int previous=replayView;
-  replayView=(replayView+1)%3;
-  if(replayView==1 && !MP3Setup.LyricsEnabled) replayView=2;
+  replayView=mp3library::NextReplayView(replayView,MP3Setup.LyricsEnabled!=0);
   if(MP3Setup.RememberReplayView) {
     MP3Setup.LastReplayView=replayView;
     // VDR stores in memory here and writes on its normal setup save.
@@ -3284,7 +3283,7 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
   else if (!strcasecmp(Name, "PreferTimedLyrics")) MP3Setup.PreferTimedLyrics=atoi(Value)!=0;
   else if (!strcasecmp(Name, "DefaultReplayView")) MP3Setup.DefaultReplayView=std::max(0,std::min(2,atoi(Value)));
   else if (!strcasecmp(Name, "RememberReplayView")) MP3Setup.RememberReplayView=atoi(Value)!=0;
-  else if (!strcasecmp(Name, "LastReplayView")) MP3Setup.LastReplayView=std::max(0,std::min(2,atoi(Value)));
+  else if (!strcasecmp(Name, "LastReplayView")) MP3Setup.LastReplayView=std::max(-1,std::min(2,atoi(Value)));
   #ifdef HAVE_MUSIC_ONLINE_COVERS
   else if (!strcasecmp(Name, "OnlineEnabled")) MP3Setup.OnlineEnabled=atoi(Value)!=0;
   #ifdef HAVE_MUSIC_ONLINE_METADATA

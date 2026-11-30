@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iterator>
 #include "music-replay-artwork.h"
+#include "music-replay-view.h"
 
 // Independent strict parser: reject ES, zero/unbounded lengths, wrong
 // stream IDs and truncated packets; reconstruct exact original payload.
@@ -25,6 +26,12 @@ static std::vector<unsigned char> Payload(const std::vector<unsigned char> &pes)
 int main(int argc,char **argv) {
   using namespace mp3library;
   assert(argc==2);
+  assert(InitialReplayView(1,false,2,true)==1);
+  assert(InitialReplayView(1,true,-1,true)==1);
+  assert(InitialReplayView(1,true,2,true)==2);
+  assert(InitialReplayView(1,true,-1,false)==0);
+  assert(NextReplayView(0,true)==1 && NextReplayView(1,true)==2 && NextReplayView(2,true)==0);
+  assert(NextReplayView(0,false)==2 && NextReplayView(2,false)==0);
   assert(StillVideoPes({}).empty());
   for(const std::size_t n:{1u,65531u,65532u,65533u,131064u,131065u}) {
     std::vector<unsigned char> es(n);

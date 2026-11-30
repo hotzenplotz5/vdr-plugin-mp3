@@ -1571,7 +1571,8 @@ cMP3Player::cMP3Player()
   replayLyrics.Track("","");
   artworkWake=std::make_shared<ArtworkWake>(); artworkWake->owner=this;
   modernRequested=MP3Setup.ModernReplay!=0;
-  coverOnly=(MP3Setup.RememberReplayView?MP3Setup.LastReplayView:MP3Setup.DefaultReplayView)==2;
+  coverOnly=MP3Setup.InitialReplayView()==2;
+  replayCoverMode=MP3Setup.CoverMode;
   ambientRequested=MP3Setup.AmbientReplay!=0;
 #endif
 }
@@ -1704,7 +1705,7 @@ void cMP3Player::Action(void)
       mp3library::CoverPresentation::NowPlayingPlain):mp3library::CoverPresentation::Centered;
     const std::weak_ptr<ArtworkWake> wake=artworkWake;
     artworkRequest=replayArtwork.Submit(artworkRoot,artworkRelative,def_usr_img?def_usr_img:"",
-      static_cast<mp3library::CoverMode>(MP3Setup.CoverMode),artworkSource,presentation,[wake]{
+      static_cast<mp3library::CoverMode>(replayCoverMode),artworkSource,presentation,[wake]{
         if(auto token=wake.lock()) {
           std::lock_guard<std::mutex> guard(token->mutex);
           if(token->owner) token->owner->Request(cmdArtwork);
@@ -2035,7 +2036,8 @@ void cMP3Player::Action(void)
           if(state!=msWait || !catalogArtwork) {
             replayArtwork.Cancel(artworkRequest); artworkRequest=0; catalogArtwork=false;
             imageValid=true;
-            if(state!=msWait) {modernArtwork=false;replayLyrics.Track("","");}
+            if(state!=msWait) replayLyrics.Track("","");
+            if(state==msStop) modernArtwork=false;
           }
 #else
           imageValid=true;
