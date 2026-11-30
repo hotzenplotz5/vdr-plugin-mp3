@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — experimental native LRCLIB opt-in
+
+- [b618973](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b618973cfd8a0e1b552e21b64f92fb16f6ebdb5d), [09ea8fd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/09ea8fd1bf931264313f74e74ff6bff006a9f06d): opt-in local-first LRCLIB fallback in existing online-metadata build; native setup default off, visible lyrics only, source label, cancellation and RAM cache clearing on opt-out/session end. Global online switch respected. No persistent lyric storage or export. Integration fixtures added; new CI pending. Prior transport/cache CI 15/15 passed.
+
 ### 2026-11-30 — experimental LRCLIB transport foundation
 
 - [eca5a8b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/eca5a8b06dedab1e0bd400c6ef9938d02ba51b50): isolated fixed-host TLS transport, bounded response and timeouts, cancellation, provider cooldown honoring Retry-After, strict JSON/confirmed 404 handling, and bounded ephemeral session cache. Synthetic cache and loopback TLS fixtures added; new CI pending. No runtime online lookup, persistent lyric storage or new runtime dependency. Previous SYLT and LRCLIB parser CI 15/15 passed.

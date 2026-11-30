@@ -777,13 +777,25 @@ MP3-13 experimental native Now Playing:
   configurable. Put song.lrc or song.txt beside song.mp3 (same stem).
   Optional TagLib supports MPEG ID3v2 USLT and SYLT with absolute
   millisecond timestamps, as well as generic textual lyrics properties.
-  Ambiguous frames and MPEG-frame-count timestamps are not selected. Channel +/- scrolls
-  LRCLIB is not available in the playback UI yet. Experimental provider
-  transport and bounded, temporary in-memory caching are under development
-  and tested separately in CI; no live lookup or persistent lyric cache.
-  plain text; timed text follows the current player position. No online
-  lookup, tag writes or background lyrics search while the view is
-  hidden. Lyrics wrap to the available font width; channel keys scroll
+  Ambiguous frames and MPEG-frame-count timestamps are not selected.
+  Channel +/- scrolls plain text; timed text follows the current player
+  position. No tag writes or background lyrics search while the view is
+  hidden.
+  Experimental online fallback (WITH_MUSIC_ONLINE_METADATA=1 only):
+  Setup -> Plugins -> mp3 -> Online lyrics (LRCLIB), OnlineLyrics=0
+  by default. LyricsEnabled and the master OnlineEnabled must also be on.
+  No cover-cache path is required for lyrics. All local sources, including
+  plain text, take precedence. Only when the lyrics view is open and local
+  text is unavailable may the worker send catalog title, artist, album and
+  decoder duration to lrclib.net over HTTPS. No filesystem path, library
+  ID or bulk library upload; provider can see IP address and signature.
+  The OSD identifies LRCLIB results. A private RAM cache (max eight,
+  30 min positive/5 min confirmed missing) is cleared on session end or
+  opt-out. No persistent cache, no automatic retries or lyrics export.
+  Rights to third-party lyrics remain subject to applicable permissions;
+  no general rights clearance is claimed. Previous transport CI passed;
+  this native integration and physical display remain experimental.
+  Lyrics wrap to the available font width; channel keys scroll
   plain-text visual rows. Very long timed cues can exceed the viewport.
   Default replay view (DefaultReplayView
   0=Now Playing, 1=lyrics, 2=cover) and RememberReplayView (default off)
