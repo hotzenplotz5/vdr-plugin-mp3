@@ -1719,8 +1719,8 @@ public:
   void Refresh(bool display=true){
     const auto next=actions.worker->Revision();
     if(initialized&&revision==next)return;
-    revision=next;initialized=true;
     const auto view=actions.worker->View();
+    revision=view.revision;initialized=true;
     using State=mp3library::Worker::State;
     Clear();choices.clear();canRemove=false;
     const bool ours=view.trackId==trackId;
@@ -2783,7 +2783,7 @@ void cPluginMp3::ApplyOnlineSettings()
   libraryPreview.ConfigureAssignments(libraryDb,assignments);
   serviceArtwork.ConfigureAssignments(libraryDb,assignments);
   ConfigureReplayAssignments(libraryDb,assignments);
-  if(!enabled)identificationWorker.Cancel();
+  if(!enabled)identificationWorker.Invalidate();
 #endif
 }
 bool cPluginMp3::ClearOnlineCovers()

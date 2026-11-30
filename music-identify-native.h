@@ -123,6 +123,7 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
 // snapshots only, not a database handle or a provider transport.
 struct NativeIdentificationView {
   sqlite3_int64 trackId=0;
+  std::uint64_t revision=0;
   Worker::Snapshot state;
   IdentificationResult result;
 };
@@ -130,6 +131,8 @@ class NativeIdentificationWorker {
   mutable std::mutex mutex;
   sqlite3_int64 trackId=0;
   IdentificationResult result;
+  Worker::Snapshot published;
+  bool invalidated=false;
   std::atomic<std::uint64_t> revision{0};
   std::atomic<bool> running{false};
   Worker worker;
@@ -144,7 +147,7 @@ public:
       std::lock_guard<std::mutex> lock(mutex);
       if(!selection.empty()||remove){
         if(trackId!=id||revision.load()!=expectedRevision||
-           worker.Status().state!=Worker::State::Complete)return false;
+           published.state!=Worker::State::Complete||invalidated)return false;
         if(remove){
           if(result.evidence.empty()||result.assignment.releaseMbid.empty()||
              (result.status!=IdentificationStatus::Cached&&result.status!=IdentificationStatus::Matched&&
@@ -153,33 +156,52 @@ public:
              [&](const AlbumMatchCandidate &c){return c.releaseMbid==selection;}))return false;
         previous=result;
       }
-      trackId=id;result=IdentificationResult();
+      trackId=id;result=IdentificationResult();invalidated=false;
     }
     return worker.Start([this,catalog,assignments,sources,id,review,selection,previous,refresh,remove](const std::atomic<bool> &cancel){
       IdentificationResult value;
       auto state=NativeIdentifyAlbum(catalog,assignments,sources,id,cancel,&value,review,selection,&previous,refresh,remove);
       {
         std::lock_guard<std::mutex> lock(mutex);
-        result=std::move(value);
+        if(!invalidated)result=std::move(value);
       }
       return state;
     },[this](const Worker::Snapshot &state){
-      running.store(state.state==Worker::State::Running);
+      std::lock_guard<std::mutex> lock(mutex);
+      published=state;
+      if(invalidated){
+        result=IdentificationResult();
+        if(state.state!=Worker::State::Running){
+          published.state=Worker::State::Cancelled;
+          published.detail="cancelled";
+        }
+      }
       revision.fetch_add(1);
+      running.store(state.state==Worker::State::Running);
     });
   }
   bool Running() const{return running.load();}
   std::uint64_t Revision() const{return revision.load();}
-  Worker::Snapshot Status() const{return worker.Status();}
+  Worker::Snapshot Status() const{
+    std::lock_guard<std::mutex> lock(mutex);return published;
+  }
   NativeIdentificationView View() const{
     NativeIdentificationView view;
-    view.state=worker.Status();
     std::lock_guard<std::mutex> lock(mutex);
-    view.trackId=trackId;
-    if(view.state.state==Worker::State::Complete)view.result=result;
+    view.state=published;view.trackId=trackId;view.revision=revision.load();
+    if(view.state.state==Worker::State::Complete&&!invalidated)view.result=result;
     return view;
   }
   void Cancel(){worker.Cancel();}
+  // Runtime opt-out invalidates even completed candidate snapshots. An
+  // outstanding worker still owns its slot until it actually terminates.
+  void Invalidate(){
+    worker.Cancel();
+    std::lock_guard<std::mutex> lock(mutex);
+    invalidated=true;trackId=0;result=IdentificationResult();
+    if(!running.load())published=Worker::Snapshot();
+    revision.fetch_add(1);
+  }
   void Stop(){worker.Stop();}
 };
 }

@@ -392,6 +392,37 @@ with log_path.open("w") as log:
                 assert brainz_fixture.requests==["search",ORIGINAL,ALTERNATIVE],brainz_fixture.requests
                 assert not brainz_fixture.errors,brainz_fixture.errors
                 print("NATIVE_ONLINE_MANUAL_SELECTION=PASS",flush=True)
+                # Hold an actual TLS response while a review is in flight.
+                # Disabling online must invalidate its OSD revision, preserve
+                # the manual assignment and prevent new provider operations.
+                ok("PLUG mp3 MAIN",250)
+                wait("cancel root",lambda:osd("MP3","Music library"))
+                ok("HITK Ok",250)
+                wait("cancel library",lambda:osd("Music library","Artists"))
+                for _ in range(3): ok("HITK Down",250)
+                wait("cancel all tracks",lambda:osd("Music library","All tracks"))
+                ok("HITK Ok",250)
+                wait("cancel tracks",lambda:osd("All tracks","Part 1"))
+                ok("HITK Ok",250)
+                wait("cancel detail",lambda:osd("Track details","Part 1"))
+                ok("HITK 0",250)
+                wait("cancel online menu",lambda:osd("Online album information","Album identification complete"))
+                brainz_fixture.hold.set()
+                ok("HITK Green",250)
+                wait("provider entered",brainz_fixture.entered.is_set)
+                wait("review running",lambda:osd("Online album information","Album identification running"))
+                assert ok("PLUG mp3 LIBONLINE OFF")=="disabled"
+                assert command(f"PLUG mp3 LIBIDENTIFY {first}")[0]==550
+                brainz_fixture.release.set()
+                assert ok("PLUG mp3 LIBONLINE ON")=="enabled"
+                wait("invalidated review cancelled",lambda:ok("PLUG mp3 LIBIDENTSTATUS").startswith("cancelled:"))
+                wait("invalidated OSD",lambda:osd("Online album information","Identify this album online"))
+                assert ALTERNATIVE not in ok("PLUG mp3testoutput OSDROWS")
+                with sqlite3.connect(assignment_db) as db:
+                    assert db.execute("SELECT mbid,kind FROM album_assignment_v1").fetchone()==(ALTERNATIVE,2)
+                assert brainz_fixture.requests==["search",ORIGINAL,ALTERNATIVE,"search"],brainz_fixture.requests
+                for _ in range(5): ok("HITK Back",250)
+                print("NATIVE_ONLINE_CANCEL_DISABLE=PASS",flush=True)
             if args.cached_online_cover:
                 cached,_=async_request(f"MP3ART {second}","MP3ARTRESULT")
                 assert cached[2]>24 and cached[3]==512 and 0<cached[4]<=512,cached

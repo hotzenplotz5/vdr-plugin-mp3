@@ -21,6 +21,9 @@ class BrainzFixture:
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.requests = []
         self.errors = []
+        self.hold = threading.Event()
+        self.entered = threading.Event()
+        self.release = threading.Event()
         fixture = self
 
         def release(mbid):
@@ -56,12 +59,21 @@ class BrainzFixture:
                     fixture.errors.append(self.path)
                     self.send_error(400)
                     return
+                if fixture.hold.is_set():
+                    fixture.entered.set()
+                    if not fixture.release.wait(12):
+                        fixture.errors.append("fixture hold timed out")
+                    fixture.hold.clear()
                 body = json.dumps(data).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(body)
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
+                    # libcurl may have cooperatively cancelled this request.
+                    pass
 
             def log_message(self, *_args):
                 pass
@@ -76,6 +88,7 @@ class BrainzFixture:
                     "MP3_TEST_BRAINZ_PORT": str(self.server.server_port)}
 
     def close(self):
+        self.release.set()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join()
