@@ -686,7 +686,10 @@ The optional catalog and online cover/identification features are
 compiled into the updated development Debian package, but remain
 inactive without their respective explicit CLI paths. Both existing
 binary package names remain unchanged. New package builds and native
-installed-target verification are pending; see PACKAGING.md.
+installed-target verification are pending; see PACKAGING.md. Package
+CI now checks all three opt-in SQLite files survive reinstall and uses
+the local TLS/CAA fixture against installed target binaries. No online
+state is created or activated by package scripts.
 The yaVDR packaging template is pinned in packaging/prepare-debian.py;
 the generated source is self-contained. See PACKAGING.md for source
 preparation, target ABI checks, artifacts and publication status.

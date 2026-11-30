@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MP3-11 package archive recovery and installed online acceptance
+
+- [ca4960c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ca4960c693f9f994fce01a05f56ca7d599ce370b): recommend ca-certificates for optional HTTPS; preserve all three nonempty SQLite test files byte-for-byte across reinstall; use existing full enriched local TLS/CAA native regression against installed target binaries, not just cover-only mode. Installed package results pending.
+- [4561bb4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4561bb4134b2675728d91f78f02ecbf1c8b552e4): disposable package job HTTPS bootstrap with read-only runner CA bundle, then native container CA store; signed kernel.org Ubuntu archive mirror fallback on failed index refresh, same suites/components/keyring. Increase package job timeout to 45 minutes for connection recovery and extended native tests. Runs 46421691740 and 46421931357 each 0/4 due to archive connectivity before compilation. New build pending; no claim that mirror workaround succeeded.
+
 - 2026-11-30 — [20d91c6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/20d91c6651f10131f9f06c0688b4dbca92292f72): bounded apt connection retry/timeout configuration and strict index-refresh errors in disposable package jobs. Run 46421467336 failed all four jobs before checkout/build because official Ubuntu archives were unreachable over HTTP; no package compatibility result. Extended native workload requested on 4fb0997 (run 46421691312), result pending.
 
 ### 2026-11-30 — MP3-9/10 verified combined workload and package refresh

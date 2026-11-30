@@ -83,13 +83,26 @@ package installation. In both Seahawk target containers, compile only
 the existing test output device against installed vdr-dev and exercise
 the installed binary as vdr in isolated temporary directories: classic
 disabled-library PCM, catalog and service operations, preseeded offline
-CAA cache, controlled scan stall, unavailable-source recovery, schema v6
-and SQLite integrity. FFmpeg is installed explicitly for the test only.
-No actual provider call, production service start or physical playback.
+CAA cache and local TLS MusicBrainz review, cancellation and restart,
+controlled scan stall, unavailable-source recovery, schema v6 and SQLite
+integrity. FFmpeg and OpenSSL are installed explicitly for the test.
+Reinstall checks byte-for-byte preservation of nonempty test SQLite
+files at all three documented state paths; no package script activates
+the catalog or online services. ca-certificates is recommended for
+optional provider TLS. No actual provider call, production service start
+or physical playback.
 Results pending. Run 46421467336 failed all four jobs at the initial
 Ubuntu archive index refresh before checkout or compilation. The follow-up
 20d91c6 configures bounded apt retries and fails explicitly on incomplete
 index downloads, without altering archive signature verification.
+Retry run 46421931357 also failed all four jobs at the archive connection
+stage. 4561bb4 switches only the disposable container's Ubuntu archive
+URIs to HTTPS, using the hosted runner's read-only certificate bundle
+for initial CA installation, then the container's installed trust store.
+On failed initial index refresh it falls back to the signed Ubuntu
+mirror at mirrors.edge.kernel.org; target series, pockets, components
+and Signed-By are unchanged. Neither TLS nor archive signatures are
+disabled. Reachability/build results remain unverified.
 
 ## Launchpad preparation
 
