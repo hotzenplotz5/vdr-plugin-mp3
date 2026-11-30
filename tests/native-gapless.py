@@ -841,9 +841,36 @@ if args.cached_enriched_cover:
             # Close the first menu while the provider is held, then explicitly
             # observe the other album menu and cancel on the owning album.
             open_album(1)
-            restart_fixture.hold.set()
+            # Verify the fixture's selected album and source evidence before
+            # involving the provider. Report terminal worker state instead of
+            # silently waiting for a request that was rejected locally.
+            with sqlite3.connect(work/"music.db") as db:
+                rows=db.execute("SELECT id,path,album,artist,album_artist,disc,track,fingerprint FROM tracks ORDER BY path").fetchall()
+            print("NATIVE_ONLINE_RESCAN_ROWS",rows,flush=True)
+            assert [row[0] for row in rows[:2]]==[first,second],rows
+            assert all(row[2]=="Continuous" and (row[4] or row[3])=="CI" for row in rows[:2]),rows
+            for row in rows:
+                st=(audio/row[1]).stat()
+                suffix=f"|{st.st_dev}:{st.st_ino}:{st.st_size}:{st.st_mtime_ns//10**9}:{st.st_mtime_ns%10**9}:{st.st_ctime_ns//10**9}:{st.st_ctime_ns%10**9}"
+                assert row[7].endswith(suffix),(row,suffix)
+            restart_fixture.arm_hold()
             ok("HITK Green",250)
-            wait("second provider request entered",restart_fixture.entered.is_set)
+            def provider_entered():
+                status=ok("PLUG mp3 LIBIDENTSTATUS")
+                if restart_fixture.entered.is_set(): return True
+                assert not restart_fixture.errors,(status,restart_fixture.errors)
+                # Allow the initial remote-key dispatch, but do not hide a
+                # new terminal failure behind a generic TLS timeout.
+                if status!="failed: album files changed; rescan required":
+                    assert not status.startswith(("failed:","complete:","cancelled:")),(status,ok("PLUG mp3testoutput OSDROWS"),restart_fixture.requests)
+                return False
+            try:
+                wait("second provider request entered",provider_entered,5)
+            except AssertionError:
+                print("NATIVE_ONLINE_REVIEW_DIAGNOSTIC",ok("PLUG mp3 LIBIDENTSTATUS"),
+                      ok("PLUG mp3testoutput OSD"),ok("PLUG mp3testoutput OSDROWS"),
+                      ok("PLUG mp3testoutput OSDMESSAGE"),restart_fixture.requests,restart_fixture.errors,flush=True)
+                raise
             wait("own job running",lambda:osd("Online album information","Album identification running"))
             ok("HITK Back",250)
             wait("left running job",lambda:osd("Track details","Part 1"))
@@ -871,6 +898,7 @@ if args.cached_enriched_cover:
             ok("HITK Yellow",250)
             wait("native yellow cancellation",lambda:ok("PLUG mp3 LIBIDENTSTATUS").startswith("cancelled:"))
             restart_fixture.release.set()
+            wait("cancelled TLS handler finished",restart_fixture.finished.is_set)
             assert restart_fixture.requests==["search",ORIGINAL,ALTERNATIVE,"search"],restart_fixture.requests
             for _ in range(5): ok("HITK Back",250)
             wait("menu closed before tagged request",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
@@ -896,11 +924,9 @@ if args.cached_enriched_cover:
                 ok("PLUG mp3 LIBSCAN FULL")
                 wait("concurrent scanner entered",entered.exists)
                 assert ok("PLUG mp3 LIBSTATUS").startswith("running:")
-                restart_fixture.entered.clear()
-                restart_fixture.release.clear()
-                restart_fixture.hold.set()
+                restart_fixture.arm_hold()
                 ok(f"PLUG mp3 LIBIDENTREFRESH {other_id}")
-                wait("concurrent TLS lookup entered",restart_fixture.entered.is_set)
+                wait("concurrent TLS lookup entered",provider_entered,5)
                 assert ok("PLUG mp3 LIBIDENTSTATUS").startswith("running:")
                 ok("PLUG mp3testoutput DELAY 20")
                 ok("PLUG mp3testoutput PCMCAPTURE 0")

@@ -5,6 +5,7 @@ import json
 import ssl
 import subprocess
 import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 ORIGINAL = "76df3287-6cda-33eb-8e9a-044b5e15ffdd"
@@ -24,6 +25,8 @@ class BrainzFixture:
         self.hold = threading.Event()
         self.entered = threading.Event()
         self.release = threading.Event()
+        self.finished = threading.Event()
+        self.last_request = 0.0
         fixture = self
 
         def release(mbid):
@@ -40,6 +43,7 @@ class BrainzFixture:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
+                fixture.last_request = time.monotonic()
                 parsed = urlsplit(self.path)
                 params = parse_qs(parsed.query)
                 base = "/ws/2/release/"
@@ -59,21 +63,25 @@ class BrainzFixture:
                     fixture.errors.append(self.path)
                     self.send_error(400)
                     return
-                if fixture.hold.is_set():
+                held = fixture.hold.is_set()
+                if held:
                     fixture.entered.set()
                     if not fixture.release.wait(12):
                         fixture.errors.append("fixture hold timed out")
                     fixture.hold.clear()
                 body = json.dumps(data).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
                 try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
                     self.wfile.write(body)
                 except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
                     # libcurl may have cooperatively cancelled this request.
                     pass
+                finally:
+                    if held:
+                        fixture.finished.set()
 
             def log_message(self, *_args):
                 pass
@@ -86,6 +94,18 @@ class BrainzFixture:
         self.thread.start()
         self.env = {"MP3_TEST_BRAINZ_CA": str(cert.resolve()),
                     "MP3_TEST_BRAINZ_PORT": str(self.server.server_port)}
+
+    def arm_hold(self):
+        # Test-only pacing: separate intentional operations by more than the
+        # production one-second rate slot. Never retry a provider request.
+        remaining = 1.2 - (time.monotonic() - self.last_request)
+        if remaining > 0:
+            time.sleep(remaining)
+        assert not self.hold.is_set(), "previous held request not released"
+        self.entered.clear()
+        self.finished.clear()
+        self.release.clear()
+        self.hold.set()
 
     def close(self):
         self.release.set()
