@@ -166,6 +166,8 @@ jobs:
           "$RUNNER_TEMP/music-events-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-lyrics-test.c -o "$RUNNER_TEMP/music-lyrics-test"
           "$RUNNER_TEMP/music-lyrics-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-lyrics-lrclib-test.c $(pkg-config --cflags --libs json-c) -o "$RUNNER_TEMP/music-lyrics-lrclib-test"
+          "$RUNNER_TEMP/music-lyrics-lrclib-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-lyrics-worker-test.c -o "$RUNNER_TEMP/music-lyrics-worker-test"
           "$RUNNER_TEMP/music-lyrics-worker-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread -DHAVE_MUSIC_TAGLIB music-lyrics-worker-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-lyrics-worker-tags-test"
