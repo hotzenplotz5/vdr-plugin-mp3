@@ -116,7 +116,7 @@ if args.cached_online_cover:
         with sqlite3.connect(cover_cache) as db:
             db.execute("INSERT INTO caa_front500_v1 VALUES(?,?,?,?)",
                        (ALTERNATIVE,alternate_cover.read_bytes(),int(time.time())+86400,int(time.time())))
-stall_env={}
+stall_env={"MP3_TEST_REPLAY_OSD":"1"} if args.mode=="modern-info" else {}
 if args.io_stall_shim:
     arm, fifo, entered=(work.resolve()/name for name in ("io-arm","io-fifo","io-entered"))
     os.mkfifo(fifo,0o600)
@@ -265,16 +265,22 @@ with log_path.open("w") as log:
             wait("left cover delivered",lambda:still()[0]>=1 and still()[2:]==(1920,1080)
                  and ok("PLUG mp3testoutput STILLPES")=="1")
             left=still()
+            def panel():
+                return ok("PLUG mp3testoutput REPLAYOSD")
+            wait("truecolor transparent Now Playing",lambda:panel().startswith("32 1|") and "Part 1" in panel() and "Continuous" in panel())
             ok("HITK Info",250)  # Now Playing -> lyrics (same artwork)
-            time.sleep(0.35)
+            wait("lyrics rendered in real OSD",lambda:"First fixture" in panel() or "Second fixture" in panel())
+            assert panel().startswith("32 1|")
             ok("HITK Info",250)  # lyrics -> centered cover
             wait("Info centered cover",lambda:still()[0]>left[0] and still()[1]!=left[1])
             centered=still()
+            wait("cover view closes panel",lambda:panel()=="0 0")
             ok("HITK Info",250)  # centered -> Now Playing
             wait("Info restored left cover",lambda:still()[0]>centered[0] and still()[1]==left[1])
+            wait("Now Playing panel restored",lambda:panel().startswith("32 1|") and "Continuous" in panel() and "fixture" not in panel())
             ok("PLUG mp3testoutput MP3CMD 3 0")
             wait("stopped",lambda:command("PLUG mp3 CURR")[0]==550)
-            print("native VDR Info dispatch cycles modern and centered artwork PASS",flush=True)
+            print("native VDR Info dispatch, truecolor transparent panel, lyrics and centered artwork PASS",flush=True)
         elif args.mode=="mixed-soak":
             # Use two real lossless files. Large synthetic catalog paging is
             # covered independently by large-osd; never play fake paths.

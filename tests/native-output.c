@@ -10,6 +10,8 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <map>
+#include <vdr/osd.h>
 #include <sstream>
 #include <functional>
 #include <memory>
@@ -34,9 +36,70 @@ static long long boundaryGapUs=-1;
 static unsigned capturePeak=0,captureClipped=0;
 static std::chrono::steady_clock::time_point lastPacket;
 
+// Optional memory-backed OSD for the modern replay regression. Unlike the
+// default dummy provider it executes VDR's real bitmap/pixmap drawing.
+// Expose only synthetic fixture text and drawing properties to the test.
+static std::mutex replayOsdMutex;
+static std::map<int,std::string> replayOsdText;
+static int replayOsdDepth=0;
+static bool replayOsdTransparent=false;
+class cTestReplayOsd : public cOsd {
+  bool panel=false;
+public:
+  cTestReplayOsd(int x,int y,uint level):cOsd(x,y,level){}
+  ~cTestReplayOsd() override {
+    if(panel) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      replayOsdDepth=0;replayOsdTransparent=false;replayOsdText.clear();
+    }
+  }
+  eOsdError SetAreas(const tArea *areas,int n) override {
+    const auto result=cOsd::SetAreas(areas,n);
+    if(result==oeOk && n==1 && Left()>=900 && areas[0].Width()>=160 && areas[0].Height()>=120) {
+      panel=true;
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      replayOsdDepth=areas[0].bpp;replayOsdTransparent=false;replayOsdText.clear();
+    }
+    return result;
+  }
+  void DrawRectangle(int x1,int y1,int x2,int y2,tColor color) override {
+    cOsd::DrawRectangle(x1,y1,x2,y2,color);
+    if(panel && x1==0 && x2>=Width()-1) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      if(y1==0 && y2>=Height()-1)replayOsdTransparent=color==clrTransparent;
+      for(auto i=replayOsdText.begin();i!=replayOsdText.end();) {
+        if(i->first>=y1 && i->first<=y2)i=replayOsdText.erase(i);else ++i;
+      }
+    }
+  }
+  void DrawText(int x,int y,const char *s,tColor fg,tColor bg,const cFont *font,
+                int width=0,int height=0,int align=taDefault) override {
+    cOsd::DrawText(x,y,s,fg,bg,font,width,height,align);
+    if(panel && s) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      replayOsdText[y]=s;
+    }
+  }
+  void Flush() override {
+    if(IsTrueColor()){
+      LOCK_PIXMAPS;
+      while(cPixmap *pix=RenderPixmaps())DestroyPixmap(pix);
+    }
+  }
+};
+class cTestReplayProvider : public cOsdProvider {
+protected:
+  cOsd *CreateOsd(int x,int y,uint level) override {return new cTestReplayOsd(x,y,level);}
+  bool ProvidesTrueColor() override {return true;}
+};
+
 class cTestAudioDevice : public cDevice {
 public:
   bool HasDecoder(void) const override { return true; }
+  void GetOsdSize(int &w,int &h,double &aspect) override {
+    if(getenv("MP3_TEST_REPLAY_OSD")){w=1920;h=1080;aspect=1.0;}
+    else cDevice::GetOsdSize(w,h,aspect);
+  }
   bool SetPlayMode(ePlayMode) override { return true; }
   bool Poll(cPoller &,int) override { return true; }
   bool Flush(int) override { return true; }
@@ -195,6 +258,7 @@ public:
   const char *Description(void) override { return "CI audio sink, not a real output plugin"; }
   bool Initialize(void) override {
     new cTestAudioDevice; // owned by VDR's device registry
+    if(getenv("MP3_TEST_REPLAY_OSD"))new cTestReplayProvider; // owned by VDR
     return true;
   }
   void MainThreadHook() override {
@@ -439,6 +503,12 @@ public:
         result+=std::to_string(e.kind)+","+std::to_string(e.state.mode)+","+std::to_string(e.state.trackId)+","+std::to_string(e.state.positionMs)+","+std::to_string(e.state.scan);
       }
       return cString::sprintf("%d %d %d|%s",eventThreadOk,sequenceOk,reentrantOk,result.c_str());
+    }
+    if(!strcasecmp(command,"REPLAYOSD")) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      std::string value=std::to_string(replayOsdDepth)+" "+(replayOsdTransparent?"1":"0");
+      for(const auto &row:replayOsdText)value+="|"+row.second;
+      return cString(value.c_str());
     }
     if(!strcasecmp(command,"OSD")) return status.Snapshot();
     if(!strcasecmp(command,"OSDMESSAGE")) return status.Message();
