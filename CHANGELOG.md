@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MP3-9/10 decoder lifecycle baseline
+
+- [502b23a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/502b23a2dc6a58def50696968c53d45d467d8eea): extend the existing native job with a test-only libsndfile preload holding one real read or next-track open at the API boundary in a FIFO. Check catalog query, pause/resume during held first read, sample-exact recovery, stop and queue replacement with held speculative open, and VDR shutdown after controlled release. Native CI pending; no production decoder change or new mandatory gate. Release before legacy cancellation deadline; not evidence of permanently blocked I/O safety.
+
 ### 2026-11-30 — MB-7 automated acceptance complete
 
 - Verified [73cfd71](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/73cfd712c6d0bd2cfba9cd246dca8a0eec4ecde6) and preceding 3b40c24, 6c6cbec, ccfce0a: 60/60 CI jobs successful, exact native and catalog PASS markers recorded in ROADMAP. Native positive-cache restart, cross-album cancellation, simultaneous scan/playback/refresh and artwork invalidation verified. Public-provider smoke and physical field acceptance remain outstanding. Start existing MP3-9/10 stability/performance follow-up; no release.
