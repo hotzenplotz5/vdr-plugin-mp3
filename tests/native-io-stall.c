@@ -65,11 +65,16 @@ CURLcode curl_easy_perform(CURL *handle)
     const char *port=getenv("MP3_TEST_BRAINZ_PORT");
     char *url=NULL;
     const char prefix[]="https://musicbrainz.org/ws/2/release/";
+    const char coverprefix[]="https://coverartarchive.org/release/";
     if (!ca || !port || !*port || strspn(port,"0123456789")!=strlen(port) ||
-        curl_easy_getinfo(handle,CURLINFO_EFFECTIVE_URL,&url)!=CURLE_OK ||
-        !url || strncmp(url,prefix,sizeof(prefix)-1)!=0) _exit(96);
+        curl_easy_getinfo(handle,CURLINFO_EFFECTIVE_URL,&url)!=CURLE_OK || !url) _exit(96);
+    const char *host=NULL;
+    if (strncmp(url,prefix,sizeof(prefix)-1)==0) host="musicbrainz.org";
+    else if (getenv("MP3_TEST_CAA_HTTP") && strncmp(url,coverprefix,sizeof(coverprefix)-1)==0)
+        host="coverartarchive.org";
+    if (!host) _exit(96);
     char target[128];
-    if (snprintf(target,sizeof(target),"musicbrainz.org:443:127.0.0.1:%s",port)>=(int)sizeof(target)) _exit(96);
+    if (snprintf(target,sizeof(target),"%s:443:127.0.0.1:%s",host,port)>=(int)sizeof(target)) _exit(96);
     struct curl_slist *routes=curl_slist_append(NULL,target);
     if (!routes || curl_easy_setopt(handle,CURLOPT_CONNECT_TO,routes)!=CURLE_OK ||
         curl_easy_setopt(handle,CURLOPT_CAINFO,ca)!=CURLE_OK ||
