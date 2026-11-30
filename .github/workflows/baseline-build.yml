@@ -170,6 +170,8 @@ jobs:
           "$RUNNER_TEMP/music-lyrics-worker-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread -DHAVE_MUSIC_TAGLIB music-lyrics-worker-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-lyrics-worker-tags-test"
           "$RUNNER_TEMP/music-lyrics-worker-tags-test"
+          ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=431 -t 1 -c:a flac -metadata $'SYNCEDLYRICS=[00:01.00]First\n[00:02.30]Second' "$RUNNER_TEMP/lyrics-tagged.flac"
+          "$RUNNER_TEMP/music-lyrics-worker-tags-test" "$RUNNER_TEMP" lyrics-tagged.flac
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-mp3-gapless-test.c -o "$RUNNER_TEMP/music-mp3-gapless-test"
           ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=431:sample_rate=48000 -t 2.001 -ac 2 -c:a libmp3lame "$RUNNER_TEMP/gapless-fixture.mp3"
           "$RUNNER_TEMP/music-mp3-gapless-test" "$RUNNER_TEMP/gapless-fixture.mp3"

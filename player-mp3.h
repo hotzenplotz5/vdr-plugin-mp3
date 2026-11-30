@@ -23,6 +23,7 @@
 #define ___DVB_MP3_H
 
 #include <atomic>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <thread>

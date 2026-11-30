@@ -91,8 +91,8 @@ APIVERSION := $(shell sed -ne '/define APIVERSION/ s/^.*"\(.*\)".*$$/\1/p' $(VDR
 ifeq ($(strip $(APIVERSION)),)
    APIVERSION = $(VDRVERSION)
 endif
-VDRVERSNUM := $(shell sed -ne '/define VDRVERSNUM/ s/^.[a-zA-Z ]*\([0-9]*\) .*$$/\1/p' $(VDRINCDIR)/config.h)
-APIVERSNUM := $(shell sed -ne '/define APIVERSNUM/ s/^.[a-zA-Z ]*\([0-9]*\) .*$$/\1/p' $(VDRINCDIR)/config.h)
+VDRVERSNUM := $(shell awk '$$1 == "#define" && $$2 == "VDRVERSNUM" { print $$3; exit }' $(VDRINCDIR)/config.h)
+APIVERSNUM := $(shell awk '$$1 == "#define" && $$2 == "APIVERSNUM" { print $$3; exit }' $(VDRINCDIR)/config.h)
 ifeq ($(strip $(APIVERSNUM)),)
    APIVERSNUM = $(VDRVERSNUM)
 endif
