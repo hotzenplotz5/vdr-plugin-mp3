@@ -116,11 +116,12 @@ if args.io_stall_shim:
                "MP3_TEST_IO_ARM":str(arm),"MP3_TEST_IO_FIFO":str(fifo),
                "MP3_TEST_IO_ENTERED":str(entered)}
 if args.decoder_stall_shim:
-    read_arm,open_arm,decoder_fifo,decoder_entered,decoder_returned=(work.resolve()/name for name in
-        ("decoder-read-arm","decoder-open-arm","decoder-fifo","decoder-entered","decoder-returned"))
+    read_arm,open_arm,seek_arm,decoder_fifo,decoder_entered,decoder_returned=(work.resolve()/name for name in
+        ("decoder-read-arm","decoder-open-arm","decoder-seek-arm","decoder-fifo","decoder-entered","decoder-returned"))
     os.mkfifo(decoder_fifo,0o600)
     stall_env={"LD_PRELOAD":str(args.decoder_stall_shim.resolve()),
                "MP3_TEST_DECODER_READ_ARM":str(read_arm),"MP3_TEST_DECODER_OPEN_ARM":str(open_arm),
+               "MP3_TEST_DECODER_SEEK_ARM":str(seek_arm),
                "MP3_TEST_DECODER_FIFO":str(decoder_fifo),"MP3_TEST_DECODER_ENTERED":str(decoder_entered),
                "MP3_TEST_DECODER_RETURNED":str(decoder_returned)}
 if args.cached_online_cover:
@@ -200,8 +201,9 @@ with log_path.open("w") as log:
                 wait(request,lambda:ok("PLUG mp3testoutput "+result).startswith(str(rid)+" "))
                 fields=list(map(int,ok("PLUG mp3testoutput "+result).split("|",1)[0].split()))
                 assert fields[:2]==[rid,0] and fields[-1]==count,(request,fields)
-            def control(action):
-                assert ok(f"PLUG mp3testoutput MP3CMD {action} 0")=="0"
+            def control(action,value=0):
+                result=ok(f"PLUG mp3testoutput MP3CMD {action} {value}")
+                assert result=="0",(action,value,result)
             def state():
                 return list(map(int,ok("PLUG mp3testoutput MP3STATE").split("|",1)[0].split()))
             def arm_stall(path):
@@ -241,6 +243,35 @@ with log_path.open("w") as log:
                 first_hash=((first_hash^byte)*1099511628211)&((1<<64)-1)
             assert count==output_counts[0]*4 and actual==first_hash,(count,actual,first_hash)
             print("NATIVE_DECODER_READ_STALL=PASS",flush=True)
+
+            # A seek beyond the buffered data must not wait indefinitely
+            # for an outstanding read or discard already decoded PCM.
+            fd=arm_stall(seek_arm)
+            try:
+                ok("PLUG mp3testoutput PCMCAPTURE 0")
+                submit(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
+                wait("later read held for seek",decoder_entered.exists)
+                wait("PCM before stalled seek",lambda:capture()[0]>10000)
+                before_clear=int(ok("PLUG mp3testoutput CLEARS"))
+                before_events=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)[1]
+                start=time.monotonic()
+                control(6,-1)
+                control(2)
+                wait("pause following rejected seek",lambda:state()[0]==3)
+                assert not decoder_returned.exists()
+                assert int(ok("PLUG mp3testoutput CLEARS"))==before_clear
+                after_events=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)[1]
+                def seeks(raw):
+                    return [row for row in raw.split(";") if row.startswith("4,")]
+                assert seeks(before_events)==seeks(after_events),(before_events,after_events)
+                print(f"NATIVE_DECODER_SEEK_STALL pause_ms={(time.monotonic()-start)*1000:.1f}",flush=True)
+                control(1)
+                wait("resumed after rejected seek",lambda:state()[0]==2)
+            finally:
+                release_stall(fd,seek_arm)
+            wait("stalled seek recovery end",lambda:command("PLUG mp3 CURR")[0]==550,40)
+            assert capture()[:2]==(output_counts[0]*4,first_hash),capture()
+            print("NATIVE_DECODER_SEEK_STALL=PASS",flush=True)
 
             # The speculative next-track open is independent of the
             # currently decoding track. Stop invalidates that speculation,

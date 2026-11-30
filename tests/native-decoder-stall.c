@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <sndfile.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,6 +56,13 @@ sf_count_t sf_readf_int(SNDFILE *file,int *ptr,sf_count_t frames)
 {
     pthread_once(&resolve_once,resolve);
     int held=hold("MP3_TEST_DECODER_READ_ARM");
+    // Hold a later read so the player has already initialized its output
+    // rate and has valid queued audio. Only the test fixture uses this.
+    static atomic_uint seek_reads;
+    const char *seek_arm=getenv("MP3_TEST_DECODER_SEEK_ARM");
+    if(!held && seek_arm && access(seek_arm,F_OK)==0 &&
+       atomic_fetch_add(&seek_reads,1)==15)
+        held=hold("MP3_TEST_DECODER_SEEK_ARM");
     sf_count_t result=real_read(file,ptr,frames);
     if(held) {
         const char *returned=getenv("MP3_TEST_DECODER_RETURNED");
