@@ -66,12 +66,15 @@ CURLcode curl_easy_perform(CURL *handle)
     char *url=NULL;
     const char prefix[]="https://musicbrainz.org/ws/2/release/";
     const char coverprefix[]="https://coverartarchive.org/release/";
+    const char lyricprefix[]="https://lrclib.net/api/get?";
     if (!ca || !port || !*port || strspn(port,"0123456789")!=strlen(port) ||
         curl_easy_getinfo(handle,CURLINFO_EFFECTIVE_URL,&url)!=CURLE_OK || !url) _exit(96);
     const char *host=NULL;
     if (strncmp(url,prefix,sizeof(prefix)-1)==0) host="musicbrainz.org";
     else if (getenv("MP3_TEST_CAA_HTTP") && strncmp(url,coverprefix,sizeof(coverprefix)-1)==0)
         host="coverartarchive.org";
+    else if (getenv("MP3_TEST_LRCLIB_HTTP") && strncmp(url,lyricprefix,sizeof(lyricprefix)-1)==0)
+        host="lrclib.net";
     if (!host) _exit(96);
     char target[128];
     if (snprintf(target,sizeof(target),"%s:443:127.0.0.1:%s",host,port)>=(int)sizeof(target)) _exit(96);

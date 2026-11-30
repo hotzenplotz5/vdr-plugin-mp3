@@ -50,7 +50,7 @@ inline std::string SignatureUrl(const Signature &s) {
     "&artist_name="+UrlField(s.artist)+"&album_name="+UrlField(s.album)+
     "&duration="+std::to_string((s.durationMs+500)/1000);
 }
-enum class ProviderStatus { Found, Missing, Mismatch, Invalid, Retry };
+enum class ProviderStatus { Found, Missing, Mismatch, Invalid, Retry, Disabled, Cancelled, Busy };
 struct ProviderResult {
   ProviderStatus status=ProviderStatus::Invalid;
   std::int64_t id=0;
@@ -71,8 +71,7 @@ inline bool StringMember(json_object *obj,const char *name,std::string &out,std:
 inline ProviderResult ParseProvider(long http,const Signature &local,const std::string &body,bool preferTimed=true) {
   ProviderResult result;
   if(!ValidSignature(local))return result;
-  if(http==404){result.status=ProviderStatus::Missing;return result;}
-  if(http!=200){result.status=ProviderStatus::Retry;return result;}
+  if(http!=200 && http!=404){result.status=ProviderStatus::Retry;return result;}
   if(body.empty()||body.size()>MaxProviderBody)return result;
   std::unique_ptr<json_tokener,decltype(&json_tokener_free)> tok(json_tokener_new_ex(16),json_tokener_free);
   if(!tok)return result;
@@ -84,6 +83,13 @@ inline ProviderResult ParseProvider(long http,const Signature &local,const std::
   // Do not accept trailing non-whitespace content.
   if(body.find_first_not_of(" \t\r\n",json_tokener_get_parse_end(tok.get()))!=std::string::npos)return result;
   auto *root=obj.get();
+  if(http==404) {
+    std::string name;
+    auto *code=Member(root,"statusCode");
+    if(code && json_object_is_type(code,json_type_int) && json_object_get_int64(code)==404 &&
+       StringMember(root,"name",name,64) && name=="TrackNotFound")result.status=ProviderStatus::Missing;
+    return result;
+  }
   std::string title,artist,album;
   auto *id=Member(root,"id"),*duration=Member(root,"duration"),*instrumental=Member(root,"instrumental");
   if(!id || !json_object_is_type(id,json_type_int) || json_object_get_int64(id)<=0 ||

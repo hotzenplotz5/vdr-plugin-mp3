@@ -22,7 +22,8 @@ int main() {
   assert(SignatureUrl(other).empty());
   assert(ParseProvider(200,sig,body+"garbage").status==ProviderStatus::Invalid);
   assert(ParseProvider(200,sig,std::string(MaxProviderBody+1,' ')).status==ProviderStatus::Invalid);
-  assert(ParseProvider(404,sig,"").status==ProviderStatus::Missing);
+  assert(ParseProvider(404,sig,R"({"name":"TrackNotFound","statusCode":404})").status==ProviderStatus::Missing);
+  assert(ParseProvider(404,sig,"").status==ProviderStatus::Invalid);
   assert(ParseProvider(429,sig,body).status==ProviderStatus::Retry);
   assert(ParseProvider(503,sig,body).status==ProviderStatus::Retry);
   auto bad=prefix+R"("syncedLyrics":"[03:00.0]Outside duration","plainLyrics":null})";
