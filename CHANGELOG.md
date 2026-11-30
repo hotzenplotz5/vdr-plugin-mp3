@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — automatic missing covers
+
+- [e8d2081](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/e8d2081818fec065f41debdd3a61c06045b8a6da), [66d542a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/66d542a50840f70a5b97b22a0030fd653c6e763f): additional opt-in AutoCoverDownload for missing cover identification during native catalog playback. Reuse existing worker, file-evidence validation, exact album matcher, manual-assignment protection, rate limiter, enrichment and CAA cache. Bounded album cooldown; no automatic preview/search, scanner traffic or tag rewrite. Unit cooldown regression added; CI and live automatic download acceptance pending. High-resolution variants, local-cover quality upgrades and bulk scan enrichment remain open.
+- Physical acceptance: user built and installed fb4f21ae3768 against VDR 2.8.3 on yaVDR and confirmed that the previously missing cover is now visible on vaapivideo 1.10.1. Source JPEG 400x400, user reports pixelation. Baseline runs 46467525405 (4104b6b) and 46467643467 (fb4f21a) completed successfully.
+
 ### 2026-11-30 — replay key compiler warnings
 
 - [66d602d](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/66d602d6e73c9ee676cb7a3dc568ce8a31d764b3): dispatch combined VDR repeat-key codes as integers in MP3 and MPlayer replay controls, preserving all case values, flag semantics and existing actions. Removes enum-switch warning cause without suppressing diagnostics. Build validation pending.
