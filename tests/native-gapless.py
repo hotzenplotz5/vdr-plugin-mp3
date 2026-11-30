@@ -199,6 +199,58 @@ with log_path.open("w") as log:
             assert not (work/"music.db").exists()
             print("native disabled library service contract and classic PCM passed",flush=True)
         elif args.mode=="modern-info":
+            # Real native setup hierarchy and per-section commit/cancel.
+            def select(text):
+                for _ in range(30):
+                    if text in ok("PLUG mp3testoutput OSD").split("|",1)[1]:
+                        return
+                    ok("HITK Down",250)
+                    time.sleep(0.15)
+                raise AssertionError("setup selection: "+text)
+            def config_value(name):
+                for line in (config/"setup.conf").read_text().splitlines():
+                    key,sep,value=line.partition("=")
+                    if sep and key.strip()==name:return value.strip()
+                return None
+            ok("HITK Setup",250)
+            wait("VDR setup",lambda:ok("PLUG mp3testoutput OSD").startswith("Setup - VDR"))
+            select("Plugins")
+            ok("HITK Ok",250)
+            wait("plugin list",lambda:ok("PLUG mp3testoutput OSD").startswith("Setup - Plugins"))
+            select("mp3 (")
+            ok("HITK Ok",250)
+            wait("MP3 categories",lambda:"Playback ..." in ok("PLUG mp3testoutput OSD"))
+            for group in ("Playback","Display","Music library and navigation","Lyrics","Online services",
+                          "Classic playback","Advanced settings"):
+                assert group in ok("PLUG mp3testoutput OSDROWS"),group
+            ok("HITK Ok",250)
+            wait("playback setup",lambda:osd("Playback","Initial loop mode"))
+            select("Initial shuffle mode")
+            original=ok("PLUG mp3testoutput OSD").split("|",1)[1]
+            ok("HITK Right",250)
+            wait("changed draft",lambda:ok("PLUG mp3testoutput OSD").split("|",1)[1]!=original)
+            ok("HITK Back",250)
+            wait("categories after cancel",lambda:"Playback ..." in ok("PLUG mp3testoutput OSD"))
+            ok("HITK Ok",250)
+            wait("playback reopened",lambda:osd("Playback","Initial loop mode"))
+            select("Initial shuffle mode")
+            assert ok("PLUG mp3testoutput OSD").split("|",1)[1]==original
+            ok("HITK Right",250)
+            wait("new draft",lambda:ok("PLUG mp3testoutput OSD").split("|",1)[1]!=original)
+            ok("HITK Ok",250)
+            wait("categories after save",lambda:"Playback ..." in ok("PLUG mp3testoutput OSD"))
+            wait("saved shuffle value",lambda:config_value("mp3.InitShuffleMode")=="1")
+            ok("HITK Ok",250)
+            wait("playback reopened again",lambda:osd("Playback","Initial loop mode"))
+            select("Initial shuffle mode")
+            ok("HITK Left",250)
+            wait("restore draft",lambda:ok("PLUG mp3testoutput OSD").split("|",1)[1]==original)
+            ok("HITK Ok",250)
+            wait("restore original config",lambda:config_value("mp3.InitShuffleMode")=="0")
+            for _ in range(3):
+                ok("HITK Back",250)
+                time.sleep(0.15)
+            print("native categorized setup navigation, cancel, save and reopen PASS",flush=True)
             # Use real VDR key dispatch, not a direct call to ProcessKey.
             # Test sink verifies delivered still layouts; it is not a
             # physical OSD renderer. Slow the PCM sink for the key sequence.
