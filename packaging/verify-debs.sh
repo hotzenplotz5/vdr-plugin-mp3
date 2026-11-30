@@ -26,7 +26,7 @@ mplayerso=("$v"/usr/lib/vdr/plugins/libvdr-mplayer.so.*)
 [[ "${mp3so[0]##*.so.}" == "${mplayerso[0]##*.so.}" ]]
 readelf -d "${mp3so[0]}" | tee "$tmp/mp3-needed"
 readelf -d "${mplayerso[0]}" | tee "$tmp/mplayer-needed"
-for lib in libsqlite3 libtag libutf8proc; do
+for lib in libsqlite3 libtag libutf8proc libcurl libjson-c; do
     grep -q "NEEDED.*$lib" "$tmp/mp3-needed"
     if grep -q "NEEDED.*$lib" "$tmp/mplayer-needed"; then
         echo "Unexpected catalog dependency on MPlayer: $lib" >&2
@@ -49,6 +49,11 @@ grep -Fxq /etc/vdr/plugins/mp3sources.conf "$tmp/control/conffiles"
 sh -n "$tmp/control/postinst"
 if find "$m/var/lib/vdr-plugin-mp3" -type f | grep -q .; then
     echo "Unexpected state files in package" >&2
+    exit 1
+fi
+# No online paths are injected into the shipped VDR configuration.
+if grep -R -E -- '--online-(cover-cache|enrichment-db)=' "$m/etc/vdr"; then
+    echo "Unexpected default online opt-in" >&2
     exit 1
 fi
 echo "MP3_DEBIAN_PACKAGE_CONTENTS=PASS"

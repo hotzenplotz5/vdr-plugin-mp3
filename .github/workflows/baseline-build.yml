@@ -257,7 +257,7 @@ jobs:
           set -euo pipefail
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-mixed-soak" --mode mixed-soak
       - name: Optional extended native workload
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.long_native_soak }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.long_native_soak) || (github.event_name == 'push' && github.ref == 'refs/heads/master' && contains(github.event.head_commit.message, '[native-soak]')) }}
         continue-on-error: true
         run: |
           set -euo pipefail

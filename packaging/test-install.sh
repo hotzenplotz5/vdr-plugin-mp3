@@ -39,4 +39,12 @@ grep -E '^mplayer \(' /tmp/vdr-package-versions
 if [[ "${TARGET_PROFILE:-}" == seahawk ]]; then
     grep -E '^vdr \(2\.8\.4/' /tmp/vdr-package-versions
 fi
+vdr -L /usr/lib/vdr/plugins -P mp3 --help >/tmp/vdr-package-help
+for option in --library-db --online-cover-cache --online-enrichment-db; do
+    grep -F -- "$option=" /tmp/vdr-package-help
+done
+# Ensure package maintainer scripts did not create or enable online state.
+test ! -e /var/lib/vdr-plugin-mp3/online-cover.db
+test ! -e /var/lib/vdr-plugin-mp3/online-enrichment.db
+echo MP3_PACKAGE_ONLINE_OPT_IN=PASS
 echo MP3_PACKAGE_INSTALL_AND_LOAD=PASS

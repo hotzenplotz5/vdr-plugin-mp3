@@ -119,6 +119,7 @@ def stage(args):
             f"vdr-plugin-mp3 ({version}) {args.series}; urgency=medium\n\n"
             f"  * Development snapshot {revision}.\n"
             "  * Native optional SQLite music catalog, TagLib and Unicode search.\n"
+            "  * Compile online covers and album identification; runtime opt-in only.\n"
             "  * Preserve both legacy VDR plugin packages and yaVDR helpers.\n\n"
             f" -- {MAINTAINER}  {stamp:%a, %d %b %Y %H:%M:%S +0000}\n\n" + old)
         # Existing files remain conffiles; no forced activation of the

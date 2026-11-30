@@ -5,7 +5,7 @@ export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 include /usr/share/dpkg/buildflags.mk
 export CPPFLAGS CXXFLAGS LDFLAGS
 CXXFLAGS += -fPIC -pthread $(shell pkg-config --variable=cxxflags vdr)
-MAKE_OPTIONS = VDRDIR=/usr/include/vdr VDRINCDIR=/usr/include/vdr LIBDIR=. LOCALEDIR=locale WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITH_MUSIC_UTF8PROC=1
+MAKE_OPTIONS = VDRDIR=/usr/include/vdr VDRINCDIR=/usr/include/vdr LIBDIR=. LOCALEDIR=locale WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITH_MUSIC_UTF8PROC=1 WITH_MUSIC_ONLINE_COVERS=1 WITH_MUSIC_ONLINE_METADATA=1
 
 %:
 	dh $@ --with vdrplugin
