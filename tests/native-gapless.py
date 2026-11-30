@@ -116,12 +116,13 @@ if args.io_stall_shim:
                "MP3_TEST_IO_ARM":str(arm),"MP3_TEST_IO_FIFO":str(fifo),
                "MP3_TEST_IO_ENTERED":str(entered)}
 if args.decoder_stall_shim:
-    read_arm,open_arm,decoder_fifo,decoder_entered=(work.resolve()/name for name in
-        ("decoder-read-arm","decoder-open-arm","decoder-fifo","decoder-entered"))
+    read_arm,open_arm,decoder_fifo,decoder_entered,decoder_returned=(work.resolve()/name for name in
+        ("decoder-read-arm","decoder-open-arm","decoder-fifo","decoder-entered","decoder-returned"))
     os.mkfifo(decoder_fifo,0o600)
     stall_env={"LD_PRELOAD":str(args.decoder_stall_shim.resolve()),
                "MP3_TEST_DECODER_READ_ARM":str(read_arm),"MP3_TEST_DECODER_OPEN_ARM":str(open_arm),
-               "MP3_TEST_DECODER_FIFO":str(decoder_fifo),"MP3_TEST_DECODER_ENTERED":str(decoder_entered)}
+               "MP3_TEST_DECODER_FIFO":str(decoder_fifo),"MP3_TEST_DECODER_ENTERED":str(decoder_entered),
+               "MP3_TEST_DECODER_RETURNED":str(decoder_returned)}
 if args.cached_online_cover:
     stall_env["MP3_TEST_NO_ONLINE_HTTP"]="1"
 brainz_fixture=BrainzFixture(work) if args.cached_enriched_cover else None
@@ -205,6 +206,7 @@ with log_path.open("w") as log:
                 return list(map(int,ok("PLUG mp3testoutput MP3STATE").split("|",1)[0].split()))
             def arm_stall(path):
                 decoder_entered.unlink(missing_ok=True)
+                decoder_returned.unlink(missing_ok=True)
                 fd=os.open(decoder_fifo,os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC)
                 path.touch(exist_ok=False)
                 return fd
@@ -267,21 +269,23 @@ with log_path.open("w") as log:
             assert capture()[:2]==(output_counts[0]*4,first_hash),capture()
             print("NATIVE_PREFETCH_OPEN_STALL=PASS",flush=True)
 
-            # Shutdown while a decoder read is outstanding. Release the
-            # test FIFO before the legacy 3-second cancellation deadline.
-            # This characterizes safe cooperative recovery, not a bound for
-            # permanently blocked I/O.
+            # Shutdown while a decoder read is outstanding. Hold beyond
+            # the former three-second forced cancellation deadline. The
+            # actual libsndfile read must return before resources are freed.
+            # This is a controlled finite stall, not a shutdown deadline.
             fd=arm_stall(read_arm)
             try:
                 submit(f"MP3CATPLAY 1 {second} 0","MP3CATPLAYRESULT",1)
                 wait("shutdown read entered",decoder_entered.exists)
                 start=time.monotonic()
                 process.terminate()
-                time.sleep(0.4)
+                time.sleep(4.5)
                 assert process.poll() is None,"VDR exited while read was held"
+                assert not decoder_returned.exists(),"held libsndfile read returned early"
             finally:
                 release_stall(fd,read_arm)
             assert process.wait(timeout=20)==0,process.returncode
+            assert decoder_returned.exists(),"held libsndfile read was cancelled instead of returning"
             print(f"NATIVE_DECODER_SHUTDOWN_RELEASE=PASS elapsed_ms={(time.monotonic()-start)*1000:.1f}",flush=True)
         elif args.mode=="large-osd":
             # Only test metadata navigation. The synthetic entries are

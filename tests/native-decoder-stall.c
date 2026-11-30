@@ -12,12 +12,12 @@
 #include <string.h>
 #include <unistd.h>
 
-static void hold(const char *arm_name)
+static int hold(const char *arm_name)
 {
     const char *arm=getenv(arm_name), *fifo=getenv("MP3_TEST_DECODER_FIFO");
     const char *entered=getenv("MP3_TEST_DECODER_ENTERED");
-    if (!arm || !fifo || !entered) return;
-    int saved=errno;
+    if (!arm || !fifo || !entered) return 0;
+    int saved=errno, held=0;
     if (unlink(arm)==0) {
         int fd=open(fifo,O_RDONLY|O_CLOEXEC);
         if(fd<0) _exit(81);
@@ -29,8 +29,10 @@ static void hold(const char *arm_name)
         do { n=read(fd,&token,1); } while(n<0 && errno==EINTR);
         close(fd);
         if(n!=1 || token!='R') _exit(83);
+        held=1;
     }
     errno=saved;
+    return held;
 }
 
 // VDR loads plugins RTLD_LOCAL; their dependencies are not necessarily
@@ -52,8 +54,16 @@ static void resolve(void)
 sf_count_t sf_readf_int(SNDFILE *file,int *ptr,sf_count_t frames)
 {
     pthread_once(&resolve_once,resolve);
-    hold("MP3_TEST_DECODER_READ_ARM");
-    return real_read(file,ptr,frames);
+    int held=hold("MP3_TEST_DECODER_READ_ARM");
+    sf_count_t result=real_read(file,ptr,frames);
+    if(held) {
+        const char *returned=getenv("MP3_TEST_DECODER_RETURNED");
+        if(!returned) _exit(86);
+        int fd=open(returned,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
+        if(fd<0) _exit(87);
+        close(fd);
+    }
+    return result;
 }
 
 SNDFILE *sf_open(const char *path,int mode,SF_INFO *info)
