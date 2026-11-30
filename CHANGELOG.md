@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — experimental LRCLIB transport foundation
+
+- [eca5a8b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/eca5a8b06dedab1e0bd400c6ef9938d02ba51b50): isolated fixed-host TLS transport, bounded response and timeouts, cancellation, provider cooldown honoring Retry-After, strict JSON/confirmed 404 handling, and bounded ephemeral session cache. Synthetic cache and loopback TLS fixtures added; new CI pending. No runtime online lookup, persistent lyric storage or new runtime dependency. Previous SYLT and LRCLIB parser CI 15/15 passed.
+
 ### 2026-11-30 — embedded ID3 lyrics and LRCLIB preparation
 
 - [8a4f9b6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8a4f9b63daeb40c1240072096c149a6f7a8e9443): read-only MPEG ID3v2 SYLT (absolute milliseconds) and USLT support; reject ambiguous synchronized frames and unsupported frame-count timing. Generated fixture tests, no changes to original tracks.

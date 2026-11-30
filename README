@@ -778,6 +778,9 @@ MP3-13 experimental native Now Playing:
   Optional TagLib supports MPEG ID3v2 USLT and SYLT with absolute
   millisecond timestamps, as well as generic textual lyrics properties.
   Ambiguous frames and MPEG-frame-count timestamps are not selected. Channel +/- scrolls
+  LRCLIB is not available in the playback UI yet. Experimental provider
+  transport and bounded, temporary in-memory caching are under development
+  and tested separately in CI; no live lookup or persistent lyric cache.
   plain text; timed text follows the current player position. No online
   lookup, tag writes or background lyrics search while the view is
   hidden. Lyrics wrap to the available font width; channel keys scroll
