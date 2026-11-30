@@ -54,6 +54,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Retry transient archive connections, but never proceed with a
+          # failed index refresh or change archive trust/signature policy.
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' 'APT::Update::Error-Mode "any";' >/etc/apt/apt.conf.d/99-ci-network
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl git python3 dpkg-dev devscripts build-essential debhelper pkg-config gettext binutils
           if [[ "$TARGET_PROFILE" == seahawk ]]; then
