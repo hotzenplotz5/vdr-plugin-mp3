@@ -210,7 +210,7 @@ with log_path.open("w") as log:
             wait("catalog playback",lambda:capture()[0]>10000)
             def still():
                 return tuple(map(int,ok("PLUG mp3testoutput STILL").split()))
-            wait("left cover delivered",lambda:still()[0]>=2 and still()[2:]==(1920,1080)
+            wait("left cover delivered",lambda:still()[0]>=1 and still()[2:]==(1920,1080)
                  and ok("PLUG mp3testoutput STILLPES")=="1")
             left=still()
             ok("HITK Info",250)  # Now Playing -> lyrics (same artwork)

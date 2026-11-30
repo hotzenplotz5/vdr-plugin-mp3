@@ -92,7 +92,8 @@ private:
   cMP3Setup data;
   //
   const char *cddb[3], *disp[2], *scan[3], *bgr[3];
-  const char *aout[AUDIOOUTMODES];
+  const char *aout[AUDIOOUTMODES], *classicInfoModes[3];
+  int classicInfoIndex;
   int amode, amodes[AUDIOOUTMODES];
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   bool onlineConfigured=false;
@@ -142,8 +143,12 @@ cMenuSetupMP3::cMenuSetupMP3(
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Use 48kHz mode only"),   &data.Only48kHz));
   disp[0]=tr("classic");
   disp[1]=tr("via skin");
-  Add(new cMenuEditStraItem(tr("Setup.MP3$Replay display"),        &data.ReplayDisplay, 2, disp));
-  Add(new cMenuEditIntItem( tr("Setup.MP3$Display mode"),          &data.DisplayMode, 1, 3));
+  Add(new cMenuEditStraItem(tr("Setup.MP3$Classic replay renderer"), &data.ReplayDisplay, 2, disp));
+  classicInfoIndex=std::max(0,std::min(2,data.DisplayMode-1));
+  classicInfoModes[0]=tr("Title and artist");
+  classicInfoModes[1]=tr("Title, artist and album");
+  classicInfoModes[2]=tr("Title, album and audio details");
+  Add(new cMenuEditStraItem(tr("Setup.MP3$Classic info rotation"), &classicInfoIndex,3,classicInfoModes));
   bgr[0]=tr("Black");
   bgr[1]=tr("Live");
   bgr[2]=tr("Images");
@@ -229,6 +234,7 @@ eOSState cMenuSetupMP3::ProcessKey(eKeys Key)
 void cMenuSetupMP3::Store(void)
 {
   data.AudioOutMode=amodes[amode];
+  data.DisplayMode=classicInfoIndex+1;
 
   MP3Setup=data;
   SetupStore("InitLoopMode",     MP3Setup.InitLoopMode   );

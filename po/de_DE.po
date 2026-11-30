@@ -783,3 +783,18 @@ msgstr "Online-Songtexte nicht erreichbar"
 
 msgid "Online lyrics did not match"
 msgstr "Online-Songtext stimmt nicht überein"
+
+msgid "Setup.MP3$Classic replay renderer"
+msgstr "Klassische Anzeige: Darstellung"
+
+msgid "Setup.MP3$Classic info rotation"
+msgstr "Klassische Anzeige: Infowechsel"
+
+msgid "Title and artist"
+msgstr "Titel und Interpret"
+
+msgid "Title, artist and album"
+msgstr "Titel, Interpret und Album"
+
+msgid "Title, album and audio details"
+msgstr "Titel, Album und Audiodaten"
