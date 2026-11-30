@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — remaining local build warnings
+
+- [52e55ec](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/52e55ec594a41ded027cd50503832cbefd0af530): enlarge the MPlayer DVB_DEVICE integer formatting buffer from 4 to 32 bytes and set the Language header in all ten gettext catalogs. Preserve each original character encoding and all translations; no diagnostic suppression. Local Resolute build of 9f5272e confirmed the earlier repeat-key warnings are absent, but reported one format-truncation and ten missing Language warnings. Both packages built; MP3 upgraded and VDR restarted successfully. Corrected build validation pending.
+
 ### 2026-11-30 — automatic missing covers
 
 - [e8d2081](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/e8d2081818fec065f41debdd3a61c06045b8a6da), [66d542a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/66d542a50840f70a5b97b22a0030fd653c6e763f): additional opt-in AutoCoverDownload for missing cover identification during native catalog playback. Reuse existing worker, file-evidence validation, exact album matcher, manual-assignment protection, rate limiter, enrichment and CAA cache. Bounded album cooldown; no automatic preview/search, scanner traffic or tag rewrite. Unit cooldown regression added; CI and live automatic download acceptance pending. High-resolution variants, local-cover quality upgrades and bulk scan enrichment remain open.
