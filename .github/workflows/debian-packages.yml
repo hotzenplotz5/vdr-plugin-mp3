@@ -146,7 +146,7 @@ jobs:
           cd "$RUNNER_TEMP/package/rebuild"
           bash "$GITHUB_WORKSPACE/packaging/test-install.sh"
           if [[ "$TARGET_PROFILE" == seahawk ]]; then
-            apt-get install -y --no-install-recommends ffmpeg
+            apt-get install -y --no-install-recommends ffmpeg openssl
             bash "$GITHUB_WORKSPACE/packaging/test-native-runtime.sh"
           fi
       - name: Collect development artifacts

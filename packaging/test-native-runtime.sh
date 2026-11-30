@@ -32,13 +32,16 @@ cc -shared -fPIC -Wall -Wextra -Werror "$root/tests/native-io-stall.c" -ldl -lcu
 # Use isolated config, state and media directories under /tmp, no real
 # network provider calls, and no system VDR service start or restart.
 runuser -u vdr -- env LC_ALL=C.UTF-8 python3 "$root/tests/native-gapless.py" "$tmp/vdr" "$tmp/plugins" "$tmp/work/disabled" --mode disabled
-runuser -u vdr -- env LC_ALL=C.UTF-8 python3 "$root/tests/native-gapless.py" "$tmp/vdr" "$tmp/plugins" "$tmp/work/catalog" --mode services --io-stall-shim "$tmp/native-io-stall.so" --cached-online-cover
+runuser -u vdr -- env LC_ALL=C.UTF-8 python3 "$root/tests/native-gapless.py" "$tmp/vdr" "$tmp/plugins" "$tmp/work/catalog" --mode services --io-stall-shim "$tmp/native-io-stall.so" --cached-online-cover --cached-enriched-cover
 python3 - "$tmp/work/catalog/music.db" <<'PY'
 import sqlite3
 import sys
 with sqlite3.connect(sys.argv[1]) as db:
     assert db.execute("PRAGMA user_version").fetchone()[0] == 6
     assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-    assert db.execute("SELECT count(*) FROM tracks").fetchone()[0] == 2
+    assert db.execute("SELECT count(*) FROM tracks").fetchone()[0] == 3
 PY
+# The enriched fixture adds a third track, exercises a local TLS
+# MusicBrainz endpoint, and verifies positive CAA cache restart.
+echo MP3_PACKAGE_NATIVE_ONLINE_FIXTURE=PASS
 echo MP3_PACKAGE_NATIVE_RUNTIME=PASS

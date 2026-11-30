@@ -30,9 +30,27 @@ test "$(dpkg-query -W -f='${Version}' vdr-plugin-mp3)" = "$(dpkg-deb -f "${mp3[0
 test "$(dpkg-query -W -f='${Version}' vdr-plugin-mplayer)" = "$(dpkg-deb -f "${mplayer[0]}" Version)"
 runuser -u vdr -- test -w /var/lib/vdr-plugin-mp3
 runuser -u vdr -- test -w /var/cache/vdr-plugin-mp3/images
-runuser -u vdr -- touch /var/lib/vdr-plugin-mp3/ci-preserve.db
+# Use nonempty SQLite state in all three opt-in databases, after proving
+# that the package itself did not create them. A reinstall must not
+# overwrite state even when the new optional features are compiled in.
+for name in music online-cover online-enrichment; do
+    db="/var/lib/vdr-plugin-mp3/$name.db"
+    test ! -e "$db"
+    runuser -u vdr -- python3 - "$db" <<'PY'
+import sqlite3
+import sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute("CREATE TABLE ci_preserve (value TEXT NOT NULL)")
+    db.execute("INSERT INTO ci_preserve VALUES ('unchanged')")
+PY
+done
+sha256sum /var/lib/vdr-plugin-mp3/{music,online-cover,online-enrichment}.db >/tmp/vdr-db-hashes
 apt-get install -y --reinstall --no-install-recommends -o Dpkg::Options::=--force-confold "${mp3[0]}"
-test -f /var/lib/vdr-plugin-mp3/ci-preserve.db
+sha256sum -c /tmp/vdr-db-hashes
+echo MP3_PACKAGE_DATABASE_PRESERVATION=PASS
+# Remove only the test-created sentinel databases in this disposable
+# container before checking that the plugin help/default path is inert.
+rm /var/lib/vdr-plugin-mp3/{music,online-cover,online-enrichment}.db
 vdr -L /usr/lib/vdr/plugins -P mp3 -P mplayer --version | tee /tmp/vdr-package-versions
 grep -E '^mp3 \(' /tmp/vdr-package-versions
 grep -E '^mplayer \(' /tmp/vdr-package-versions
