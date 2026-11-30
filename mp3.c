@@ -566,7 +566,7 @@ bool cMP3Control::OpenModern(void)
     delete osd; osd=nullptr; return false;
   }
   modernTitle=cFont::CreateFont(Setup.FontOsd,fh*3/2);
-  osd->DrawRectangle(0,0,bw-1,bh-1,clrGray50);
+  osd->DrawRectangle(0,0,bw-1,bh-1,0xFF181C24);
   return true;
 }
 
@@ -574,7 +574,7 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
 {
   const cFont *titleFont=modernTitle?modernTitle:font;
   const int margin=fw, content=bw-2*margin;
-  const tColor bg=clrGray50, muted=0xFFDDDDDD;
+  const tColor bg=0xFF181C24, muted=0xFFDDDDDD;
   bool play=false,forward=false; int speed=0;
   GetReplayMode(play,forward,speed);
   if(changed) {
@@ -898,8 +898,8 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
 #ifdef HAVE_MUSIC_LIBRARY
   if(modern && !player->ModernArtwork()) Hide();
   if(!shown && player->ModernArtwork() && !visible && !Skins.IsOpen()) {
-    shown=true;
     ShowTimed();
+    shown=visible;
   }
 #endif
   ShowProgress();

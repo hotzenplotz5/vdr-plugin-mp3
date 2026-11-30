@@ -1809,7 +1809,6 @@ void cMP3Player::Action(void)
         case msStart:
 #ifdef HAVE_MUSIC_LIBRARY
           replayArtwork.Cancel(artworkRequest); artworkRequest=0; catalogArtwork=false;
-          modernArtwork=false;
 #endif
           imageValid=true;
           d(printf("mp3: starting play\n"))
@@ -1869,13 +1868,15 @@ void cMP3Player::Action(void)
                   if(mem) { DeviceStillPicture(mem,len); free(mem); }
                   const auto presentation=modernRequested?(ambientRequested?mp3library::CoverPresentation::NowPlaying:
                     mp3library::CoverPresentation::NowPlayingPlain):mp3library::CoverPresentation::Centered;
-                  modernArtwork=modernRequested;
                   artworkRequest=replayArtwork.Submit(root,relative,def_usr_img?def_usr_img:"",
                     static_cast<mp3library::CoverMode>(MP3Setup.CoverMode),source,presentation);
                   if(!artworkRequest) imageValid=true;
                 }
 #endif
               }
+#ifdef HAVE_MUSIC_LIBRARY
+              modernArtwork=catalogArtwork && modernRequested;
+#endif
               state=msDecode;
               break;
               }
