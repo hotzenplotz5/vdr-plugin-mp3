@@ -812,8 +812,10 @@ if args.cached_enriched_cover:
             for _ in range(5): ok("HITK Back",250)
             wait("menu closed before rescan",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
             ok("PLUG mp3 LIBSCAN")
+            # LIBSTATUS counts changed/new rows, not the total catalog size.
+            # part1 changed, part3 is new, part2 remains unchanged.
             wait("changed file and other album scanned",lambda:
-                 ok("PLUG mp3 LIBSTATUS").startswith("complete:") and "3 indexed" in ok("PLUG mp3 LIBSTATUS"))
+                 ok("PLUG mp3 LIBSTATUS")=="complete: 2 indexed; 1 unchanged; 0 incomplete sources")
             with sqlite3.connect(work/"music.db") as db:
                 other_id=db.execute("SELECT id FROM tracks WHERE path='part3.flac' AND album='Other'").fetchone()[0]
                 assert db.execute("SELECT count(*) FROM tracks").fetchone()[0]==3
