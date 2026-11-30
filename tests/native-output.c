@@ -40,25 +40,25 @@ static std::chrono::steady_clock::time_point lastPacket;
 // default dummy provider it executes VDR's real bitmap/pixmap drawing.
 // Expose only synthetic fixture text and drawing properties to the test.
 static std::mutex replayOsdMutex;
-static std::map<int,std::string> replayOsdText;
+static std::map<int,std::string> replayOsdText,replayActiveText;
+static bool replayHintVisible=false;
 static int replayOsdDepth=0;
 static bool replayOsdTransparent=false;
 class cTestReplayOsd : public cOsd {
-  bool panel=false;
+  bool panel=false,hint=false;
 public:
   cTestReplayOsd(int x,int y,uint level):cOsd(x,y,level){}
   ~cTestReplayOsd() override {
-    if(panel) {
-      std::lock_guard<std::mutex> guard(replayOsdMutex);
-      replayOsdDepth=0;replayOsdTransparent=false;replayOsdText.clear();
-    }
+    std::lock_guard<std::mutex> guard(replayOsdMutex);
+    if(panel){replayOsdDepth=0;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();}
+    if(hint)replayHintVisible=false;
   }
   eOsdError SetAreas(const tArea *areas,int n) override {
     const auto result=cOsd::SetAreas(areas,n);
     if(result==oeOk && n==1 && Left()>=900 && areas[0].Width()>=160 && areas[0].Height()>=120) {
       panel=true;
       std::lock_guard<std::mutex> guard(replayOsdMutex);
-      replayOsdDepth=areas[0].bpp;replayOsdTransparent=false;replayOsdText.clear();
+      replayOsdDepth=areas[0].bpp;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();
     }
     return result;
   }
@@ -67,17 +67,22 @@ public:
     if(panel && x1==0 && x2>=Width()-1) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       if(y1==0 && y2>=Height()-1)replayOsdTransparent=color==clrTransparent;
-      for(auto i=replayOsdText.begin();i!=replayOsdText.end();) {
-        if(i->first>=y1 && i->first<=y2)i=replayOsdText.erase(i);else ++i;
+      for(auto *rows:{&replayOsdText,&replayActiveText})for(auto i=rows->begin();i!=rows->end();) {
+        if(i->first>=y1 && i->first<=y2)i=rows->erase(i);else ++i;
       }
     }
   }
   void DrawText(int x,int y,const char *s,tColor fg,tColor bg,const cFont *font,
                 int width=0,int height=0,int align=taDefault) override {
     cOsd::DrawText(x,y,s,fg,bg,font,width,height,align);
-    if(panel && s) {
+    if(s) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
-      replayOsdText[y]=s;
+      if(panel) {
+        replayOsdText[y]=s;
+        if(fg==0xFF75E6BD)replayActiveText[y]=s;
+      } else if(Top()>850 && Height()<120 && !strcmp(s,"INFO: Change view")) {
+        hint=true;replayHintVisible=true;
+      }
     }
   }
   void Flush() override {
@@ -503,6 +508,16 @@ public:
         result+=std::to_string(e.kind)+","+std::to_string(e.state.mode)+","+std::to_string(e.state.trackId)+","+std::to_string(e.state.positionMs)+","+std::to_string(e.state.scan);
       }
       return cString::sprintf("%d %d %d|%s",eventThreadOk,sequenceOk,reentrantOk,result.c_str());
+    }
+    if(!strcasecmp(command,"REPLAYACTIVE")) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      std::string value;
+      for(const auto &row:replayActiveText)value+="|"+row.second;
+      return cString(value.empty()?"none":value.c_str());
+    }
+    if(!strcasecmp(command,"REPLAYHINT")) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      return cString(replayHintVisible?"1":"0");
     }
     if(!strcasecmp(command,"REPLAYOSD")) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);

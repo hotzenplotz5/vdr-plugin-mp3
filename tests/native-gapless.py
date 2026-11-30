@@ -267,14 +267,21 @@ with log_path.open("w") as log:
             left=still()
             def panel():
                 return ok("PLUG mp3testoutput REPLAYOSD")
-            wait("truecolor transparent Now Playing",lambda:panel().startswith("32 1|") and "Part 1" in panel() and "Continuous" in panel())
+            wait("truecolor transparent Now Playing",lambda:panel().startswith("32 1|") and "Part 1" in panel() and "Continuous" in panel() and "INFO: Change view" in panel())
             ok("HITK Info",250)  # Now Playing -> lyrics (same artwork)
-            wait("lyrics rendered in real OSD",lambda:"First fixture" in panel() or "Second fixture" in panel())
-            assert panel().startswith("32 1|")
+            wait("lyrics rendered in real OSD",lambda:"Synchronized" in panel() and
+                 ("First fixture" in panel() or "Second fixture" in panel()))
+            assert panel().startswith("32 1|") and "INFO: Change view" in panel()
+            wait("active timed cue highlighted",lambda:"fixture" in ok("PLUG mp3testoutput REPLAYACTIVE"))
+            previous=ok("PLUG mp3testoutput REPLAYACTIVE")
+            wait("active timed cue advances",lambda:"fixture" in ok("PLUG mp3testoutput REPLAYACTIVE")
+                 and ok("PLUG mp3testoutput REPLAYACTIVE")!=previous,35)
             ok("HITK Info",250)  # lyrics -> centered cover
             wait("Info centered cover",lambda:still()[0]>left[0] and still()[1]!=left[1])
             centered=still()
             wait("cover view closes panel",lambda:panel()=="0 0")
+            wait("cover hint visible",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="1")
+            wait("cover hint expires",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="0",10)
             ok("HITK Info",250)  # centered -> Now Playing
             wait("Info restored left cover",lambda:still()[0]>centered[0] and still()[1]==left[1])
             wait("Now Playing panel restored",lambda:panel().startswith("32 1|") and "Continuous" in panel() and "fixture" not in panel())
@@ -836,15 +843,17 @@ with log_path.open("w") as log:
                         ok("HITK Ok",250)
                         choose_item("Setup - Plugins","mp3 (")
                         ok("HITK Ok",250)
-                        choose_item("Setup - Plugin 'mp3'","Online music services")
+                        choose_item("Setup - Plugin 'mp3'","Online services ...")
+                        ok("HITK Ok",250)
+                        choose_item("Online services","Online music services")
                     wait("menu closed before setup",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
                     open_native_setup()
                     ok("HITK Left",250)
-                    wait("native toggle off",lambda:osd("Setup - Plugin 'mp3'","no"))
+                    wait("native toggle off",lambda:osd("Online services","no"))
                     ok("HITK Ok",250)
                     wait("native setup saved",lambda:ok("PLUG mp3 LIBONLINE")=="disabled"
-                         and osd("Setup - Plugins"))
-                    for _ in range(3): ok("HITK Back",250)
+                         and osd("Setup - Plugin 'mp3'","Online services ..."))
+                    for _ in range(4): ok("HITK Back",250)
                     wait("setup closed",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
                     open_native_setup()
                     ok("HITK Yellow",250)
@@ -860,7 +869,7 @@ with log_path.open("w") as log:
                         assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==2
                     # Keep both cached entries through the actual process
                     # restart; the destructive confirmation is exercised there.
-                    for _ in range(4): ok("HITK Back",250)
+                    for _ in range(5): ok("HITK Back",250)
                     wait("native setup closed",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
                     print("NATIVE_ONLINE_SETUP_OSD=PASS",flush=True)
                     with sqlite3.connect(assignment_db) as db:
@@ -1123,7 +1132,7 @@ if args.cached_enriched_cover:
             ok("HITK Yellow",250)
             wait("native cache completion",lambda:"Online cover entries cleared" in
                  ok("PLUG mp3testoutput OSDMESSAGE"))
-            for _ in range(4): ok("HITK Back",250)
+            for _ in range(5): ok("HITK Back",250)
             wait("native setup closed",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
             with sqlite3.connect(cover_cache) as db:
                 assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==0
