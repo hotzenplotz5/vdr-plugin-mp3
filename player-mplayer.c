@@ -402,7 +402,8 @@ bool cMPlayerPlayer::Fork(void)
     snprintf(cmd,sizeof(cmd),"%s \"%s\" %s%s",MPlayerCmd,fname,MPlayerSetup.SlaveMode?"SLAVE":"",aid);
     free(fname);
     // give index of primary dvb adapter device to mplayer via environment variable
-    char dvb[4];
+    // Decimal int, including a possible sign and terminating NUL.
+    char dvb[32];
     snprintf(dvb,sizeof(dvb),"%d",cDevice::PrimaryDevice()->CardIndex()+1);
     setenv("DVB_DEVICE",dvb,1);
     execle("/bin/sh","sh","-c",cmd,(char *)0,environ);
