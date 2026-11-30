@@ -291,17 +291,24 @@ with log_path.open("w") as log:
             for cycle in range(8):
                 index=cycle%2
                 track=(first,second)[index]
-                ok("PLUG mp3testoutput DELAY 5")
+                ok(f"PLUG mp3testoutput DELAY {30 if cycle%4==0 else 5}")
                 ok("PLUG mp3testoutput PCMCAPTURE 0")
                 submit(f"MP3CATPLAY 1 {track} 0","MP3CATPLAYRESULT",1)
                 wait(f"soak {cycle} PCM",lambda:capture()[0]>10000)
-                catalog_query()
                 if cycle%4==0:
+                    # Keep the short fixture active across the asynchronous
+                    # query, rather than racing its natural end of playback.
+                    control(2)
+                    wait(f"soak {cycle} pause",lambda:state()[0]==3)
+                    paused=capture()[0]
+                    catalog_query()
+                    assert capture()[0]==paused,(cycle,capture(),paused)
                     control(3)
                     wait(f"soak {cycle} stop",lambda:state()[0]==0)
                     wait(f"soak {cycle} inactive",lambda:command("PLUG mp3 CURR")[0]==550)
-                    assert 0<capture()[0]<=output_counts[index]*4,capture()
+                    assert 0<capture()[0]<output_counts[index]*4,capture()
                 else:
+                    catalog_query()
                     wait(f"soak {cycle} end",lambda:command("PLUG mp3 CURR")[0]==550,40)
                     assert capture()[:2]==(output_counts[index]*4,hashes[index]),(cycle,capture())
             after=proc_stats()
