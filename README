@@ -326,8 +326,8 @@ Experimental online release covers (development, offline CI verified):
   embedded release IDs, local tags, music files, cover cache or shared
   release metadata. The observed assignment and current album evidence
   must still match. Native removal and evidence-revalidation tests passed
-  CI on 5646c5b. The newer native changed-file and cross-album fixtures
-  await CI. Closing the online menu does not cancel its worker; the yellow
+  CI on 5646c5b. Changed-file rejection and cross-album cancellation also
+  passed native CI on 73cfd71. Closing the online menu does not cancel its worker; the yellow
   action cancels the job for that track.
   Blue explicitly refreshes metadata for a known tagged or assigned
   release (LIBIDENTREFRESH <track-id>), never searches or changes an assignment.
@@ -377,11 +377,11 @@ Experimental online release covers (development, offline CI verified):
   setup and restart fixtures passed CI on eefb5ba; native removal passed
   on 5646c5b, and native opt-out invalidation passed on 335cb41.
   Changed-file selection and converter invalidation passed on 2641e2e.
-  Cross-album cancellation and overlapping scan/playback/refresh remain
-  unverified: the corrected incremental scan test now reaches the next
-  review, but the held request did not arrive in the previous native run.
-  New test-only pacing and diagnostics, separate TLS handler completion,
-  and native positive-cache restart before clearing await full CI.
+  Cross-album cancellation, overlapping scan/playback/refresh and positive
+  cover cache delivery after a native VDR restart before clearing all
+  passed on 73cfd71. MB-7 automated software acceptance is complete:
+  all four final revisions passed 15/15 jobs. Public provider and
+  physical output/NAS acceptance are not included in that result.
   The existing GitHub Actions baseline workflow offers a manual
   live_online_smoke option (default off, non-gating), using only a fixed
   public Radiohead album and release ID with the production HTTPS

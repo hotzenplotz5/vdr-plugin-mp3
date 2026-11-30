@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MB-7 automated acceptance complete
+
+- Verified [73cfd71](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/73cfd712c6d0bd2cfba9cd246dca8a0eec4ecde6) and preceding 3b40c24, 6c6cbec, ccfce0a: 60/60 CI jobs successful, exact native and catalog PASS markers recorded in ROADMAP. Native positive-cache restart, cross-album cancellation, simultaneous scan/playback/refresh and artwork invalidation verified. Public-provider smoke and physical field acceptance remain outstanding. Start existing MP3-9/10 stability/performance follow-up; no release.
+
 ### 2026-11-30 — MB-7 remaining native lifecycle and public smoke
 
 - [ccfce0a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ccfce0aece9b85cfd9be55b04f242e2568d14f5f): optional public provider smoke using the existing manual baseline workflow input live_online_smoke (default false; continue-on-error; no required CI dependency on provider uptime). Fixed public Radiohead album/release; real search, release lookup/layout and CAA cover transport, no local files or credentials. Not executed; container DNS failure and no workflow dispatch action available in the current connector.

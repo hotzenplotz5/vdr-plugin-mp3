@@ -196,11 +196,11 @@ Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 | MP3-3 | Optional local SQLite catalog, schema migrations, legacy fallback | In progress |
 | MP3-4 | Cancellable incremental scanner, source identity, tags, missing/removable source handling | In progress |
 | MP3-5 | Native OSD artist, album, genre and track navigation, track/album playback | In progress |
-| MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | In progress |
+| MP3-6 | Embedded and local artwork, optional MusicBrainz/Cover Art Archive lookups | MB-1–7 automated acceptance complete; actual public provider and hardware acceptance open |
 | MP3-7 | Library search, global playlists/favorites; preserve classic playlists | In progress |
 | MP3-8 | Gapless and ReplayGain after baseline audio regression tests | Automated audio/control regressions passed; physical output gaplessness pending |
-| MP3-9 | Generic versioned catalog/playback services and visibility-independent events | Core native acceptance passed; request contention, unavailable-source and shutdown lifecycle coverage open |
-| MP3-10 | Native OSD responsiveness and skin/output-plugin compatibility | In progress |
+| MP3-9 | Generic versioned catalog/playback services and visibility-independent events | Core native, contention and controlled unavailable-source/concurrent-worker tests passed; decoder stalls and shutdown lifecycle open |
+| MP3-10 | Native OSD responsiveness and skin/output-plugin compatibility | Active: stability/performance acceptance; 100k OSD regression passed, physical output open |
 | MP3-11 | Standalone packaging and regression acceptance (Ubuntu/yaVDR, MLD) | In progress — Ubuntu/yaVDR 2.8.4 build, install and upgrade tested; publication, Skin Designer and MLD open |
 | MP3-12 | Optional Suite integration, Public API v1, remote backend transport and SSE | Pending |
 
@@ -352,3 +352,13 @@ Record exact source revisions, build commands, results and hardware/runtime limi
 - 6c6cbec85bcb2a76648d83e43434a09260b79b1f [run 46377361238](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46377361238): retain the two preseeded CAA cache entries across a native process restart; verify saved disabled setting, no artwork while disabled, corrected cover after re-enable and then native confirmed clear. NATIVE_ONLINE_POSITIVE_CACHE_RESTART pending. No actual provider requests.
 - ccfce0aece9b85cfd9be55b04f242e2568d14f5f [run 46377556011](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46377556011): optional input live_online_smoke in the existing manual baseline workflow (default false, continue-on-error); production BrainzHttps search/lookup and CoverHttps for a fixed public album/release (Radiohead, OK Computer, https://musicbrainz.org/release/52709206-8816-3c12-9ff6-f957f2f1eecf), no retry, local data or production setup. Check MUSIC_LIVE_SEARCH, MUSIC_LIVE_LOOKUP, MUSIC_LIVE_COVER and MUSIC_LIVE_PROVIDER_SMOKE. Local curl failed with error 6 (DNS); connector exposes no workflow dispatch action. Manual run not yet executed. A green normal CI is not live-provider evidence.
 - MB-7 remains open until the native markers and full CI are verified; actual public provider and physical output/NAS evidence remain separate. No production changes, required gates, new branch or version bump in this batch.
+
+## MB-7 automated software acceptance COMPLETE (2026-11-30)
+
+- Exact accepted baseline: 73cfd712c6d0bd2cfba9cd246dca8a0eec4ecde6. Runs [46377277312](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46377277312) (3b40c24), [46377361238](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46377361238) (6c6cbec), [46377556011](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46377556011) (ccfce0a) and [46377678545](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46377678545) (73cfd71) each completed 15/15 (60/60). This supersedes earlier pending/failed observations, retained above as history.
+- Actual native job [141708954851](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46377678545/job/141708954851): NATIVE_ONLINE_POSITIVE_CACHE_RESTART, NATIVE_ONLINE_CACHE_CLEAR, NATIVE_ONLINE_ASSIGNMENT_REMOVE, NATIVE_ONLINE_STALE_SELECTION, NATIVE_ONLINE_ALBUM_SWITCH_CANCEL, NATIVE_ONLINE_SCAN_PLAYBACK_CONCURRENT, NATIVE_ONLINE_CANCEL_DISABLE, NATIVE_ONLINE_MANUAL_SELECTION, NATIVE_ONLINE_SETUP_OSD, NATIVE_ONLINE_RESTART_PERSISTENCE, NATIVE_ENRICHED_LOCAL_PRIORITY, NATIVE_SCAN_STALL (twice), NATIVE_OSD_100K (twice) all PASS. Actual catalog job 141708955179 confirms MUSIC_ONLINE_TLS_FAILURES, MUSIC_ONLINE_TLS_CACHE_RESTART and MUSIC_ONLINE_ARTWORK_DISABLE_CONVERSION PASS.
+- MB-1 through MB-7 automated acceptance complete. Not an unconditional field acceptance: public provider smoke still unexecuted, actual NAS/CIFS/NFS failure, physical audio/video, WARPy and Skin Designer acceptance outstanding. Manual optional live_online_smoke remains available, default off, non-gating. No new release, production installation or Suite dependency.
+
+## MP3-9/10 stability and performance acceptance (active, 2026-11-30)
+
+- Continue existing phases rather than create parallel product features: controlled decoder/prefetch stalls and shutdown ownership; characterize command/OSD responsiveness, cancel/recovery and exact PCM; repeated queue/service/navigation workloads and memory measurements; only then change production behavior if a reproducible flaw justifies it. Actual remote filesystem interruption and physical output remain separate field tests. No promises of interrupting uninterruptible kernel I/O. No new mandatory gate, branch, polling thread or release.
