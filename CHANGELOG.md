@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — embedded ID3 lyrics and LRCLIB preparation
+
+- [8a4f9b6](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8a4f9b63daeb40c1240072096c149a6f7a8e9443): read-only MPEG ID3v2 SYLT (absolute milliseconds) and USLT support; reject ambiguous synchronized frames and unsupported frame-count timing. Generated fixture tests, no changes to original tracks.
+- [a08b12a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a08b12ae6614ecb23b1680897d8cdfa2cd40fc19): isolated offline LRCLIB signature and JSON validation, synthetic tests; provider/API and rights review recorded. No online requests or new runtime dependency, online integration remains pending. New CI pending.
+
 ### 2026-11-30 — replay metadata and wrapped lyrics
 
 - [88c2a60](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/88c2a6014e0e472ebf3e1c5e4aacda02bc225cf8): modern replay adds catalog genre/disc/track, recognized file extension, decoder channels, and queue-derived known next track without database reads. Configurable audio and next-track details with German labels. New build/runtime validation pending.

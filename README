@@ -775,8 +775,9 @@ MP3-13 experimental native Now Playing:
   default) and press Info during modern catalog replay to cycle Now
   Playing, lyrics and centered cover. Disabled lyrics are skipped. Prefer synchronized lyrics (PreferTimedLyrics=1) is
   configurable. Put song.lrc or song.txt beside song.mp3 (same stem).
-  Optional TagLib textual lyrics properties are also considered; binary
-  synchronized ID3 frames are not yet supported. Channel +/- scrolls
+  Optional TagLib supports MPEG ID3v2 USLT and SYLT with absolute
+  millisecond timestamps, as well as generic textual lyrics properties.
+  Ambiguous frames and MPEG-frame-count timestamps are not selected. Channel +/- scrolls
   plain text; timed text follows the current player position. No online
   lookup, tag writes or background lyrics search while the view is
   hidden. Lyrics wrap to the available font width; channel keys scroll
