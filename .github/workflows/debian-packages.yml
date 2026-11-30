@@ -40,9 +40,11 @@ jobs:
             image: 'ubuntu:26.04'
             profile: seahawk
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     container:
       image: ${{ matrix.image }}
+      volumes:
+        - /etc/ssl/certs/ca-certificates.crt:/tmp/runner-ca-certificates.crt:ro
     env:
       DEBIAN_FRONTEND: noninteractive
       TARGET_SERIES: ${{ matrix.series }}
@@ -57,8 +59,25 @@ jobs:
           # Retry transient archive connections, but never proceed with a
           # failed index refresh or change archive trust/signature policy.
           printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' 'APT::Update::Error-Mode "any";' >/etc/apt/apt.conf.d/99-ci-network
-          apt-get update
+          # Minimal Ubuntu images may not yet have ca-certificates.
+          # Bootstrap HTTPS with the hosted runner's read-only trust bundle.
+          # Do not relax TLS or Ubuntu archive signature verification.
+          test -s /tmp/runner-ca-certificates.crt
+          printf '%s\n' 'Acquire::https::CaInfo "/tmp/runner-ca-certificates.crt";' >/etc/apt/apt.conf.d/99-ci-bootstrap-ca
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -f "$sources"
+          cp "$sources" /tmp/ubuntu.sources.original
+          sed -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#https://\1.ubuntu.com/ubuntu#g' /tmp/ubuntu.sources.original >"$sources"
+          if ! apt-get -o Acquire::Retries=0 -o Acquire::https::Timeout=15 update; then
+            # This mirror publishes both target releases and their security
+            # pockets. Preserve Suites, Components and Signed-By verbatim.
+            sed -E 's#https?://(archive|security)\.ubuntu\.com/ubuntu#https://mirrors.edge.kernel.org/ubuntu#g' /tmp/ubuntu.sources.original >"$sources"
+            echo "UBUNTU_ARCHIVE_FALLBACK=mirrors.edge.kernel.org"
+            apt-get update
+          fi
+          grep '^URIs:' "$sources"
           apt-get install -y --no-install-recommends ca-certificates curl git python3 dpkg-dev devscripts build-essential debhelper pkg-config gettext binutils
+          rm /etc/apt/apt.conf.d/99-ci-bootstrap-ca
           if [[ "$TARGET_PROFILE" == seahawk ]]; then
             apt-get install -y --no-install-recommends software-properties-common python3-launchpadlib
             if [[ -z "$VDR_PPA" ]]; then
