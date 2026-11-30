@@ -3,7 +3,9 @@
 #define VDR_MP3_MUSIC_IDENTIFY_CATALOG_H
 #include "music-library.h"
 #include "music-identify.h"
+#ifdef HAVE_MUSIC_ONLINE_METADATA
 #include "music-tags.h"
+#endif
 #include <sys/stat.h>
 
 namespace mp3library {
@@ -78,8 +80,9 @@ inline bool ValidateAlbumFiles(const std::string &root,AlbumIdentificationInput 
   input.album.localEvidence=std::move(evidence);
   return !OnlineCancelled(cancel);
 }
+#ifdef HAVE_MUSIC_ONLINE_METADATA
 // Check all tracks, never guess in the presence of malformed/conflicting
-// explicit release IDs. Shared by manual and automatic identification.
+// explicit release IDs, matching the manual identification policy.
 inline bool ReadAlbumReleaseTags(const std::string &root,AlbumIdentificationInput &input,const OnlineCancel &cancel={}){
   for(const auto &track:input.tracks){
     if(OnlineCancelled(cancel))return false;
@@ -97,6 +100,7 @@ inline bool ReadAlbumReleaseTags(const std::string &root,AlbumIdentificationInpu
   }
   return !OnlineCancelled(cancel);
 }
+#endif
 // Per replay worker, bounded memory, monotonic cooldown. No timer/thread,
 // no retry loop, and no search for every track of the same album.
 class AutoAlbumCooldown {
@@ -114,6 +118,7 @@ public:
     return true;
   }
 };
+#ifdef HAVE_MUSIC_ONLINE_METADATA
 // Called only by the explicitly opted-in replay artwork worker. Use
 // existing exact-match persistence, not a second heuristic or database.
 inline std::string AutoAlbumRelease(const std::string &catalogPath,const std::string &assignmentPath,
@@ -145,6 +150,7 @@ inline std::string AutoAlbumRelease(const std::string &catalogPath,const std::st
   if(identified.status==IdentificationStatus::Matched&&!BrainzPace(cancel))return "";
   return identified.assignment.releaseMbid;
 }
+#endif
 // Worker-only lookup. No MusicBrainz transport, no writes, no source aliases.
 inline std::string SavedAlbumRelease(const std::string &catalogPath,const std::string &assignmentPath,
     const std::string &source,const std::string &root,const std::string &relative,const OnlineCancel &cancel={}){
