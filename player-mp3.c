@@ -2159,8 +2159,9 @@ void cMP3Player::DoSkip(int secs)
         // Any pending PCM belongs to the old position after a successful seek.
         state=msDecode;
         seekEventPending=true;
+        Empty();
       }
-      Empty();
+      // An unperformed seek must not discard valid queued PCM.
       }
     Unlock();
     }

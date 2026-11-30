@@ -40,6 +40,7 @@
 
 #include <thread>
 #include <exception>
+#include <chrono>
 
 #include "common.h"
 #include "setup-mp3.h"
@@ -291,9 +292,21 @@ bool cSndDecoder::Skip(int Seconds, float bsecs)
   if(playing && file.sfi.seekable) {
     float fsecs=(float)Seconds-bsecs;
     sf_count_t frames=(sf_count_t)(fsecs*(float)file.sfi.samplerate);
-    // Wait for the single outstanding read before touching its file handle.
+    // Never seek concurrently with the reader. Bound the wait for an
+    // outstanding read; a stalled read is not a reason to block the
+    // player command loop indefinitely. This is not a timeout for sf_seek.
     buffMutex.Lock();
-    while(reading) fgCond.Wait(buffMutex);
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(100);
+    while(reading) {
+      const auto left=std::chrono::duration_cast<std::chrono::milliseconds>(
+        deadline-std::chrono::steady_clock::now()).count();
+      if(left<=0) {
+        buffMutex.Unlock();
+        cDecoder::Unlock();
+        return false;
+      }
+      fgCond.TimedWait(buffMutex,static_cast<int>(left));
+    }
     sf_count_t current=file.Seek(0,true);
     if(current<0) {
       buffMutex.Unlock();
