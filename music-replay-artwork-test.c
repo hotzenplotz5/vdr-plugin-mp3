@@ -62,6 +62,32 @@ int main(int argc,char **argv) {
     assert(StillDimensions(Payload(result.mpeg),width,height) && width==layout.width && height==layout.height);
   }
   std::puts("music replay artwork full HD, HD and SD dimensions and cache reuse passed");
+  // Geometry reserves the right column; every presentation is a distinct
+  // cache identity even if the source picture and resolution are unchanged.
+  for(const auto mode:{CoverMode::FullHD,CoverMode::HD,CoverMode::SD}) {
+    const auto g=NowPlayingGeometry(mode);
+    const auto l=Layout(mode);
+    assert(g.width==l.width && g.height==l.height);
+    assert(g.left>=0 && g.top>=0 && g.coverSize>0);
+    assert(g.left+g.coverSize<g.infoLeft && g.infoLeft<g.infoRight && g.infoRight<g.width);
+    assert(g.top+g.coverSize<g.height);
+    id=worker.Submit(root,"song.mp3","",mode,"",CoverPresentation::NowPlaying);
+    assert(worker.Wait(id,std::chrono::seconds(12)) && worker.Take(id,result));
+    assert(!result.cacheHit && StillDimensions(Payload(result.mpeg),width,height));
+    assert(width==g.width && height==g.height);
+    const auto modern=result.mpeg;
+    id=worker.Submit(root,"song.mp3","",mode,"",CoverPresentation::NowPlaying);
+    assert(worker.Wait(id,std::chrono::seconds(12)) && worker.Take(id,result));
+    assert(result.cacheHit && result.mpeg==modern);
+    id=worker.Submit(root,"song.mp3","",mode,"",CoverPresentation::NowPlayingPlain);
+    assert(worker.Wait(id,std::chrono::seconds(12)) && worker.Take(id,result));
+    assert(!result.cacheHit && result.mpeg!=modern);
+    assert(StillDimensions(Payload(result.mpeg),width,height) && width==g.width && height==g.height);
+  }
+  id=worker.Submit(root,"song.mp3");
+  assert(worker.Wait(id,std::chrono::seconds(12)) && worker.Take(id,result));
+  assert(!result.cacheHit && result.mpeg==firstMpeg);
+  std::puts("music replay artwork Now Playing geometry and presentation cache passed");
   const auto cancelled=worker.Submit(root,"song.mp3");
   worker.Cancel(cancelled);
   assert(!worker.Take(cancelled,result));

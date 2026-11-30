@@ -24,6 +24,20 @@ extern char **environ;
 
 namespace mp3library {
 enum class CoverMode { SD=0, HD=1, FullHD=2 };
+enum class CoverPresentation { Centered, NowPlaying, NowPlayingPlain };
+
+// Video-canvas coordinates, independent of the VDR skin. The future OSD
+// maps this same information rectangle into the actual device OSD geometry.
+struct NowPlayingLayout {
+  int width,height,left,top,coverSize,infoLeft,infoRight;
+};
+inline NowPlayingLayout NowPlayingGeometry(CoverMode mode) {
+  switch(mode) {
+    case CoverMode::HD: return {1280,720,64,108,504,632,1216};
+    case CoverMode::FullHD: return {1920,1080,96,162,756,948,1824};
+    default: return {720,576,36,108,300,372,684};
+  }
+}
 
 struct CoverLayout {
   int width,height,coverSize,top;
@@ -36,7 +50,24 @@ inline CoverLayout Layout(CoverMode mode) {
     default: return CoverLayout(720,576,576,0);
   }
 }
-inline std::string CoverFilter(CoverMode mode) {
+inline std::string CoverFilter(CoverMode mode,CoverPresentation presentation=CoverPresentation::Centered) {
+  if(presentation!=CoverPresentation::Centered) {
+    const auto l=NowPlayingGeometry(mode);
+    const std::string canvas=std::to_string(l.width)+":"+std::to_string(l.height);
+    const std::string small=std::to_string(l.width/4)+":"+std::to_string(l.height/4);
+    const std::string cover=std::to_string(l.coverSize)+":"+std::to_string(l.coverSize);
+    const std::string x=std::to_string(l.left)+"+("+std::to_string(l.coverSize)+"-w)/2";
+    const std::string y=std::to_string(l.top)+"+("+std::to_string(l.coverSize)+"-h)/2";
+    const std::string scale="scale="+cover+
+      ":force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1";
+    if(presentation==CoverPresentation::NowPlayingPlain)
+      return scale+",pad="+canvas+":"+std::to_string(l.left)+"+("+std::to_string(l.coverSize)+
+        "-iw)/2:"+std::to_string(l.top)+"+("+std::to_string(l.coverSize)+"-ih)/2:color=black";
+    return "split=2[ambient][album];[ambient]scale="+small+
+      ":force_original_aspect_ratio=increase:force_divisible_by=2,crop="+small+
+      ",boxblur=16:2,eq=brightness=-0.28:saturation=0.6,scale="+canvas+
+      ":flags=bicubic,setsar=1[bg];[album]"+scale+"[fg];[bg][fg]overlay="+x+":"+y;
+  }
   if(mode==CoverMode::SD)
     return "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1";
   const auto l=Layout(mode);
@@ -92,6 +123,7 @@ class ReplayArtworkWorker {
 #endif
 #endif
     CoverMode mode=CoverMode::FullHD;
+    CoverPresentation presentation=CoverPresentation::Centered;
     bool preview=false,publish=false;
   };
   std::mutex mutex;
@@ -129,6 +161,7 @@ class ReplayArtworkWorker {
   // Exact picture bytes and rendering mode identify it, not filename.
   Artwork cachedArt;
   CoverMode cachedMode=CoverMode::SD;
+  CoverPresentation cachedPresentation=CoverPresentation::Centered;
   std::vector<unsigned char> cachedImage;
   bool cachedPreview=false;
   std::string previewDir;
@@ -150,7 +183,7 @@ class ReplayArtworkWorker {
   };
   bool Current(std::uint64_t id) const { return latest.load()==id; }
   template<class Valid>
-  bool Convert(const Artwork &art,CoverMode mode,bool preview,std::vector<unsigned char> &out,const Valid &valid) {
+  bool Convert(const Artwork &art,CoverMode mode,CoverPresentation presentation,bool preview,std::vector<unsigned char> &out,const Valid &valid) {
     Temp tmp;
     if(!valid() || !tmp.Create(preview)) return false;
     int fd=open(tmp.input.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
@@ -167,7 +200,7 @@ class ReplayArtworkWorker {
     // Optional external converter; no shell, no user-derived options, no
     // network input. A private directory holds only this request's files.
     const char *format=art.mime=="image/png"?"png_pipe":art.mime=="image/jpeg"?"jpeg_pipe":"gif";
-    const auto filter=preview?std::string("scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1"):CoverFilter(mode);
+    const auto filter=preview?std::string("scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1"):CoverFilter(mode,presentation);
     std::vector<const char *> args={"ffmpeg","-nostdin","-hide_banner","-loglevel","error",
       "-max_alloc","67108864","-protocol_whitelist","file,pipe","-threads","1",
       "-max_pixels","16777216","-f",format,"-i",tmp.input.c_str(),"-an","-filter_threads","1","-vf",
@@ -322,16 +355,16 @@ class ReplayArtworkWorker {
 #endif
           };
           if(!valid()) return false;
-          if(!cachedImage.empty() && request.preview==cachedPreview && request.mode==cachedMode &&
+          if(!cachedImage.empty() && request.preview==cachedPreview && request.mode==cachedMode && request.presentation==cachedPresentation &&
              image.mime==cachedArt.mime && image.bytes==cachedArt.bytes) {
             output=cachedImage;
             result.cacheHit=true;
             return true;
           }
-          if(Convert(image,request.mode,request.preview,output,valid)) {
+          if(Convert(image,request.mode,request.presentation,request.preview,output,valid)) {
             if(valid()) {
               cachedArt=std::move(image); cachedMode=request.mode;
-              cachedPreview=request.preview; cachedImage=output;
+              cachedPreview=request.preview; cachedPresentation=request.presentation; cachedImage=output;
             }
             return true;
           }
@@ -339,7 +372,7 @@ class ReplayArtworkWorker {
           // Conversion failure only: StillPicture returns void, so no
           // reliable device-level auto-negotiation is possible.
           if(!request.preview && request.mode!=CoverMode::SD && valid())
-            if(Convert(image,CoverMode::SD,false,output,valid)) return true;
+            if(Convert(image,CoverMode::SD,request.presentation,false,output,valid)) return true;
           output.clear();
           return false;
         };
@@ -378,14 +411,14 @@ class ReplayArtworkWorker {
       changed.notify_all();
     }
   }
-  std::uint64_t Enqueue(const std::string &root,const std::string &relative,const std::string &fallback,CoverMode mode,bool preview,bool publish,const std::string &source) {
+  std::uint64_t Enqueue(const std::string &root,const std::string &relative,const std::string &fallback,CoverMode mode,bool preview,bool publish,const std::string &source,CoverPresentation presentation) {
     std::lock_guard<std::mutex> lock(mutex);
     if(stopping || root.empty() || relative.empty()) return 0;
     if(!thread.joinable()) {
       try { thread=std::thread([this]{Run();}); } catch(...) { return 0; }
     }
     if(++next==0) ++next;
-    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.preview=preview; pending.publish=publish;
+    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.presentation=presentation; pending.preview=preview; pending.publish=publish;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
     pending.onlineCache=onlineCache; pending.onlineRevision=onlineRevision.load();
 #ifdef HAVE_MUSIC_ONLINE_METADATA
@@ -420,13 +453,13 @@ public:
   ~ReplayArtworkWorker() { Stop(); }
   ReplayArtworkWorker(const ReplayArtworkWorker&)=delete;
   ReplayArtworkWorker& operator=(const ReplayArtworkWorker&)=delete;
-  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD,const std::string &source="") {
-    return Enqueue(root,relative,fallback,mode,false,false,source);
+  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD,const std::string &source="",CoverPresentation presentation=CoverPresentation::Centered) {
+    return Enqueue(root,relative,fallback,mode,false,false,source,presentation);
   }
   // A menu must own a separate worker instance so navigation cannot
   // supersede the audio player's artwork requests.
   std::uint64_t SubmitPreview(const std::string &root,const std::string &relative,const std::string &fallback="",bool publish=false,const std::string &source="") {
-    return Enqueue(root,relative,fallback,CoverMode::FullHD,true,publish,source);
+    return Enqueue(root,relative,fallback,CoverMode::FullHD,true,publish,source,CoverPresentation::Centered);
   }
   void Cancel(std::uint64_t id) {
     std::lock_guard<std::mutex> lock(mutex);
