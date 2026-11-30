@@ -4,6 +4,12 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MB-6 native integration acceptance (development)
+
+- [b16c785](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b16c785b9d0041bf2c0ac686c76a34d1e5524b5c): test-only VDR OSD row/message observer, real confirmation refusal/acceptance, native setup toggle and cache maintenance with remote keys, and real VDR process restart to check saved opt-in and preserved manual assignment. CI pending; no production behavior or dependency change.
+- [1400a91](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1400a91f667e9ec5df64ead514c173b3b6607065): prevent stale cached completion from satisfying a new OSD test by starting from the second track; extend existing native fixture with loopback-only TLS MusicBrainz search and release details, actual remote-key review and manual assignment correction, changed cover dimensions and cached manual choice. No external provider traffic, new required check or production transport override. Run 46355213069 observed 14/15 successful, native job still running.
+- Verified baseline [664efb1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/664efb16f4af586e7f7e6d705678046b3422fc3f), [run 46315450744](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46315450744): 15/15 successful; actual catalog and native logs confirm manual/refresh/cache-clear, cached OSD interaction, runtime switch, native SVDRP cache maintenance, local cover precedence, scan stall and 100k OSD regression. Previous d409288 run failed at an OSD cached-status assertion; the same baseline test subsequently passed. New fixture results, actual provider and hardware acceptance remain open.
+
 ### 2026-11-29 — Album identity matching (MB)
 
 - [d409288](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d409288fe5b920681953d039ffb27ef28c94ea71): native setup cache status/clear, confirmation, generation-aware online result publication; offline native runtime toggle and cache clearing fixtures, standalone clear safety tests. CI pending.

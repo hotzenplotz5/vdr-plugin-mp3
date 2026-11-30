@@ -317,8 +317,11 @@ Experimental online release covers (development, offline CI verified):
   OK to confirm a manual assignment. An embedded release ID remains
   authoritative; stale local evidence invalidates a candidate selection.
   The menu shows status and available supplemental metadata separately
-  from the local track details. CI for the menu and manual selection is
-  pending. Blue explicitly refreshes metadata for a known tagged or assigned
+  from the local track details. Cached native menu interaction, standalone
+  manual selection and metadata refresh passed offline CI on 664efb1.
+  Native ambiguous-edition review, correction and confirmation are now
+  covered by an extended local TLS fixture; its CI is pending.
+  Blue explicitly refreshes metadata for a known tagged or assigned
   release (LIBIDENTREFRESH <track-id>), never searches or changes an assignment.
   A failed refresh leaves stored metadata unchanged. Red reads the saved
   metadata of a tagged release when available; no implicit refresh occurs.
@@ -336,9 +339,12 @@ Experimental online release covers (development, offline CI verified):
   artwork, catalog or assignments; freed SQLite pages are reusable, not
   necessarily returned to the filesystem. Disable online services first if
   the cache should remain empty; enabled requests may repopulate it. New
-  runtime controls and refresh CI pending. Active
-  filesystem calls can still delay cancellation/shutdown. No new OSD or
-  audio-thread network calls. No real-provider verification yet.
+  runtime controls and refresh passed offline CI on 664efb1 using the
+  standalone refresh fixture and native SVDRP runtime/cache commands.
+  Native setup key navigation, confirmation and restart persistence now
+  have additional tests awaiting CI. Active filesystem calls can still
+  delay cancellation/shutdown. No new OSD or audio-thread network calls.
+  No real-provider verification yet.
 
   The cache keeps up to 512 entries and 64 MiB of image payload (SQLite
   metadata/free pages/journal may occupy extra disk space); positive TTL
@@ -351,9 +357,9 @@ Experimental online release covers (development, offline CI verified):
   A busy/rate-limited request falls back without waiting or auto-retry.
   Conversion retains existing image dimension/format limits; no automatic
   remote artwork redistribution or source changes. Local playback works
-  without network access. Real provider traffic, hardware/skin tests,
-  full native manual-selection flow and the new setup controls remain
-  unverified until the corresponding tests complete.
+  without network access. Real provider traffic and physical hardware/skin
+  acceptance remain unverified. The extended native manual-selection,
+  setup and restart fixtures have not yet completed CI.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan
