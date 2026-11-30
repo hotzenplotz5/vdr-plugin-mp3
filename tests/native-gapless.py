@@ -487,23 +487,14 @@ with log_path.open("w") as log:
                          ok("PLUG mp3testoutput OSDMESSAGE"))
                     with sqlite3.connect(cover_cache) as db:
                         assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==2
-                    ok("HITK Blue",250)
-                    wait("native cache confirmation again",lambda:"Clear downloaded online covers?" in
-                         ok("PLUG mp3testoutput OSDMESSAGE"))
-                    ok("HITK Ok",250)
-                    wait("cache maintenance",lambda:ok("PLUG mp3 LIBCOVERSTATUS").startswith("complete:"))
-                    ok("HITK Yellow",250)
-                    wait("native cache completion",lambda:"Online cover entries cleared" in
-                         ok("PLUG mp3testoutput OSDMESSAGE"))
+                    # Keep both cached entries through the actual process
+                    # restart; the destructive confirmation is exercised there.
                     for _ in range(4): ok("HITK Back",250)
                     wait("native setup closed",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
                     print("NATIVE_ONLINE_SETUP_OSD=PASS",flush=True)
-                    with sqlite3.connect(cover_cache) as db:
-                        assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==0
                     with sqlite3.connect(assignment_db) as db:
                         assert db.execute("SELECT count(*) FROM album_assignment_v1").fetchone()[0]==1
                     print("NATIVE_ONLINE_RUNTIME_CONTROL=PASS",flush=True)
-                    print("NATIVE_ONLINE_CACHE_CLEAR=PASS",flush=True)
             subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
                             "-f","lavfi","-i","color=c=green:s=64x96","-frames:v","1",
                             "-threads","1",str(audio/"part1.png")],check=True)
@@ -738,8 +729,36 @@ if args.cached_enriched_cover:
             with sqlite3.connect(assignment_db) as db:
                 assert db.execute("SELECT mbid,kind FROM album_assignment_v1").fetchone()==(ALTERNATIVE,2)
             with sqlite3.connect(cover_cache) as db:
-                assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==0
+                assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==2
             print("NATIVE_ONLINE_RESTART_PERSISTENCE=PASS",flush=True)
+            # part2 has no local cover. After opt-in, obtain the saved
+            # alternate edition from the persistent cache via native service.
+            assert not (audio/"part2.png").exists()
+            disabled,_=async_request(f"MP3ART {second}","MP3ARTRESULT")
+            assert disabled[2:]==[0,0,0],disabled
+            assert ok("PLUG mp3 LIBONLINE ON")=="enabled"
+            restored,_=async_request(f"MP3ART {second}","MP3ARTRESULT")
+            assert restored[2]>24 and restored[3:]==corrected[3:],(restored,corrected)
+            assert not restart_fixture.requests and not restart_fixture.errors
+            print("NATIVE_ONLINE_POSITIVE_CACHE_RESTART=PASS",flush=True)
+            # Clear the cache through the native setup, still after restart.
+            assert ok("PLUG mp3 LIBONLINE OFF")=="disabled"
+            open_native_setup()
+            ok("HITK Blue",250)
+            wait("native cache confirmation after restart",lambda:"Clear downloaded online covers?" in
+                 ok("PLUG mp3testoutput OSDMESSAGE"))
+            ok("HITK Ok",250)
+            wait("cache maintenance",lambda:ok("PLUG mp3 LIBCOVERSTATUS").startswith("complete:"))
+            ok("HITK Yellow",250)
+            wait("native cache completion",lambda:"Online cover entries cleared" in
+                 ok("PLUG mp3testoutput OSDMESSAGE"))
+            for _ in range(4): ok("HITK Back",250)
+            wait("native setup closed",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
+            with sqlite3.connect(cover_cache) as db:
+                assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==0
+            with sqlite3.connect(assignment_db) as db:
+                assert db.execute("SELECT count(*) FROM album_assignment_v1").fetchone()[0]==1
+            print("NATIVE_ONLINE_CACHE_CLEAR=PASS",flush=True)
             # Local covers prevent any CAA request after the cache clear.
             shutil.copyfile(audio/"part1.png",audio/"part2.png")
             assert ok("PLUG mp3 LIBONLINE ON")=="enabled"
