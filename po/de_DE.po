@@ -729,3 +729,18 @@ msgstr "Wiedergabe"
 
 msgid "Paused"
 msgstr "Pause"
+
+msgid "Setup.MP3$Enable lyrics"
+msgstr "Songtexte aktivieren"
+
+msgid "Setup.MP3$Prefer synchronized lyrics"
+msgstr "Synchronisierte Songtexte bevorzugen"
+
+msgid "Loading lyrics..."
+msgstr "Songtext wird geladen ..."
+
+msgid "Instrumental"
+msgstr "Instrumentalstück"
+
+msgid "No lyrics available"
+msgstr "Kein Songtext verfügbar"

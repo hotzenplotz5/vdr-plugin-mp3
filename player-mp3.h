@@ -45,6 +45,7 @@ class cOutputDvb;
 class cShuffle;
 #ifdef HAVE_MUSIC_LIBRARY
 namespace mp3library { template<class T> class PrefetchWorker; }
+namespace mp3lyrics { struct Result; }
 #endif
 
 // -------------------------------------------------------------------
@@ -186,6 +187,8 @@ public:
   bool IsStream(void) { return isStream; }
 #ifdef HAVE_MUSIC_LIBRARY
   bool ModernArtwork(void) const { return modernArtwork.load(); }
+  void LyricsVisible(bool visible,bool preferTimed=true);
+  std::shared_ptr<const mp3lyrics::Result> LyricsSnapshot(std::uint64_t &id,bool &pending) const;
 #endif
   };
 

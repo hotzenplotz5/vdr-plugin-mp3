@@ -191,5 +191,30 @@ public:
     if(thread.joinable())thread.join();
   }
 };
+
+// Playback publishes a copied track identity; only a visible lyrics view
+// submits work. Closing it clears results without waiting for filesystem I/O.
+class Session {
+  mutable std::mutex mutex;
+  Worker worker;
+  std::string root,relative;
+  bool visible=false,preferTimed=true;
+  void Submit() {
+    if(visible && !root.empty() && !relative.empty()) worker.Submit(root,relative,preferTimed);
+  }
+public:
+  explicit Session(Worker::Resolver resolver=ResolveLocal):worker(std::move(resolver)){}
+  void Track(const std::string &base,const std::string &path) {
+    std::lock_guard<std::mutex> lock(mutex);
+    worker.Cancel();root=base;relative=path;Submit();
+  }
+  void View(bool show,bool prefer=true) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if(visible==show && preferTimed==prefer)return;
+    worker.Cancel();visible=show;preferTimed=prefer;Submit();
+  }
+  Worker::Snapshot Get() const {return worker.Get();}
+  void Stop() {worker.Stop();}
+};
 }
 #endif

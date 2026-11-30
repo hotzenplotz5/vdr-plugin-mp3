@@ -36,6 +36,7 @@
 #include "music-favorites.h"
 #include "music-path.h"
 #include "music-replay-artwork.h"
+#include "music-lyrics-worker.h"
 #ifdef HAVE_MUSIC_ONLINE_METADATA
 #include "music-identify-native.h"
 #endif
@@ -151,6 +152,8 @@ cMenuSetupMP3::cMenuSetupMP3(
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog cover resolution"), &data.CoverMode,3,coverModes));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Modern Now Playing"), &data.ModernReplay));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Ambient Now Playing background"), &data.AmbientReplay));
+  Add(new cMenuEditBoolItem(tr("Setup.MP3$Enable lyrics"), &data.LyricsEnabled));
+  Add(new cMenuEditBoolItem(tr("Setup.MP3$Prefer synchronized lyrics"), &data.PreferTimedLyrics));
   static const char *gainModes[]={tr("Legacy normalizer"),tr("ReplayGain track"),tr("ReplayGain album"),tr("disabled")};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
 #ifdef HAVE_MUSIC_ONLINE_COVERS
@@ -229,6 +232,8 @@ void cMenuSetupMP3::Store(void)
   SetupStore("CoverMode",        MP3Setup.CoverMode      );
   SetupStore("ModernReplay", MP3Setup.ModernReplay);
   SetupStore("AmbientReplay", MP3Setup.AmbientReplay);
+  SetupStore("LyricsEnabled", MP3Setup.LyricsEnabled);
+  SetupStore("PreferTimedLyrics", MP3Setup.PreferTimedLyrics);
   SetupStore("ReplayGainMode",   MP3Setup.ReplayGainMode );
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   SetupStore("OnlineEnabled", MP3Setup.OnlineEnabled);
@@ -323,7 +328,13 @@ private:
   bool lastPlaying=false;
   bool UseSkin(void) const { return !modern && MP3Setup.ReplayDisplay; }
 #ifdef HAVE_MUSIC_LIBRARY
+  bool lyricsView=false, lastLyricsPending=false;
+  int lyricScroll=0, lastCue=-2;
+  std::uint64_t lastLyricsId=0;
+  std::shared_ptr<const mp3lyrics::Result> lastLyrics;
   bool OpenModern(void);
+  void ToggleLyrics(void);
+  bool DrawLyrics(bool changed);
   void DrawModern(const cMP3PlayInfo &mode,int index,int total,bool changed);
 #endif
   time_t timeoutShow, greentime, oktime;
@@ -467,6 +478,10 @@ void cMP3Control::Hide(void)
     delete osd; osd=0;
     delete disp; disp=0;
     delete modernTitle; modernTitle=nullptr;
+#ifdef HAVE_MUSIC_LIBRARY
+    if(lyricsView && player) player->LyricsVisible(false);
+    lyricsView=false;lastLyrics.reset();lastLyricsId=0;lastCue=-2;lyricScroll=0;
+#endif
     modern=false;
     visible=bigwin=false;
 #if APIVERSNUM >= 10500
@@ -570,6 +585,46 @@ bool cMP3Control::OpenModern(void)
   return true;
 }
 
+void cMP3Control::ToggleLyrics(void)
+{
+  lyricsView=!lyricsView;lyricScroll=0;lastCue=-2;lastLyrics.reset();lastLyricsId=0;
+  player->LyricsVisible(lyricsView,MP3Setup.PreferTimedLyrics!=0);
+  if(lastMode) lastMode->Hash=-1;
+}
+
+bool cMP3Control::DrawLyrics(bool changed)
+{
+  std::uint64_t id=0;bool pending=false;
+  const auto result=player->LyricsSnapshot(id,pending);
+  if(id!=lastLyricsId) lyricScroll=0;
+  const auto kind=result?result->lyrics.kind:mp3lyrics::Kind::Missing;
+  const int cue=kind==mp3lyrics::Kind::Timed?result->lyrics.Active(player->PositionMs()):lyricScroll;
+  if(!changed && id==lastLyricsId && result==lastLyrics && pending==lastLyricsPending && cue==lastCue)
+    return false;
+  lastLyricsId=id;lastLyrics=result;lastLyricsPending=pending;lastCue=cue;
+  const int top=4*fh,bottom=bh-2*fh-fh/3-1;
+  const int lines=(bottom-top+1)/fh;
+  if(lines<1)return false;
+  const tColor bg=0xFF181C24,muted=0xFFB2B7C0;
+  osd->DrawRectangle(0,top,bw-1,bottom,bg);
+  if(kind!=mp3lyrics::Kind::Timed && kind!=mp3lyrics::Kind::Plain) {
+    const char *message=pending?tr("Loading lyrics..."):kind==mp3lyrics::Kind::Instrumental?
+      tr("Instrumental"):tr("No lyrics available");
+    osd->DrawText(fw,top,message,muted,bg,font,bw-2*fw,fh);
+    return true;
+  }
+  const int count=static_cast<int>(result->lyrics.lines.size());
+  const int first=std::max(0,std::min(std::max(0,count-lines),
+    kind==mp3lyrics::Kind::Timed?cue-lines/2:lyricScroll));
+  for(int row=0;row<lines && first+row<count;++row) {
+    const int n=first+row;
+    const bool active=kind==mp3lyrics::Kind::Timed && n==cue;
+    osd->DrawText(fw,top+row*fh,result->lyrics.lines[n].text.c_str(),
+      active?clrCyan:muted,bg,font,bw-2*fw,fh);
+  }
+  return true;
+}
+
 void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool changed)
 {
   const cFont *titleFont=modernTitle?modernTitle:font;
@@ -581,13 +636,16 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
     osd->DrawRectangle(0,0,bw-1,bh-2*fh-1,bg);
     osd->DrawText(margin,fh/2,mode.Artist,muted,bg,font,content,fh);
     osd->DrawText(margin,2*fh,mode.Title,clrWhite,bg,titleFont,content,titleFont->Height());
+    if(!lyricsView) {
     osd->DrawText(margin,4*fh,mode.Album,clrWhite,bg,font,content,fh);
     if(mode.Year>0)
       osd->DrawText(margin,5*fh,cString::sprintf("%d",mode.Year),muted,bg,font,content,fh);
     if(mode.SampleFreq>0 && mode.Bitrate>0)
       osd->DrawText(margin,6*fh,cString::sprintf("%.1f kHz  /  %d kbps",mode.SampleFreq/1000.0,mode.Bitrate/1000),
                     muted,bg,font,content,fh);
+    }
   }
+  const bool lyricsChanged=lyricsView && DrawLyrics(changed);
   const bool flags=!lastMode || mode.Loop!=lastMode->Loop || mode.Shuffle!=lastMode->Shuffle || play!=lastPlaying;
   if(!statusActive && !jumpactive && !selecting && (changed || flags)) {
     osd->DrawRectangle(0,bh-2*fh,bw-1,bh-fh-1,bg);
@@ -605,7 +663,7 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
     osd->DrawText(margin,bh-fh,cString::sprintf("%02d:%02d",index/60,index%60),clrWhite,bg,font,content,fh);
     if(total>0) osd->DrawText(margin,bh-fh,cString::sprintf("%02d:%02d",total/60,total%60),clrWhite,clrTransparent,font,content,fh,taRight);
   }
-  if(changed || flags || index!=lastIndex || total!=lastTotal) osd->Flush();
+  if(changed || lyricsChanged || flags || index!=lastIndex || total!=lastTotal) osd->Flush();
   lastPlaying=play;
 }
 #endif
@@ -1007,6 +1065,18 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
         if(UseSkin() && disp) disp->SetJump(0);
         }
       break;
+#ifdef HAVE_MUSIC_LIBRARY
+    case kInfo:
+      if(!modern || !visible || !MP3Setup.LyricsEnabled) return osUnknown;
+      ToggleLyrics();ShowProgress();break;
+    case kChanUp:
+    case kChanDn:
+      if(!modern || !lyricsView || !lastLyrics ||
+         lastLyrics->lyrics.kind!=mp3lyrics::Kind::Plain) return osUnknown;
+      lyricScroll=std::max(0,std::min(static_cast<int>(lastLyrics->lyrics.lines.size())-1,
+        lyricScroll+(Key==kChanUp?-1:1)));
+      ShowProgress();break;
+#endif
     case kOk:
       if(time(0)>oktime || UseSkin()) {
         visible ? Hide() : ShowTimed();
@@ -3179,6 +3249,8 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
   }
   else if (!strcasecmp(Name, "ModernReplay")) MP3Setup.ModernReplay=atoi(Value)!=0;
   else if (!strcasecmp(Name, "AmbientReplay")) MP3Setup.AmbientReplay=atoi(Value)!=0;
+  else if (!strcasecmp(Name, "LyricsEnabled")) MP3Setup.LyricsEnabled=atoi(Value)!=0;
+  else if (!strcasecmp(Name, "PreferTimedLyrics")) MP3Setup.PreferTimedLyrics=atoi(Value)!=0;
   #ifdef HAVE_MUSIC_ONLINE_COVERS
   else if (!strcasecmp(Name, "OnlineEnabled")) MP3Setup.OnlineEnabled=atoi(Value)!=0;
   #ifdef HAVE_MUSIC_ONLINE_METADATA

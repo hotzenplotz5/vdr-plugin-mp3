@@ -71,5 +71,20 @@ int main() {
   assert(snap.id==fresh && snap.result && snap.result->lyrics.lines[0].text=="fresh");
   worker.Cancel();assert(!worker.Get().result);
   worker.Stop();
-  std::puts("music local lyrics resolution, file bounds and stale worker results passed");
+  std::atomic<int> calls{0};
+  Session session([&](const std::string&,const std::string &name,bool,const Cancelled &){
+    ++calls;Result r;r.lyrics=Parse(name,false);return r;
+  });
+  session.Track("/","hidden");
+  assert(!session.Get().id && calls==0);
+  session.View(true);
+  assert(session.Get().id);
+  session.View(false);
+  assert(!session.Get().id && !session.Get().result);
+  session.Track("/","next");
+  assert(!session.Get().id);
+  session.View(true);
+  assert(session.Get().id);
+  session.Stop();
+  std::puts("music local lyrics resolution, file bounds, on-demand session and stale worker results passed");
 }

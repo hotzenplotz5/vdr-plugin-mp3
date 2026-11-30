@@ -38,8 +38,10 @@
 #ifdef HAVE_MUSIC_LIBRARY
 #include "music-replay-artwork.h"
 #include "music-prefetch.h"
+#include "music-lyrics-worker.h"
 static mp3library::ReplayArtworkWorker replayArtwork;
-void StopReplayArtwork(void) { replayArtwork.Stop(); }
+static mp3lyrics::Session replayLyrics;
+void StopReplayArtwork(void) { replayArtwork.Stop(); replayLyrics.Stop(); }
 #ifdef HAVE_MUSIC_ONLINE_COVERS
 void ConfigureReplayOnlineCache(const std::string &path) { replayArtwork.ConfigureOnlineCache(path); }
 #ifdef HAVE_MUSIC_ONLINE_METADATA
@@ -1565,6 +1567,8 @@ cMP3Player::cMP3Player()
   playMode=pmStartup; state=msStop;
   playindex=total=0; dvbSampleRate=0; resetResample=seekEventPending=false;
 #ifdef HAVE_MUSIC_LIBRARY
+  replayLyrics.View(false);
+  replayLyrics.Track("","");
   modernRequested=MP3Setup.ModernReplay!=0;
   ambientRequested=MP3Setup.AmbientReplay!=0;
 #endif
@@ -1809,6 +1813,7 @@ void cMP3Player::Action(void)
         case msStart:
 #ifdef HAVE_MUSIC_LIBRARY
           replayArtwork.Cancel(artworkRequest); artworkRequest=0; catalogArtwork=false;
+          replayLyrics.Track("","");
 #endif
           imageValid=true;
           d(printf("mp3: starting play\n"))
@@ -1860,6 +1865,7 @@ void cMP3Player::Action(void)
                 std::string root,relative,source;
                 catalogArtwork=playing->CatalogArtwork(root,relative,&source);
                 if(catalogArtwork) {
+                  if(modernRequested) replayLyrics.Track(root,relative);
                   // Never leave a previous track's cover visible while its
                   // successor is being prepared. The worker replaces this
                   // static fallback only after successful conversion.
@@ -2068,6 +2074,7 @@ void cMP3Player::Action(void)
 abort:
 #ifdef HAVE_MUSIC_LIBRARY
   replayArtwork.Cancel(artworkRequest);
+  replayLyrics.View(false);replayLyrics.Track("","");
 #endif
   Lock();
   // All decoder and output teardown is owned by this thread.
@@ -2179,6 +2186,18 @@ void cMP3Player::DoSkip(int secs)
     Unlock();
     }
 }
+
+#ifdef HAVE_MUSIC_LIBRARY
+void cMP3Player::LyricsVisible(bool visible,bool preferTimed)
+{
+  replayLyrics.View(visible,preferTimed);
+}
+std::shared_ptr<const mp3lyrics::Result> cMP3Player::LyricsSnapshot(std::uint64_t &id,bool &pending) const
+{
+  const auto snapshot=replayLyrics.Get();
+  id=snapshot.id;pending=snapshot.pending;return snapshot.result;
+}
+#endif
 
 bool cMP3Player::GetIndex(int &Current, int &Total, bool SnapToIFrame)
 {
