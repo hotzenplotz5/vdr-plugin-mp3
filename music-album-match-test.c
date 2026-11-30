@@ -46,6 +46,21 @@ int main() {
   second.title="GRÜSSE & MUSIK";
   assert(MatchAlbum(local,{second},true).status==AlbumMatchStatus::Exact);
 #endif
+  // Missing disc numbers or differently spelled album artists must not
+  // silently produce exact matches. Keep a possible edition manual-only.
+  auto unnumbered=local;unnumbered.discCount=0;unnumbered.tracks[0].disc=0;
+  assert(MatchAlbum(unnumbered,{first},true).status==AlbumMatchStatus::Probable);
+  auto spelling=first;spelling.albumArtist="Various-Artists";
+  assert(MatchAlbum(local,{spelling},true).status==AlbumMatchStatus::NoMatch);
+  auto triple=local;triple.discCount=3;triple.trackCount=3;
+  auto extra=triple.tracks.back();extra.disc=3;extra.title="Third";triple.tracks.push_back(extra);
+  auto tripleRelease=triple;tripleRelease.releaseMbid=a;
+  assert(MatchAlbum(triple,{tripleRelease},true).status==AlbumMatchStatus::Exact);
+  auto deluxe=tripleRelease;deluxe.releaseMbid=b;deluxe.trackCount=4;
+  extra.number=2;extra.title="Bonus";deluxe.tracks.push_back(extra);
+  assert(MatchAlbum(triple,{deluxe},true).status==AlbumMatchStatus::NoMatch);
+  assert(MatchAlbum(triple,{tripleRelease,deluxe},true).releaseMbid==a);
+  std::puts("MUSIC_ALBUM_MATCH_EDGE_CASES=PASS");
   local.releaseMbid=b;
   r=MatchAlbum(local,{first},true);
   assert(r.status==AlbumMatchStatus::Tagged && r.releaseMbid==b);

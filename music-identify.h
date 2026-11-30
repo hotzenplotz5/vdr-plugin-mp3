@@ -46,7 +46,7 @@ inline IdentificationStatus IdentificationTransportFailure(BrainzStatus status) 
 inline IdentificationResult IdentifyAlbum(bool enabled,EnrichmentStore &store,
   const EnrichmentKey &key,const AlbumMatchData &local,std::int64_t now,
   const BrainzSearchFn &search,const BrainzLookupFn &lookup,const BrainzPaceFn &pace,
-  const OnlineCancel &cancel={},bool review=false) {
+  const OnlineCancel &cancel={},bool review=false,const std::function<bool()> &validate={}) {
   IdentificationResult out;
   if(!enabled){out.status=IdentificationStatus::Disabled;return out;}
   if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;return out;}
@@ -130,6 +130,10 @@ inline IdentificationResult IdentifyAlbum(bool enabled,EnrichmentStore &store,
   switch(out.match.status){
     case AlbumMatchStatus::Exact:
       if(review){out.status=IdentificationStatus::Probable;break;}
+      // Source evidence may change during a slow provider request. Recheck
+      // immediately before any automatic persistence, not just before search.
+      if(validate&&!validate()){out.status=OnlineCancelled(cancel)?IdentificationStatus::Cancelled:IdentificationStatus::Error;break;}
+      if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;break;}
       if(!store.PutAutomatic(key,evidence,out.match,now)){out.status=IdentificationStatus::Error;break;}
       out.assignment.releaseMbid=out.match.releaseMbid;
       out.assignment.kind=AssignmentKind::Automatic;
@@ -184,7 +188,7 @@ inline IdentificationResult ConfirmAlbumCandidate(EnrichmentStore &store,
 // rewrite; failed refreshes leave previously stored metadata untouched.
 inline IdentificationResult RefreshAlbumMetadata(bool enabled,EnrichmentStore &store,
     const EnrichmentKey &key,const AlbumMatchData &local,std::int64_t now,
-    const BrainzLookupFn &lookup,const OnlineCancel &cancel={}){
+    const BrainzLookupFn &lookup,const OnlineCancel &cancel={},const std::function<bool()> &validate={}){
   IdentificationResult out;
   if(!enabled){out.status=IdentificationStatus::Disabled;return out;}
   if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;return out;}
@@ -211,6 +215,8 @@ inline IdentificationResult RefreshAlbumMetadata(bool enabled,EnrichmentStore &s
   if(status!=BrainzStatus::Found){out.status=IdentificationTransportFailure(status);return out;}
   if(release.album.releaseMbid!=out.assignment.releaseMbid||
      release.metadata.releaseMbid!=out.assignment.releaseMbid)return out;
+  if(validate&&!validate()){out.status=OnlineCancelled(cancel)?IdentificationStatus::Cancelled:IdentificationStatus::Error;return out;}
+  if(OnlineCancelled(cancel)){out.status=IdentificationStatus::Cancelled;return out;}
   release.metadata.fetched=now;
   if(!store.PutReleaseMetadata(release.metadata))return out;
   if(!store.GetReleaseMetadata(out.assignment.releaseMbid,out.metadata))return out;
@@ -219,11 +225,11 @@ inline IdentificationResult RefreshAlbumMetadata(bool enabled,EnrichmentStore &s
 }
 // Live adapter, called only after explicit online opt-in from a worker.
 inline IdentificationResult IdentifyAlbumOnline(bool enabled,EnrichmentStore &store,
-  const EnrichmentKey &key,const AlbumMatchData &local,std::int64_t now,const OnlineCancel &cancel={},bool review=false) {
+  const EnrichmentKey &key,const AlbumMatchData &local,std::int64_t now,const OnlineCancel &cancel={},bool review=false,const std::function<bool()> &validate={}) {
   return IdentifyAlbum(enabled,store,key,local,now,
     [](const AlbumMatchData &a,BrainzSearchResult &r,const OnlineCancel &c){return BrainzHttps::Search(true,a,r,c);},
     [](const std::string &id,BrainzRelease &r,const OnlineCancel &c){return BrainzHttps::Lookup(true,id,r,c);},
-    BrainzPace,cancel,review);
+    BrainzPace,cancel,review,validate);
 }
 }
 #endif

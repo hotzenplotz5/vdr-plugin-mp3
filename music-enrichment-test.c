@@ -44,7 +44,33 @@ int main(){
     assert(db.Get(key,signature,out)==AssignmentStatus::Found&&out.releaseMbid==a);
     assert(db.Remove(key));assert(db.Get(key,signature,out)==AssignmentStatus::Missing);
   }
+  // Locked and corrupted storage must fail closed, and recover once the
+  // lock is released. Neither failure may replace an existing assignment.
+  {
+    EnrichmentStore db;assert(db.Open(path));assert(db.PutManual(key,signature,b,5));
+  }
+  sqlite3 *locked=nullptr;
+  assert(sqlite3_open(path,&locked)==SQLITE_OK);
+  assert(sqlite3_exec(locked,"BEGIN EXCLUSIVE",nullptr,nullptr,nullptr)==SQLITE_OK);
+  {EnrichmentStore db;assert(!db.Open(path));}
+  {EnrichmentStore db;assert(!db.OpenReadOnly(path));}
+  assert(sqlite3_exec(locked,"ROLLBACK",nullptr,nullptr,nullptr)==SQLITE_OK);
+  assert(sqlite3_close(locked)==SQLITE_OK);
+  {EnrichmentStore db;assert(db.OpenReadOnly(path));
+   assert(db.Get(key,signature,out)==AssignmentStatus::Found&&out.releaseMbid==b);}
   unlink(path);
+  char corrupt[]="/tmp/mp3-corrupt-XXXXXX";
+  fd=mkstemp(corrupt);assert(fd>=0);
+  const char payload[]="not a SQLite database";
+  assert(write(fd,payload,sizeof(payload))==static_cast<ssize_t>(sizeof(payload)));close(fd);
+  {EnrichmentStore db;assert(!db.Open(corrupt));}
+  {EnrichmentStore db;assert(!db.OpenReadOnly(corrupt));}
+  FILE *file=fopen(corrupt,"rb");assert(file);
+  char unchanged[sizeof(payload)];
+  assert(fread(unchanged,1,sizeof(unchanged),file)==sizeof(unchanged));
+  assert(std::string(unchanged,sizeof(unchanged))==std::string(payload,sizeof(payload)));
+  assert(fgetc(file)==EOF);fclose(file);unlink(corrupt);
+  std::puts("MUSIC_ENRICHMENT_FAILURES=PASS");
   char foreign[]="/tmp/mp3-foreign-XXXXXX";
   fd=mkstemp(foreign);assert(fd>=0);close(fd);
   sqlite3 *raw=nullptr;

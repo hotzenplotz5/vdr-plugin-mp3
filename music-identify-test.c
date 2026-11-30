@@ -102,6 +102,23 @@ int main(){
   const EnrichmentKey missing{"missing","Artist","Album"};
   assert(RefreshAlbumMetadata(true,store,missing,local,303,lookup).status==IdentificationStatus::NoMatch);
   assert(searches==beforeSearch&&lookups==beforeLookup+3);
+  // Evidence changes while the provider is answering: neither an exact
+  // automatic match nor a refresh may persist the obsolete response.
+  lookupStatus=BrainzStatus::Found;
+  page.releases={one};page.releases[0].album.tracks.clear();page.complete=true;
+  int validations=0;
+  const auto invalidated=[&]{++validations;return false;};
+  assert(IdentifyAlbum(true,store,missing,local,400,search,lookup,pace,OnlineCancel(),false,invalidated).status==IdentificationStatus::Error);
+  assert(validations==1&&store.Get(missing,AlbumEvidenceSignature(local),out)==AssignmentStatus::Missing);
+  assert(RefreshAlbumMetadata(true,store,key,local,401,lookup,OnlineCancel(),invalidated).status==IdentificationStatus::Error);
+  assert(validations==2&&store.GetReleaseMetadata(b,previous)&&previous.fetched==301);
+  bool cancelledDuringLookup=false;
+  const BrainzLookupFn delayed=[&](const std::string &id,BrainzRelease &value,const OnlineCancel &stop){
+    auto status=lookup(id,value,stop);cancelledDuringLookup=true;return status;
+  };
+  assert(IdentifyAlbum(true,store,missing,local,402,search,delayed,pace,[&]{return cancelledDuringLookup;}).status==IdentificationStatus::Cancelled);
+  assert(store.Get(missing,AlbumEvidenceSignature(local),out)==AssignmentStatus::Missing);
+  std::puts("MUSIC_IDENTIFY_STALE_PROVIDER=PASS");
   std::puts("MUSIC_IDENTIFY_REFRESH=PASS");
   std::puts("MUSIC_IDENTIFY_MANUAL=PASS");
   std::puts("MUSIC_IDENTIFY=PASS");

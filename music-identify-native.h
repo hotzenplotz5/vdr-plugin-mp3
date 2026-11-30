@@ -70,10 +70,13 @@ inline Worker::Snapshot NativeIdentifyAlbum(const std::string &catalogPath,const
   if(!store.Open(assignmentPath))return finish(State::Failed,"enrichment database unavailable");
   if(!selection.empty()&&!previous)return finish(State::Failed,"missing candidate evidence");
   if(refresh&&(!selection.empty()||review))return finish(State::Failed,"invalid refresh request");
+  // Revalidate the same indexed file fingerprints after provider I/O and
+  // before persisting a match or a refresh. This is worker-only I/O.
+  const auto validate=[&]{return ValidateAlbumFiles(root,input,cancelled);};
   const auto identified=refresh?
     RefreshAlbumMetadata(true,store,input.key,input.album,std::time(nullptr),
-      [](const std::string &release,BrainzRelease &out,const OnlineCancel &stop){return BrainzHttps::Lookup(true,release,out,stop);},cancelled):
-    selection.empty()?IdentifyAlbumOnline(true,store,input.key,input.album,std::time(nullptr),cancelled,review):
+      [](const std::string &release,BrainzRelease &out,const OnlineCancel &stop){return BrainzHttps::Lookup(true,release,out,stop);},cancelled,validate):
+    selection.empty()?IdentifyAlbumOnline(true,store,input.key,input.album,std::time(nullptr),cancelled,review,validate):
     ConfirmAlbumCandidate(store,input.key,input.album,*previous,selection,std::time(nullptr),cancelled);
   if(published)*published=identified;
   switch(identified.status){
