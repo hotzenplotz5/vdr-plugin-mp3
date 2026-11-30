@@ -2,7 +2,28 @@
 #ifndef VDR_MP3_MUSIC_REPLAY_VIEW_H
 #define VDR_MP3_MUSIC_REPLAY_VIEW_H
 #include <string>
+#include <algorithm>
 namespace mp3library {
+struct ModernTypography {int body,title,gap,margin;};
+inline ModernTypography ModernType(int width,int height) {
+  const int body=std::max(8,std::min(height/16,width/22));
+  return {body,body*3/2,std::max(1,body/8),std::max(8,width/25)};
+}
+// UTF-8 codepoint-safe truncation to fit a measured pixel width.
+template<class Measure> std::string FitReplayText(const std::string &value,int width,Measure measure) {
+  if(width<=0)return {};
+  if(measure(value)<=width)return value;
+  const std::string ellipsis="\xE2\x80\xA6";
+  if(measure(ellipsis)>width)return {};
+  std::size_t end=value.size();
+  while(end>0) {
+    --end;
+    while(end>0 && (static_cast<unsigned char>(value[end])&0xc0)==0x80)--end;
+    auto candidate=value.substr(0,end)+ellipsis;
+    if(measure(candidate)<=width)return candidate;
+  }
+  return ellipsis;
+}
 // Container/extension label, not a claim about the decoder or codec.
 inline std::string ReplayFileFormat(const std::string &name) {
   const auto dot=name.find_last_of('.');

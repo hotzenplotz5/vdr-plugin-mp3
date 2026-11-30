@@ -105,6 +105,14 @@ int main(int argc,char **argv) {
   id=worker.Submit(root,"song.mp3");
   assert(worker.Wait(id,std::chrono::seconds(12)) && worker.Take(id,result));
   assert(!result.cacheHit && result.mpeg==firstMpeg);
+  const auto typeHD=ModernType(560,500),typeSD=ModernType(300,300);
+  assert(typeHD.body>typeSD.body && typeHD.title>typeHD.body && typeHD.margin>typeSD.margin);
+  const auto measure=[](const std::string &s){return static_cast<int>(s.size());};
+  assert(FitReplayText("short",5,measure)=="short");
+  assert(FitReplayText("abcdef",5,measure)=="ab\xE2\x80\xA6");
+  assert(FitReplayText("\xC3\x84\xC3\x96\xC3\x9C",5,measure)=="\xC3\x84\xE2\x80\xA6");
+  assert(FitReplayText("abc",1,measure).empty());
+  std::puts("music replay modern typography and UTF-8 ellipsis passed");
   std::puts("music replay artwork Now Playing geometry and presentation cache passed");
   const auto cancelled=worker.Submit(root,"song.mp3");
   worker.Cancel(cancelled);

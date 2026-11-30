@@ -66,7 +66,7 @@ inline std::string CoverFilter(CoverMode mode,CoverPresentation presentation=Cov
         "-iw)/2:"+std::to_string(l.top)+"+("+std::to_string(l.coverSize)+"-ih)/2:color=black";
     return "split=2[ambient][album];[ambient]scale="+small+
       ":force_original_aspect_ratio=increase:force_divisible_by=2,crop="+small+
-      ",boxblur=16:2,eq=brightness=-0.28:saturation=0.6,scale="+canvas+
+      ",boxblur=20:2,eq=contrast=0.45:brightness=-0.30:saturation=0.65,scale="+canvas+
       ":flags=bicubic,setsar=1[bg];[album]"+scale+"[fg];[bg][fg]overlay="+x+":"+y;
   }
   if(mode==CoverMode::SD)

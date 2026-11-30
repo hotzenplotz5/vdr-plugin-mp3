@@ -443,7 +443,9 @@ private:
   cMP3Player *player;
   bool visible, shown, bigwin, statusActive;
   bool modern=false;
-  cFont *modernTitle=nullptr;
+  cFont *modernTitle=nullptr,*modernBody=nullptr;
+  tColor modernBg=clrBlack;
+  int modernMargin=0;
   bool lastPlaying=false;
   bool UseSkin(void) const { return !modern && MP3Setup.ReplayDisplay; }
 #ifdef HAVE_MUSIC_LIBRARY
@@ -616,6 +618,7 @@ void cMP3Control::Hide(void)
     delete osd; osd=0;
     delete disp; disp=0;
     delete modernTitle; modernTitle=nullptr;
+    delete modernBody; modernBody=nullptr;
 #ifdef HAVE_MUSIC_LIBRARY
     if(lyricsView && player) player->LyricsVisible(false);
     lyricsView=false;lastLyrics.reset();lastLyricsId=0;lastCue=-2;lyricScroll=0;lyricRow=0;lastLyricRow=-1;
@@ -707,19 +710,41 @@ bool cMP3Control::OpenModern(void)
   const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*g.infoRight/g.width);
   const int y=std::max(Setup.OSDTop,height*15/100);
   const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*85/100);
-  fw=font->Width(' ')*2;
-  fh=font->Height();
   bw=(right-left)&~7; bh=bottom-y;
-  if(fw<=0 || fh<=0 || bw<24*fw || bh<11*fh) return false;
+  if(bw<160 || bh<120)return false;
+  // Fontconfig resolves the regular sans face locally. Keep VDR's classic
+  // font unchanged; size the modern faces to this actual safe area.
+  const auto type=mp3library::ModernType(bw,bh);
+  modernBody=cFont::CreateFont("Sans Serif:Regular",type.body);
+  modernTitle=cFont::CreateFont("Sans Serif:Regular",type.title);
+  if(!modernBody || !modernTitle || modernBody->Width("M")<=0 || modernTitle->Width("M")<=0) {
+    delete modernBody;modernBody=nullptr;delete modernTitle;modernTitle=nullptr;
+    return false;
+  }
+  fw=std::max(1,modernBody->Width(' ')*2);
+  fh=std::max(modernBody->Height()+type.gap,(modernTitle->Height()+1)/2+type.gap);
+  modernMargin=type.margin;
+  if(bw<=2*modernMargin || bh<11*fh) {
+    delete modernBody;modernBody=nullptr;delete modernTitle;modernTitle=nullptr;
+    return false;
+  }
   bwc=bw/fw+1; rows=0;
   osd=cOsdProvider::NewOsd(left,y);
-  if(!osd) return false;
-  tArea area={0,0,bw-1,bh-1,4};
-  if(osd->CanHandleAreas(&area,1)!=oeOk || osd->SetAreas(&area,1)!=oeOk) {
-    delete osd; osd=nullptr; return false;
+  bool accepted=false;
+  if(osd)for(const int depth:{32,8,4}) {
+    tArea area={0,0,bw-1,bh-1,depth};
+    if(osd->CanHandleAreas(&area,1)==oeOk && osd->SetAreas(&area,1)==oeOk) {
+      accepted=true;break;
+    }
   }
-  modernTitle=cFont::CreateFont(Setup.FontOsd,fh*3/2);
-  osd->DrawRectangle(0,0,bw-1,bh-1,0xFF181C24);
+  if(!accepted) {
+    delete osd;osd=nullptr;delete modernTitle;modernTitle=nullptr;
+    delete modernBody;modernBody=nullptr;return false;
+  }
+  // With true color the dimmed video itself is the background, no solid
+  // panel obscures it. On indexed devices use a stable neutral palette.
+  modernBg=osd->IsTrueColor()?clrTransparent:clrBlack;
+  osd->DrawRectangle(0,0,bw-1,bh-1,modernBg);
   return true;
 }
 
@@ -746,7 +771,7 @@ void cMP3Control::CycleReplayView(void)
 
 std::vector<std::string> cMP3Control::WrappedLyrics(const std::string &line) const
 {
-  return mp3lyrics::Wrap(line,bw-2*fw,[&](const std::string &part){return font->Width(part.c_str());});
+  return mp3lyrics::Wrap(line,bw-2*modernMargin,[&](const std::string &part){return modernBody->Width(part.c_str());});
 }
 
 void cMP3Control::ScrollLyrics(int direction)
@@ -779,23 +804,26 @@ bool cMP3Control::DrawLyrics(bool changed)
   const int top=5*fh,bottom=bh-2*fh-fh/3-1;
   const int lines=(bottom-top+1)/fh;
   if(lines<1)return false;
-  const tColor bg=0xFF181C24,muted=0xFFB2B7C0;
+  const tColor bg=modernBg,muted=0xFFC1C8CE;
   osd->DrawRectangle(0,top-fh,bw-1,bottom,bg);
   const char *source=result && result->origin==mp3lyrics::Origin::Online? "LRCLIB":
     result && result->origin!=mp3lyrics::Origin::None?tr("Local lyrics"):tr("Lyrics");
-  osd->DrawText(fw,top-fh,source,muted,bg,font,bw-2*fw,fh);
+  osd->DrawText(modernMargin,top-fh,source,muted,clrTransparent,modernBody,bw-2*modernMargin,fh);
   if(kind!=mp3lyrics::Kind::Timed && kind!=mp3lyrics::Kind::Plain) {
     const char *message=pending?tr("Loading lyrics..."):kind==mp3lyrics::Kind::Instrumental?
       tr("Instrumental"):result && result->online==mp3lyrics::OnlineOutcome::Unavailable?
       tr("Online lyrics unavailable"):result && result->online==mp3lyrics::OnlineOutcome::Mismatch?
       tr("Online lyrics did not match"):tr("No lyrics available");
-    osd->DrawText(fw,top,message,muted,bg,font,bw-2*fw,fh);
+    osd->DrawText(modernMargin,top,message,muted,clrTransparent,modernBody,bw-2*modernMargin,fh);
     return true;
   }
   const int count=static_cast<int>(result->lyrics.lines.size());
   int row=0;
   auto draw=[&](const std::string &text,bool active) {
-    osd->DrawText(fw,top+row*fh,text.c_str(),active?clrCyan:muted,bg,font,bw-2*fw,fh);
+    const int y=top+row*fh;
+    if(active)osd->DrawRectangle(0,y+fh/5,std::max(1,modernMargin/6),y+4*fh/5,0xFF75E6BD);
+    osd->DrawText(modernMargin,y,text.c_str(),active?clrWhite:muted,clrTransparent,
+                  modernBody,bw-2*modernMargin,fh);
     ++row;
   };
   const bool timed=kind==mp3lyrics::Kind::Timed;
@@ -821,39 +849,48 @@ bool cMP3Control::DrawLyrics(bool changed)
 
 void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool changed)
 {
-  const cFont *titleFont=modernTitle?modernTitle:font;
-  const int margin=fw, content=bw-2*margin;
-  const tColor bg=0xFF181C24, muted=0xFFDDDDDD;
+  const cFont *titleFont=modernTitle;
+  const cFont *body=modernBody;
+  const int margin=modernMargin,content=bw-2*margin;
+  const tColor bg=modernBg,muted=0xFFC1C8CE,accent=0xFF75E6BD;
+  const auto text=[&](int y,const std::string &s,tColor color,const cFont *face,int height,int align=taLeft) {
+    const auto fit=mp3library::FitReplayText(s,content,[&](const std::string &part){return face->Width(part.c_str());});
+    osd->DrawText(margin,y,fit.c_str(),color,clrTransparent,face,content,height,align);
+  };
   bool play=false,forward=false; int speed=0;
   GetReplayMode(play,forward,speed);
   if(changed) {
     osd->DrawRectangle(0,0,bw-1,bh-2*fh-1,bg);
-    osd->DrawText(margin,fh/2,mode.Artist,muted,bg,font,content,fh);
-    osd->DrawText(margin,2*fh,mode.Title,clrWhite,bg,titleFont,content,titleFont->Height());
+    text(0,mode.Artist,muted,body,fh);
+    const auto title=mp3lyrics::Wrap(mode.Title,content,[&](const std::string &part){return titleFont->Width(part.c_str());});
+    const int titleHeight=titleFont->Height();
+    if(!title.empty())text(fh,title[0],clrWhite,titleFont,titleHeight);
+    if(title.size()>1)text(fh+titleHeight,title[1]+(title.size()>2?"\xE2\x80\xA6":""),clrWhite,titleFont,titleHeight);
     if(!lyricsView) {
-      osd->DrawText(margin,4*fh,mode.Album,clrWhite,bg,font,content,fh);
+      text(4*fh,mode.Album,clrWhite,body,fh);
       std::string detail;
       auto add=[&](const std::string &part) {
         if(part.empty())return;
-        if(!detail.empty())detail+="  /  ";
+        if(!detail.empty())detail+="  \xC2\xB7  ";
         detail+=part;
       };
       if(mode.Year>0)add(std::to_string(mode.Year));
       add(mode.Genre);
       if(mode.Disc>0)add(std::string(tr("Disc"))+" "+std::to_string(mode.Disc));
       if(mode.TrackNumber>0)add(std::string(tr("Track"))+" "+std::to_string(mode.TrackNumber));
-      osd->DrawText(margin,5*fh,detail.c_str(),muted,bg,font,content,fh);
+      text(5*fh,detail,muted,body,fh);
       detail.clear();
       if(MP3Setup.ReplayAudioInfo) {
         add(mode.FileFormat);
         if(mode.SampleFreq>0)add(*cString::sprintf("%.1f kHz",mode.SampleFreq/1000.0));
         if(mode.Bitrate>0)add(*cString::sprintf("%d kbps",mode.Bitrate/1000));
         if(mode.Channels>0)add(*cString::sprintf("%d %s",mode.Channels,tr("Channels")));
-        osd->DrawText(margin,6*fh,detail.c_str(),muted,bg,font,content,fh);
+        text(6*fh,detail,muted,body,fh);
       }
       if(MP3Setup.ReplayNextTrack && mode.NextTitle[0]) {
         const cString next=TitleArtist(mode.NextTitle,mode.NextArtist);
-        osd->DrawText(margin,7*fh,cString::sprintf("%s: %s",tr("Next track"),*next),muted,bg,font,content,fh);
+        text(7*fh,tr("Next track"),muted,body,fh);
+        text(8*fh,*next,clrWhite,body,fh);
       }
     }
   }
@@ -861,19 +898,20 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
   const bool flags=!lastMode || mode.Loop!=lastMode->Loop || mode.Shuffle!=lastMode->Shuffle || play!=lastPlaying;
   if(!statusActive && !jumpactive && !selecting && (changed || flags)) {
     osd->DrawRectangle(0,bh-2*fh,bw-1,bh-fh-1,bg);
-    osd->DrawText(margin,bh-2*fh,cString::sprintf("%s   %d/%d%s%s",play?tr("Playing"):tr("Paused"),
-      mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":""),clrWhite,bg,font,content,fh);
+    text(bh-2*fh,*cString::sprintf("%s   %d/%d%s%s",play?tr("Playing"):tr("Paused"),
+      mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":""),muted,body,fh);
   }
   if(changed || index!=lastIndex || total!=lastTotal) {
-    const int barY=bh-2*fh-fh/3, barH=std::max(2,fh/6);
-    osd->DrawRectangle(margin,barY,bw-margin-1,barY+barH-1,clrBlack);
+    const int barY=bh-2*fh-fh/3,barH=std::max(2,fh/10);
+    osd->DrawRectangle(0,barY,bw-1,barY+barH-1,bg);
+    osd->DrawRectangle(margin,barY,bw-margin-1,barY+barH-1,0xFF656B70);
     if(total>0 && index>0) {
       const int filled=static_cast<int>(static_cast<long long>(content)*std::min(index,total)/total);
-      if(filled>0) osd->DrawRectangle(margin,barY,margin+filled-1,barY+barH-1,clrCyan);
+      if(filled>0)osd->DrawRectangle(margin,barY,margin+filled-1,barY+barH-1,accent);
     }
     osd->DrawRectangle(0,bh-fh,bw-1,bh-1,bg);
-    osd->DrawText(margin,bh-fh,cString::sprintf("%02d:%02d",index/60,index%60),clrWhite,bg,font,content,fh);
-    if(total>0) osd->DrawText(margin,bh-fh,cString::sprintf("%02d:%02d",total/60,total%60),clrWhite,clrTransparent,font,content,fh,taRight);
+    text(bh-fh,*cString::sprintf("%02d:%02d",index/60,index%60),clrWhite,body,fh);
+    if(total>0)text(bh-fh,*cString::sprintf("%02d:%02d",total/60,total%60),muted,body,fh,taRight);
   }
   if(changed || lyricsChanged || flags || index!=lastIndex || total!=lastTotal) osd->Flush();
   lastPlaying=play;
