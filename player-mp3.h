@@ -177,6 +177,9 @@ public:
   void Play(void);
   bool PrevCheck(void);
   void SkipSeconds(int secs);
+  // Latest PCM frame position selected for output; no decoder, DB or file access.
+  // This is the player timeline, not a hardware DAC presentation timestamp.
+  int PositionMs(void) const { return playindex.load(); }
   virtual bool GetIndex(int &Current, int &Total, bool SnapToIFrame=false);
   virtual bool GetReplayMode(bool &Play, bool &Forward, int &Speed);
   bool Active(void) { return active; }

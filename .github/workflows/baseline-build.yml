@@ -164,6 +164,8 @@ jobs:
           "$RUNNER_TEMP/music-resample-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-events-test.c -o "$RUNNER_TEMP/music-events-test"
           "$RUNNER_TEMP/music-events-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-lyrics-test.c -o "$RUNNER_TEMP/music-lyrics-test"
+          "$RUNNER_TEMP/music-lyrics-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-mp3-gapless-test.c -o "$RUNNER_TEMP/music-mp3-gapless-test"
           ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=431:sample_rate=48000 -t 2.001 -ac 2 -c:a libmp3lame "$RUNNER_TEMP/gapless-fixture.mp3"
           "$RUNNER_TEMP/music-mp3-gapless-test" "$RUNNER_TEMP/gapless-fixture.mp3"
