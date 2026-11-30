@@ -16,13 +16,15 @@ parser=argparse.ArgumentParser()
 parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
-parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd"),default="flac")
+parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd","decoder-stall"),default="flac")
 parser.add_argument("--cached-online-cover",action="store_true",help="preseed exact release cover; no live provider traffic")
 parser.add_argument("--cached-enriched-cover",action="store_true",help="preseed a verified untagged album assignment; no HTTP")
 parser.add_argument("--io-stall-shim",type=Path,help="test-only preload for one scanner syscall stall (services mode)")
+parser.add_argument("--decoder-stall-shim",type=Path,help="test-only preload for controlled libsndfile stalls")
 parser.add_argument("--osd-baseline",action="store_true",help="retain original VDR input wait for the A/B latency diagnostic")
 args=parser.parse_args()
 assert not args.osd_baseline or args.mode=="large-osd"
+assert (args.decoder_stall_shim is not None)==(args.mode=="decoder-stall")
 assert not args.io_stall_shim or args.mode=="services"
 assert not args.cached_online_cover or (args.mode=="services" and args.io_stall_shim)
 assert not args.cached_enriched_cover or args.cached_online_cover
@@ -113,6 +115,13 @@ if args.io_stall_shim:
     stall_env={"LD_PRELOAD":str(args.io_stall_shim.resolve()),
                "MP3_TEST_IO_ARM":str(arm),"MP3_TEST_IO_FIFO":str(fifo),
                "MP3_TEST_IO_ENTERED":str(entered)}
+if args.decoder_stall_shim:
+    read_arm,open_arm,decoder_fifo,decoder_entered=(work.resolve()/name for name in
+        ("decoder-read-arm","decoder-open-arm","decoder-fifo","decoder-entered"))
+    os.mkfifo(decoder_fifo,0o600)
+    stall_env={"LD_PRELOAD":str(args.decoder_stall_shim.resolve()),
+               "MP3_TEST_DECODER_READ_ARM":str(read_arm),"MP3_TEST_DECODER_OPEN_ARM":str(open_arm),
+               "MP3_TEST_DECODER_FIFO":str(decoder_fifo),"MP3_TEST_DECODER_ENTERED":str(decoder_entered)}
 if args.cached_online_cover:
     stall_env["MP3_TEST_NO_ONLINE_HTTP"]="1"
 brainz_fixture=BrainzFixture(work) if args.cached_enriched_cover else None
@@ -179,6 +188,101 @@ with log_path.open("w") as log:
             assert capture()[0]==output_counts[0]*4
             assert not (work/"music.db").exists()
             print("native disabled library service contract and classic PCM passed",flush=True)
+        elif args.mode=="decoder-stall":
+            # Only arm after the real scan has completed: its metadata
+            # probes must not accidentally consume the playback stall.
+            with sqlite3.connect(work/"music.db") as db:
+                first,second=[row[0] for row in db.execute("SELECT id FROM tracks ORDER BY path")]
+            def submit(request,result,count):
+                rid,status=map(int,ok("PLUG mp3testoutput "+request).split())
+                assert rid>0 and status==0,(request,rid,status)
+                wait(request,lambda:ok("PLUG mp3testoutput "+result).startswith(str(rid)+" "))
+                fields=list(map(int,ok("PLUG mp3testoutput "+result).split("|",1)[0].split()))
+                assert fields[:2]==[rid,0] and fields[-1]==count,(request,fields)
+            def control(action):
+                assert ok(f"PLUG mp3testoutput MP3CMD {action} 0")=="0"
+            def state():
+                return list(map(int,ok("PLUG mp3testoutput MP3STATE").split("|",1)[0].split()))
+            def arm_stall(path):
+                decoder_entered.unlink(missing_ok=True)
+                fd=os.open(decoder_fifo,os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC)
+                path.touch(exist_ok=False)
+                return fd
+            def release_stall(fd,path):
+                path.unlink(missing_ok=True)
+                os.write(fd,b"R")
+                os.close(fd)
+            def catalog_query():
+                submit("MP3QUERY 1 10 0 0 0","MP3QUERYRESULT",2)
+            fd=arm_stall(read_arm)
+            try:
+                ok("PLUG mp3testoutput PCMCAPTURE 0")
+                submit(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
+                wait("decoder read entered",decoder_entered.exists)
+                assert capture()[0]==0,capture()
+                start=time.monotonic()
+                catalog_query()
+                control(2)
+                wait("paused with read stalled",lambda:state()[0]==3)
+                print(f"NATIVE_DECODER_STALL query_pause_ms={(time.monotonic()-start)*1000:.1f}",flush=True)
+                assert capture()[0]==0,capture()
+                control(1)
+                wait("resumed with read stalled",lambda:state()[0]==2)
+                assert capture()[0]==0,capture()
+            finally:
+                release_stall(fd,read_arm)
+            wait("PCM after decoder release",lambda:capture()[0]>10000)
+            wait("decoder read recovery end",lambda:command("PLUG mp3 CURR")[0]==550,40)
+            count,actual,_=capture()
+            first_hash=14695981039346656037
+            for byte in parts[0]:
+                first_hash=((first_hash^byte)*1099511628211)&((1<<64)-1)
+            assert count==output_counts[0]*4 and actual==first_hash,(count,actual,first_hash)
+            print("NATIVE_DECODER_READ_STALL=PASS",flush=True)
+
+            # The speculative next-track open is independent of the
+            # currently decoding track. Stop invalidates that speculation,
+            # without waiting for the held open or destroying its resource.
+            fd=arm_stall(open_arm)
+            try:
+                ok("PLUG mp3testoutput DELAY 30")
+                ok("PLUG mp3testoutput PCMCAPTURE 0")
+                submit(f"MP3ALBUM {audio}","MP3CATPLAYRESULT",2)
+                wait("prefetch open entered",decoder_entered.exists)
+                wait("PCM with prefetch held",lambda:capture()[0]>10000)
+                start=time.monotonic()
+                control(3)
+                wait("stop with prefetch held",lambda:state()[0]==0)
+                print(f"NATIVE_PREFETCH_STALL stop_ms={(time.monotonic()-start)*1000:.1f}",flush=True)
+                assert capture()[0]<=output_counts[0]*4,capture()
+                catalog_query()
+            finally:
+                release_stall(fd,open_arm)
+            # Superseded speculative data must not leak into a new queue.
+            ok("PLUG mp3testoutput DELAY 5")
+            ok("PLUG mp3testoutput PCMCAPTURE 0")
+            submit(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
+            wait("replacement PCM",lambda:capture()[0]>10000)
+            wait("replacement end",lambda:command("PLUG mp3 CURR")[0]==550,40)
+            assert capture()[:2]==(output_counts[0]*4,first_hash),capture()
+            print("NATIVE_PREFETCH_OPEN_STALL=PASS",flush=True)
+
+            # Shutdown while a decoder read is outstanding. Release the
+            # test FIFO before the legacy 3-second cancellation deadline.
+            # This characterizes safe cooperative recovery, not a bound for
+            # permanently blocked I/O.
+            fd=arm_stall(read_arm)
+            try:
+                submit(f"MP3CATPLAY 1 {second} 0","MP3CATPLAYRESULT",1)
+                wait("shutdown read entered",decoder_entered.exists)
+                start=time.monotonic()
+                process.terminate()
+                time.sleep(0.4)
+                assert process.poll() is None,"VDR exited while read was held"
+            finally:
+                release_stall(fd,read_arm)
+            assert process.wait(timeout=20)==0,process.returncode
+            print(f"NATIVE_DECODER_SHUTDOWN_RELEASE=PASS elapsed_ms={(time.monotonic()-start)*1000:.1f}",flush=True)
         elif args.mode=="large-osd":
             # Only test metadata navigation. The synthetic entries are
             # never played and exist solely in this disposable database.
@@ -983,12 +1087,12 @@ if args.cached_enriched_cover:
             print(restart_log.read_text(errors="replace")[-4000:],flush=True)
         assert process.returncode==0,process.returncode
 log_text=log_path.read_text(errors="replace")
-if args.mode not in ("disabled","large-osd"):
+if args.mode not in ("disabled","large-osd","decoder-stall"):
     assert "using prefetched catalog decoder" in log_text,"next decoder was not prepared in time"
 if args.mode=="mp3":
     # Dedicated libmad run, not sndfile (which already trims MP3 padding).
     assert log_text.count("validated Xing/LAME audible samples=")>=2,log_text[-1000:]
-if args.mode not in ("disabled","large-osd"): print("native next catalog decoder prefetch verified",flush=True)
+if args.mode not in ("disabled","large-osd","decoder-stall"): print("native next catalog decoder prefetch verified",flush=True)
 # Re-run the same 100k fixture and key sequence with the original idle wait.
 # Both variants use real VDR; timings are descriptive, not a threshold gate.
 if args.mode=="large-osd" and not args.osd_baseline:
