@@ -4,6 +4,12 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MP3-9/10 verified combined workload and package refresh
+
+- [13e00b0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/13e00b06e03d2cb033264d0aa51de6c2443882b0): exercise installed target 2.8.4 packages in disposable Noble/Resolute containers as vdr, using existing native disabled-library and offline cover/service tests, plus schema-v6 integrity check. Test output plugin is not shipped. CI pending.
+- [9be12f5](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9be12f53dee0fba0a4e2ec65da74d48af0de7a4d): compile both opt-in online features into existing Debian package names; libcurl/json-c build dependencies, ELF isolation and no default online arguments, installed help check. No automatic activation or package release. Existing non-gating 60-cycle soak may also be selected by an explicit [native-soak] marker on a master push.
+- Combined workload verified on e180445 and acdcc1a, runs 46417709499 and 46417841028 both 15/15; native job 141844986549 six cycles 314.8 s, exact PCM each, RSS 22892->24268 KiB, peak 24276, threads 7->7, fds 5->5, 36 OSD observer samples median 100.8 ms, max 101.5 ms. Extended 60-cycle and actual field acceptance not yet verified.
+
 ### 2026-11-30 — MP3-9/10 combined native workload
 
 - [e180445](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/e180445606d72157984e4004ca25ac5ff44b605f): six-cycle combined native album playback/OSD/catalog workload with service reads, alternating favorite edits and incremental scans during PCM delivery; exact PCM hashes and stable track identities, RSS/thread/fd snapshots and key-to-observer timings. Optional 60-cycle manual long_native_soak input, default off and non-gating; no new CI job or production changes. Combined test pending.

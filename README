@@ -270,7 +270,9 @@ Experimental online release covers (development, offline CI verified):
   Enable only by adding --online-cover-cache=/absolute/local/path/cover.db
   alongside --library-db. Use a separate VDR-writable local database, not
   the catalog or a NAS. Without this argument no online cache or HTTP
-  access occurs. Existing Debian package profile does not enable this yet.
+  access occurs. The updated development Debian package profile compiles
+  both online features but does not activate either at runtime. Package
+  validation is pending.
 
   Existing track/album sidecars, embedded images, artist/source artwork
   retain precedence. If none exists, the artwork worker reads the exact
@@ -514,8 +516,13 @@ IDs, and records RSS, threads, open descriptors and key observation
 times. Six cycles in the existing native CI job; optional 60-cycle
 manual baseline workflow input long_native_soak (default off,
 non-gating). Check NATIVE_MIXED_SOAK=PASS and per-cycle logs, not just
-workflow status. Combined workload results pending. These are isolated
-test-device workloads, not physical NAS or bounded-shutdown guarantees.
+workflow status. Verified six-cycle native workload on acdcc1a: 314.8 s,
+RSS 22892 to 24268 KiB (peak 24276), threads 7 to 7, open descriptors 5
+to 5; 36 OSD observer samples, median 100.8 ms and maximum 101.5 ms.
+The extended run can also be explicitly requested by a master push whose
+head commit message includes [native-soak]; it remains non-gating.
+These are isolated test-device workloads, not physical NAS or
+bounded-shutdown guarantees.
 
 CI verified the VDR 2.6.0 and 2.8.4 plugin builds with and without TagLib,
 standalone C++ catalog/scanner/query/worker tests, and generated MP3, FLAC,
@@ -675,9 +682,11 @@ VDR-Suite. Physical output and full gapless acceptance remain outstanding.
 
 Ubuntu / yaVDR development packages:
 -----------------------------------
-The optional catalog is enabled at build time in the Debian package,
-but not activated in a running VDR without the explicit --library-db
-argument. Both existing binary package names remain unchanged.
+The optional catalog and online cover/identification features are
+compiled into the updated development Debian package, but remain
+inactive without their respective explicit CLI paths. Both existing
+binary package names remain unchanged. New package builds and native
+installed-target verification are pending; see PACKAGING.md.
 The yaVDR packaging template is pinned in packaging/prepare-debian.py;
 the generated source is self-contained. See PACKAGING.md for source
 preparation, target ABI checks, artifacts and publication status.

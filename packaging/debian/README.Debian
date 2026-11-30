@@ -21,8 +21,26 @@ The directory /var/lib/vdr-plugin-mp3 is owned by vdr on configure.
 Back up the database, source configurations and playlists before upgrading.
 No maintainer script creates, migrates or deletes the music database.
 The plugin performs its own schema upgrade when opening the catalog.
-Removing the catalog argument restores classic mode. Existing conffiles
-and the old cache paths retain their distribution semantics.
+Removing the catalog argument and any online arguments restores classic
+mode. Existing conffiles and the old cache paths retain their distribution
+semantics. The first explicit scan migrates supported older catalogs to
+schema v6. Keep a backup for rollback to an older plugin.
+
+Online release covers and explicit MusicBrainz identification are compiled
+in, but not enabled by package scripts. After activating the catalog, add
+only the desired separate local paths to the existing [mp3] section:
+
+    --online-cover-cache=/var/lib/vdr-plugin-mp3/online-cover.db
+    --online-enrichment-db=/var/lib/vdr-plugin-mp3/online-enrichment.db
+
+The second option requires the cover option. Without these explicit paths
+the corresponding online functions are inactive. No automatic MusicBrainz
+search or startup scan; local artwork and embedded release IDs take
+precedence. Online queries send release IDs or, for explicit identification,
+album and artist to the providers. Do not configure network filesystem
+paths for these databases. Setup -> Plugins -> mp3 -> Online music services
+can disable configured online services at runtime. Back up these databases
+too before an upgrade.
 
 FFmpeg is recommended, not required for audio playback. Native Skin
 Designer support is not enabled in the baseline binary package until its

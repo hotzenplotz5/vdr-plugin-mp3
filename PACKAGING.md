@@ -42,7 +42,10 @@ The archive digest is pinned; signature verification has not been
 performed independently. The old FHS and Makefile patches are not
 applied blindly to the modern fork. Helpers, conffiles, Debian packaging
 history and copyright are retained. Runtime configuration remains
-unchanged unless the user opts into the library. Package ownership is
+unchanged unless the user opts into the library. The updated development
+profile additionally compiles CAA and MusicBrainz support using libcurl
+and json-c; neither online database is configured or created by package
+scripts. MPlayer must retain no direct catalog/online ELF dependencies. Package ownership is
 set on the state directory, not recursively on arbitrary music sources.
 
 ## CI evidence
@@ -69,6 +72,21 @@ set on the state directory, not recursively on arbitrary music sources.
   Package version: 0.10.5+git20261129070822.c8faa0117a08-1~noble1
   or -1~resolute1. Workflow inputs allow an explicit matching PPA
   and supplemental dependency PPA. Physical audio/OSD is not tested.
+
+## Updated development package validation (pending)
+
+The existing Noble/Resolute stock and Seahawk 2.8.4 matrix now builds
+with WITH_MUSIC_ONLINE_COVERS=1 and WITH_MUSIC_ONLINE_METADATA=1.
+Verify package ELF dependencies, shipped configuration, installed plugin
+help, upgrade preservation, and absence of online state created during
+package installation. In both Seahawk target containers, compile only
+the existing test output device against installed vdr-dev and exercise
+the installed binary as vdr in isolated temporary directories: classic
+disabled-library PCM, catalog and service operations, preseeded offline
+CAA cache, controlled scan stall, unavailable-source recovery, schema v6
+and SQLite integrity. FFmpeg is installed explicitly for the test only.
+No actual provider call, production service start or physical playback.
+Results pending.
 
 ## Launchpad preparation
 
@@ -99,3 +117,19 @@ See packaging/debian/README.Debian. Set
 MP3 plugin configuration to enable the catalog manually. No automatic
 database migration is performed by package scripts; back up local
 settings, playlists and databases before an upgrade.
+
+To opt in to online features in the existing MP3 configuration, after
+enabling the local catalog, use distinct local paths:
+
+```text
+--online-cover-cache=/var/lib/vdr-plugin-mp3/online-cover.db
+--online-enrichment-db=/var/lib/vdr-plugin-mp3/online-enrichment.db
+```
+
+The second argument is optional and enables explicit MusicBrainz
+identification; cover-only mode never searches by artist/title.
+See README for data sent, local artwork precedence, and runtime disable.
+Back up the catalog and both online databases before upgrades. The
+first explicit scan migrates older supported catalog schemas to v6.
+No package script performs migration, activates online access or uploads
+any collection data.
