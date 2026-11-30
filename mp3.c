@@ -153,6 +153,9 @@ cMenuSetupMP3::cMenuSetupMP3(
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Online music services"), &data.OnlineEnabled));
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Automatic missing cover download"), &data.AutoCoverDownload));
+#endif
 #endif
 #endif
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial loop mode"),     &data.InitLoopMode));
@@ -225,6 +228,9 @@ void cMenuSetupMP3::Store(void)
   SetupStore("ReplayGainMode",   MP3Setup.ReplayGainMode );
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   SetupStore("OnlineEnabled", MP3Setup.OnlineEnabled);
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  SetupStore("AutoCoverDownload", MP3Setup.AutoCoverDownload);
+#endif
   if(applyOnline)applyOnline();
 #endif
 #endif
@@ -2784,7 +2790,7 @@ void cPluginMp3::ApplyOnlineSettings()
     enrichmentDb!=onlineCoverCache?enrichmentDb:"";
   libraryPreview.ConfigureAssignments(libraryDb,assignments);
   serviceArtwork.ConfigureAssignments(libraryDb,assignments);
-  ConfigureReplayAssignments(libraryDb,assignments);
+  ConfigureReplayAssignments(libraryDb,assignments,!assignments.empty()&&MP3Setup.AutoCoverDownload&&!cCharSetConv::SystemCharacterTable());
   if(!enabled)identificationWorker.Invalidate();
 #endif
 }
@@ -3067,6 +3073,9 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
   }
   #ifdef HAVE_MUSIC_ONLINE_COVERS
   else if (!strcasecmp(Name, "OnlineEnabled")) MP3Setup.OnlineEnabled=atoi(Value)!=0;
+  #ifdef HAVE_MUSIC_ONLINE_METADATA
+  else if (!strcasecmp(Name, "AutoCoverDownload")) MP3Setup.AutoCoverDownload=atoi(Value)!=0;
+  #endif
   #endif
   else if (!strcasecmp(Name, "ReplayGainMode")) {
     const int mode=atoi(Value);

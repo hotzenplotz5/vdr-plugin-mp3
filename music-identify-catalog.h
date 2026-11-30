@@ -3,6 +3,7 @@
 #define VDR_MP3_MUSIC_IDENTIFY_CATALOG_H
 #include "music-library.h"
 #include "music-identify.h"
+#include "music-tags.h"
 #include <sys/stat.h>
 
 namespace mp3library {
@@ -76,6 +77,73 @@ inline bool ValidateAlbumFiles(const std::string &root,AlbumIdentificationInput 
   }
   input.album.localEvidence=std::move(evidence);
   return !OnlineCancelled(cancel);
+}
+// Check all tracks, never guess in the presence of malformed/conflicting
+// explicit release IDs. Shared by manual and automatic identification.
+inline bool ReadAlbumReleaseTags(const std::string &root,AlbumIdentificationInput &input,const OnlineCancel &cancel={}){
+  for(const auto &track:input.tracks){
+    if(OnlineCancelled(cancel))return false;
+    std::string dir,name;
+    if(!SplitTrackPath(track.path,dir,name))return false;
+    const auto path=ArtworkJoin(root,track.path);
+    if(!ArtworkRegular(path))return false;
+    TagLib::FileRef ref(path.c_str(),false);
+    if(ref.isNull()||!ref.file()||!ref.file()->isValid())return false;
+    const auto properties=ref.file()->properties();
+    if(properties.value("MUSICBRAINZ_ALBUMID").size()==0)continue;
+    const auto mbid=MusicReleaseMbid(properties);
+    if(mbid.empty()||(!input.album.releaseMbid.empty()&&mbid!=input.album.releaseMbid))return false;
+    input.album.releaseMbid=mbid;
+  }
+  return !OnlineCancelled(cancel);
+}
+// Per replay worker, bounded memory, monotonic cooldown. No timer/thread,
+// no retry loop, and no search for every track of the same album.
+class AutoAlbumCooldown {
+  using Clock=std::chrono::steady_clock;
+  struct Entry { EnrichmentKey key; Clock::time_point next; };
+  std::vector<Entry> entries;
+public:
+  bool Admit(const EnrichmentKey &key,Clock::time_point now=Clock::now()){
+    entries.erase(std::remove_if(entries.begin(),entries.end(),[&](const Entry &e){return e.next<=now;}),entries.end());
+    for(const auto &e:entries)
+      if(e.key.source==key.source&&e.key.artist==key.artist&&e.key.album==key.album)return false;
+    // Do not evict live cooldowns merely to admit another search.
+    if(entries.size()>=256)return false;
+    entries.push_back({key,now+std::chrono::minutes(10)});
+    return true;
+  }
+};
+// Called only by the explicitly opted-in replay artwork worker. Use
+// existing exact-match persistence, not a second heuristic or database.
+inline std::string AutoAlbumRelease(const std::string &catalogPath,const std::string &assignmentPath,
+    const std::string &source,const std::string &root,const std::string &relative,AutoAlbumCooldown &cooldown,
+    const OnlineCancel &cancel={}){
+  if(catalogPath.empty()||assignmentPath.empty()||source.empty()||OnlineCancelled(cancel))return "";
+  char canonical[PATH_MAX+1];
+  if(!realpath(source.c_str(),canonical)||root!=canonical)return "";
+  AlbumIdentificationInput input;
+  {
+    Catalog catalog;
+    auto check=[](void *context)->int{return OnlineCancelled(*static_cast<const OnlineCancel*>(context))?1:0;};
+    auto *context=const_cast<OnlineCancel*>(&cancel);
+    if(!catalog.OpenReadOnly(catalogPath,check,context))return "";
+    catalog.SetProgressHandler(1000,check,context);
+    sqlite3_int64 id=0;
+    if(!catalog.TrackIdForPath(source,relative,id)||!LoadAlbumIdentification(catalog,id,input)||input.key.source!=source)return "";
+  }
+  if(!cooldown.Admit(input.key)||!ValidateAlbumFiles(root,input,cancel)||
+     !ReadAlbumReleaseTags(root,input,cancel)||!ValidateAlbumFiles(root,input,cancel))return "";
+  if(!input.album.releaseMbid.empty())return input.album.releaseMbid;
+  EnrichmentStore store;
+  if(OnlineCancelled(cancel)||!store.Open(assignmentPath))return "";
+  const auto validate=[&]{return ValidateAlbumFiles(root,input,cancel);};
+  const auto identified=IdentifyAlbumOnline(true,store,input.key,input.album,std::time(nullptr),cancel,false,validate);
+  if(OnlineCancelled(cancel))return "";
+  if(identified.status!=IdentificationStatus::Matched&&identified.status!=IdentificationStatus::Cached)return "";
+  // CAA and MusicBrainz share the existing rate limiter.
+  if(identified.status==IdentificationStatus::Matched&&!BrainzPace(cancel))return "";
+  return identified.assignment.releaseMbid;
 }
 // Worker-only lookup. No MusicBrainz transport, no writes, no source aliases.
 inline std::string SavedAlbumRelease(const std::string &catalogPath,const std::string &assignmentPath,

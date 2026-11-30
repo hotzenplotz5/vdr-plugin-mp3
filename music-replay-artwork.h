@@ -88,6 +88,7 @@ class ReplayArtworkWorker {
     std::uint64_t onlineRevision=0;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     std::string catalogPath,assignmentPath,source;
+    bool autoIdentify=false;
 #endif
 #endif
     CoverMode mode=CoverMode::FullHD;
@@ -106,6 +107,8 @@ class ReplayArtworkWorker {
   std::atomic<std::uint64_t> onlineRevision{0};
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   std::string catalogPath,assignmentPath;
+  bool autoIdentify=false;
+  AutoAlbumCooldown autoCooldown;
 #endif
 #endif
   ReplayArtworkResult completed;
@@ -285,9 +288,13 @@ class ReplayArtworkWorker {
                 // Malformed/conflicting explicit tags must not fall through.
                 TagLib::FileRef ref(path.c_str(),false);
                 if(!ref.isNull() && ref.file() && ref.file()->isValid() &&
-                   ref.file()->properties().value("MUSICBRAINZ_ALBUMID").size()==0)
+                   ref.file()->properties().value("MUSICBRAINZ_ALBUMID").size()==0) {
                   release=SavedAlbumRelease(request.catalogPath,request.assignmentPath,
                     request.source,request.root,request.relative,[&]{return !onlineCurrent();});
+                  if(release.empty() && request.autoIdentify && !request.preview && onlineCurrent())
+                    release=AutoAlbumRelease(request.catalogPath,request.assignmentPath,
+                      request.source,request.root,request.relative,autoCooldown,[&]{return !onlineCurrent();});
+                }
               }
 #endif
               if(!release.empty() && onlineCurrent()) {
@@ -383,6 +390,7 @@ class ReplayArtworkWorker {
     pending.onlineCache=onlineCache; pending.onlineRevision=onlineRevision.load();
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     pending.catalogPath=catalogPath; pending.assignmentPath=assignmentPath; pending.source=source;
+    pending.autoIdentify=autoIdentify;
 #endif
 #endif
     (void)source;
@@ -402,10 +410,10 @@ public:
   }
 #endif
 #ifdef HAVE_MUSIC_ONLINE_METADATA
-  void ConfigureAssignments(const std::string &catalog,const std::string &assignments) {
+  void ConfigureAssignments(const std::string &catalog,const std::string &assignments,bool automatic=false) {
     std::lock_guard<std::mutex> lock(mutex);
-    if(catalogPath!=catalog||assignmentPath!=assignments){
-      catalogPath=catalog; assignmentPath=assignments;InvalidateOnlineLocked();
+    if(catalogPath!=catalog||assignmentPath!=assignments||autoIdentify!=automatic){
+      catalogPath=catalog; assignmentPath=assignments;autoIdentify=automatic;InvalidateOnlineLocked();
     }
   }
 #endif

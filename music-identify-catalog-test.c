@@ -17,5 +17,12 @@ int main(){
   assert(!LoadAlbumIdentification(db,999,input));
   t.source="/local";t.year=2001;assert(db.Upsert(t));
   assert(LoadAlbumIdentification(db,1,input)&&input.album.discCount==0&&input.album.year==0);
+  AutoAlbumCooldown cooldown;
+  const auto now=std::chrono::steady_clock::now();
+  assert(cooldown.Admit(input.key,now));
+  assert(!cooldown.Admit(input.key,now+std::chrono::minutes(9)));
+  auto other=input.key;other.source="/other";
+  assert(cooldown.Admit(other,now));
+  assert(cooldown.Admit(input.key,now+std::chrono::minutes(10)));
   std::puts("MUSIC_IDENTIFY_CATALOG=PASS");
 }

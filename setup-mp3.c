@@ -42,6 +42,9 @@ cMP3Setup::cMP3Setup(void)
   ReplayGainMode = 0;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   OnlineEnabled = 1; // preserves existing explicit CLI opt-in
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  AutoCoverDownload = 0;
+#endif
 #endif
 #endif
   MenuMode = 0;

@@ -43,7 +43,7 @@ void StopReplayArtwork(void) { replayArtwork.Stop(); }
 #ifdef HAVE_MUSIC_ONLINE_COVERS
 void ConfigureReplayOnlineCache(const std::string &path) { replayArtwork.ConfigureOnlineCache(path); }
 #ifdef HAVE_MUSIC_ONLINE_METADATA
-void ConfigureReplayAssignments(const std::string &catalog,const std::string &assignments) { replayArtwork.ConfigureAssignments(catalog,assignments); }
+void ConfigureReplayAssignments(const std::string &catalog,const std::string &assignments,bool automatic) { replayArtwork.ConfigureAssignments(catalog,assignments,automatic); }
 #endif
 #endif
 #endif

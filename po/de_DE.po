@@ -713,3 +713,6 @@ msgstr "1: Gespeicherte Albumzuordnung entfernen"
 
 msgid "Remove saved album assignment?"
 msgstr "Gespeicherte Albumzuordnung entfernen?"
+
+msgid "Setup.MP3$Automatic missing cover download"
+msgstr "Fehlende Cover automatisch herunterladen"
