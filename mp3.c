@@ -795,7 +795,9 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
 
   if(jumpactive && Key!=kNone) { JumpProcess(Key); return osContinue; }
 
-  switch(Key) {
+  // VDR key events combine the eKeys value with repeat/release bits.
+  // Dispatch the combined integer code without discarding either flag.
+  switch(static_cast<int>(Key)) {
     case kUp:
     case kUp|k_Repeat:
     case kNext:

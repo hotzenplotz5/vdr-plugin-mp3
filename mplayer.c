@@ -78,7 +78,7 @@ cMenuSetupMPlayer::cMenuSetupMPlayer(void)
   for(int i=0; i<10; i++) {
     char name[32];
     snprintf(name,sizeof(name),"%s %d",tr("Setup.MPlayer$Slave command key"),i);
-    static const char allowed[] = { "abcdefghijklmnopqrstuvwxyz0123456789!\"§$%&/()=?{}[]\\+*~#',;.:-_<>|@´`^°" };
+    static const char allowed[] = { "abcdefghijklmnopqrstuvwxyz0123456789!\"Â§$%&/()=?{}[]\\+*~#',;.:-_<>|@Â´`^Â°" };
     Add(new cMenuEditStrItem(name, data.KeyCmd[i],MAX_KEYCMD,allowed));
     }
 }
@@ -351,7 +351,8 @@ eOSState cMPlayerControl::ProcessKey(eKeys Key)
       }
 
     bool DoShowMode = true;
-    switch (Key) {
+    // VDR repeat events are combined integer key codes, not enum members.
+    switch (static_cast<int>(Key)) {
       case kPlay:
       case kUp:      player->Play(); break;
 
