@@ -498,9 +498,15 @@ three seconds. A blocked read can delay stop/detach/shutdown until it
 returns. A native test-only libsndfile fixture holds a read or next-track
 open in a FIFO to test pause/resume, catalog queries, exact PCM recovery,
 speculation cancellation and shutdown after a read held beyond the old
-deadline. A short eight-cycle lifecycle regression records process RSS
-and thread count. Full results pending; not a real NAS outage or a
-bounded-shutdown guarantee.
+deadline. Native CI on 8a73e00 verified all three stall scenarios,
+including actual read return and clean shutdown after a 4.5-second hold.
+The sndfile seek now waits at most 100 ms for an outstanding read
+(before attempting the actual seek); if still busy, the seek is rejected
+without dropping valid queued PCM or emitting a completed seek event.
+This does not bound the seek syscall itself. The eight-cycle lifecycle
+regression records process RSS and thread count; stop cycles now pause
+before querying to avoid racing natural EOF. The new seek and corrected
+soak regressions await CI. No real NAS or bounded-shutdown guarantee.
 
 CI verified the VDR 2.6.0 and 2.8.4 plugin builds with and without TagLib,
 standalone C++ catalog/scanner/query/worker tests, and generated MP3, FLAC,

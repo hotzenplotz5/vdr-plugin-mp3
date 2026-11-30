@@ -4,6 +4,13 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MP3-9/10 seek under decoder read stall
+
+- [1d5de86](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1d5de8604bd8dbab3028920dad64324157829a91): hold the sixteenth sndfile read after playback begins; request backward seek and pause while held, assert no clear or completed seek event, then resume and require sample-exact PCM. Native CI pending.
+- [4ca0294](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4ca0294b4a0c1ef3d6127a48e0c1e33eab0f86f9): bound the wait for an outstanding sndfile read before seek to 100 ms using a monotonic deadline. A busy seek returns false, without accessing the in-use handle. Player clears buffered PCM only on a successful decoder seek. Actual sf_seek I/O remains potentially blocking; no auto-retry or new thread.
+- [a0066cb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a0066cb7a06e999cb641922a07cc3e30ae2e8fdf): fix short soak fixture race with natural EOF; slow explicit-stop cycles, pause before async catalog query, verify paused PCM and require partial playback after stop. CI pending.
+- Runs 46383581033, 46383674548, 46383761369 each 15/15. Native job 141728876706 verifies read stall, prefetch open stall and clean shutdown after 4.5-second read hold (4507.4 ms). Soak runs 46383909204 and 46384013336 each 14/15: preceding stall tests pass, then explicit stop after the short fixture already ended. No new production failure established.
+
 ### 2026-11-30 — MP3-9/10 cooperative sndfile reader lifetime
 
 - [4639aa3](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4639aa3d0ca73068570e7dba71e882410b928222): eight-cycle native decoder lifecycle exercise, alternating tracks, explicit stop/replay, catalog queries, exact PCM on complete tracks, RSS/thread snapshots and elapsed time. Descriptive short soak only; CI pending. Link the preload test with pthread support explicitly.
