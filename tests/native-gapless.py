@@ -359,7 +359,8 @@ with log_path.open("w") as log:
                 ok("HITK Green",250)
                 wait("ambiguous editions",lambda:ok("PLUG mp3 LIBIDENTSTATUS")==
                      "complete: ambiguous; manual selection required")
-                wait("review displayed",lambda:osd("Online album information","Album identification complete"))
+                wait("review displayed",lambda:osd("Online album information","Album identification complete")
+                     and ALTERNATIVE in ok("PLUG mp3testoutput OSDROWS"))
                 assert brainz_fixture.requests==["search",ORIGINAL,ALTERNATIVE],brainz_fixture.requests
                 with sqlite3.connect(assignment_db) as db:
                     assert db.execute("SELECT mbid FROM album_assignment_v1").fetchone()==(ORIGINAL,)
@@ -368,6 +369,16 @@ with log_path.open("w") as log:
                 ok("HITK Down",250)
                 wait("alternative edition",lambda:osd("Online album information",ALTERNATIVE))
                 ok("HITK Ok",250)
+                wait("release confirmation prompt",lambda:"Use this MusicBrainz release?" in
+                     ok("PLUG mp3testoutput OSDMESSAGE"))
+                ok("HITK Back",250)
+                wait("release confirmation dismissed",lambda:"Use this MusicBrainz release?" not in
+                     ok("PLUG mp3testoutput OSDMESSAGE"))
+                with sqlite3.connect(assignment_db) as db:
+                    assert db.execute("SELECT mbid FROM album_assignment_v1").fetchone()==(ORIGINAL,)
+                ok("HITK Ok",250)
+                wait("release confirmation reopened",lambda:"Use this MusicBrainz release?" in
+                     ok("PLUG mp3testoutput OSDMESSAGE"))
                 ok("HITK Ok",250)
                 wait("manual confirmation",lambda:ok("PLUG mp3 LIBIDENTSTATUS")==
                      "complete: manual "+ALTERNATIVE)
@@ -404,9 +415,58 @@ with log_path.open("w") as log:
                     assert ok("PLUG mp3 LIBONLINE ON")=="enabled"
                     enabled,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
                     assert enabled[2]>24,enabled
-                    assert ok("PLUG mp3 LIBONLINE OFF")=="disabled"
-                    ok("PLUG mp3 LIBCOVERCLEAR")
+                    # Exercise the real VDR setup menu, not just the
+                    # equivalent SVDRP commands. Follow observed selections.
+                    def choose_item(title,fragment):
+                        for _ in range(35):
+                            wait("setup menu "+title,lambda:osd(title) and
+                                 bool(ok("PLUG mp3testoutput OSD").split("|",1)[1]))
+                            current=ok("PLUG mp3testoutput OSD")
+                            if fragment in current.split("|",1)[1]: return
+                            ok("HITK Down",250)
+                            wait("setup selection after "+current,lambda:ok("PLUG mp3testoutput OSD")!=current,3)
+                        raise AssertionError("setup item not found: "+fragment)
+                    def open_native_setup():
+                        ok("HITK Menu",250)
+                        choose_item("VDR","Setup")
+                        ok("HITK Ok",250)
+                        choose_item("Setup - VDR 2.8.4","Plugins")
+                        ok("HITK Ok",250)
+                        choose_item("Setup - Plugins","mp3 (")
+                        ok("HITK Ok",250)
+                        choose_item("Setup - Plugin 'mp3'","Online music services")
+                    wait("menu closed before setup",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
+                    open_native_setup()
+                    ok("HITK Left",250)
+                    wait("native toggle off",lambda:osd("Setup - Plugin 'mp3'","no"))
+                    ok("HITK Ok",250)
+                    wait("native setup saved",lambda:ok("PLUG mp3 LIBONLINE")=="disabled"
+                         and osd("Setup - Plugins"))
+                    for _ in range(3): ok("HITK Back",250)
+                    wait("setup closed",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
+                    open_native_setup()
+                    ok("HITK Yellow",250)
+                    wait("native cache status",lambda:"Cover cache maintenance idle" in
+                         ok("PLUG mp3testoutput OSDMESSAGE"))
+                    ok("HITK Blue",250)
+                    wait("native cache confirmation",lambda:"Clear downloaded online covers?" in
+                         ok("PLUG mp3testoutput OSDMESSAGE"))
+                    ok("HITK Back",250)
+                    wait("native cache clear declined",lambda:"Clear downloaded online covers?" not in
+                         ok("PLUG mp3testoutput OSDMESSAGE"))
+                    with sqlite3.connect(cover_cache) as db:
+                        assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==2
+                    ok("HITK Blue",250)
+                    wait("native cache confirmation again",lambda:"Clear downloaded online covers?" in
+                         ok("PLUG mp3testoutput OSDMESSAGE"))
+                    ok("HITK Ok",250)
                     wait("cache maintenance",lambda:ok("PLUG mp3 LIBCOVERSTATUS").startswith("complete:"))
+                    ok("HITK Yellow",250)
+                    wait("native cache completion",lambda:"Online cover entries cleared" in
+                         ok("PLUG mp3testoutput OSDMESSAGE"))
+                    for _ in range(4): ok("HITK Back",250)
+                    wait("native setup closed",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
+                    print("NATIVE_ONLINE_SETUP_OSD=PASS",flush=True)
                     with sqlite3.connect(cover_cache) as db:
                         assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==0
                     with sqlite3.connect(assignment_db) as db:
@@ -628,6 +688,32 @@ with log_path.open("w") as log:
             brainz_fixture.close()
         print(log_path.read_text(errors="replace")[-16000:],flush=True)
     assert process.returncode==0,process.returncode
+if args.cached_enriched_cover:
+    # A real VDR process restart must read the setting saved with native OK.
+    # Do not enable the fixture transport in the restarted process.
+    restart_log=work/"restart.log"
+    with restart_log.open("w") as log:
+        process=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
+                                 env={**os.environ,"LC_ALL":"C.UTF-8","LD_PRELOAD":str(args.io_stall_shim.resolve()),
+                                      "MP3_TEST_NO_ONLINE_HTTP":"1"})
+        try:
+            wait("VDR restart",ready,40)
+            assert ok("PLUG mp3 LIBONLINE")=="disabled"
+            assert command(f"PLUG mp3 LIBIDENTIFY {first}")[0]==550
+            with sqlite3.connect(assignment_db) as db:
+                assert db.execute("SELECT mbid,kind FROM album_assignment_v1").fetchone()==(ALTERNATIVE,2)
+            with sqlite3.connect(cover_cache) as db:
+                assert db.execute("SELECT count(*) FROM caa_front500_v1").fetchone()[0]==0
+            print("NATIVE_ONLINE_RESTART_PERSISTENCE=PASS",flush=True)
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try: process.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    process.kill(); process.wait()
+                    raise AssertionError("restarted VDR shutdown timed out")
+            print(restart_log.read_text(errors="replace")[-4000:],flush=True)
+        assert process.returncode==0,process.returncode
 log_text=log_path.read_text(errors="replace")
 if args.mode not in ("disabled","large-osd"):
     assert "using prefetched catalog decoder" in log_text,"next decoder was not prepared in time"

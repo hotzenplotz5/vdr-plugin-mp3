@@ -99,24 +99,45 @@ public:
 
 class cTestMenuStatus : public cStatus {
   std::mutex mutex;
-  std::string title,current;
+  std::string title,current,message;
+  std::vector<std::string> rows;
 protected:
   void OsdClear(void) override {
     std::lock_guard<std::mutex> guard(mutex);
-    title.clear(); current.clear();
+    title.clear(); current.clear(); message.clear(); rows.clear();
   }
   void OsdTitle(const char *text) override {
     std::lock_guard<std::mutex> guard(mutex);
-    title=text?text:""; current.clear();
+    title=text?text:""; current.clear(); rows.clear();
   }
   void OsdCurrentItem(const char *text,int) override {
     std::lock_guard<std::mutex> guard(mutex);
     current=text?text:"";
   }
+  void OsdStatusMessage(const char *text) override {
+    std::lock_guard<std::mutex> guard(mutex);
+    message=text?text:"";
+  }
+  void OsdItem(const char *text,int index) override {
+    if(index<0||index>=4096)return;
+    std::lock_guard<std::mutex> guard(mutex);
+    if(rows.size()<=static_cast<std::size_t>(index))rows.resize(index+1);
+    rows[index]=text?text:"";
+  }
 public:
   cString Snapshot() {
     std::lock_guard<std::mutex> guard(mutex);
     return cString::sprintf("%s|%s",title.c_str(),current.c_str());
+  }
+  cString Message() {
+    std::lock_guard<std::mutex> guard(mutex);
+    return cString::sprintf("message: %s",message.c_str());
+  }
+  cString Rows() {
+    std::lock_guard<std::mutex> guard(mutex);
+    std::string result="rows:";
+    for(const auto &row:rows)result+="|"+row;
+    return cString(result.c_str());
   }
 };
 
@@ -400,6 +421,8 @@ public:
       return cString::sprintf("%d %d %d|%s",eventThreadOk,sequenceOk,reentrantOk,result.c_str());
     }
     if(!strcasecmp(command,"OSD")) return status.Snapshot();
+    if(!strcasecmp(command,"OSDMESSAGE")) return status.Message();
+    if(!strcasecmp(command,"OSDROWS")) return status.Rows();
     if(!strcasecmp(command,"STILL")) return cString::sprintf("%u %llu %d %d",stillCount.load(),stillHash.load(),stillWidth.load(),stillHeight.load());
     if(!strcasecmp(command,"CLEARS")) return cString::sprintf("%u",clears.load());
     if(!strcasecmp(command,"CONTROL")) return cString::sprintf("%u %u",plays.load(),freezes.load());
