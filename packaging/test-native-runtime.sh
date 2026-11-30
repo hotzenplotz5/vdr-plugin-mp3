@@ -11,17 +11,12 @@ chmod 0755 "$tmp"
 mkdir -p "$tmp/vdr" "$tmp/plugins" "$tmp/work"
 chown vdr:vdr "$tmp/work"
 ln -s "$(command -v vdr)" "$tmp/vdr/vdr"
-for name in sources.conf channels.conf; do
-    found=false
-    for dir in /var/lib/vdr /etc/vdr /usr/share/vdr; do
-        if [[ -f "$dir/$name" ]]; then
-            install -m 0644 "$dir/$name" "$tmp/vdr/$name"
-            found=true
-            break
-        fi
-    done
-    [[ "$found" == true ]] || { echo "Installed VDR configuration missing: $name"; exit 1; }
-done
+# Fresh yaVDR containers need not contain a channel list. The native
+# test uses -D- and its own output device, never a DVB tuner. Seed a
+# minimal valid synthetic satellite channel in the isolated fixture.
+# Do not read, create or alter any system channel configuration.
+printf '%s\n' 'S19.2E Astra 19.2E' >"$tmp/vdr/sources.conf"
+printf '%s\n' 'CI Test:12187:HC34M2S0:S19.2E:27500:163=2:104=deu@3:0:0:12003:1:1089:0' >"$tmp/vdr/channels.conf"
 mp3=(/usr/lib/vdr/plugins/libvdr-mp3.so.*)
 [[ ${#mp3[@]} == 1 ]]
 abi=${mp3[0]##*.so.}
