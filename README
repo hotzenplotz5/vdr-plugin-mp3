@@ -766,7 +766,15 @@ MP3-13 experimental native Now Playing:
   is used. Disable Modern Now Playing and start a new session to restore
   the centered cover layout. Classic/non-catalog playback is unchanged.
   This is experimental and not yet hardware-validated. Three-way view
-  switching, richer metadata, next track and lyrics remain pending.
-  The internal UTF-8/LRC parser is under development; there is no user-facing
-  lyrics lookup or rendering yet.
+  switching (including centered cover), richer metadata and next track
+  remain pending.
+  Experimental local lyrics: enable Song lyrics (LyricsEnabled=1 by
+  default) and press Info while the modern panel is visible to toggle
+  standard/lyrics. Prefer synchronized lyrics (PreferTimedLyrics=1) is
+  configurable. Put song.lrc or song.txt beside song.mp3 (same stem).
+  Optional TagLib textual lyrics properties are also considered; binary
+  synchronized ID3 frames are not yet supported. Channel +/- scrolls
+  plain text; timed text follows the current player position. No online
+  lookup, tag writes or background lyrics search while the view is
+  hidden. Long lines may be clipped. New runtime validation is pending.
   See ROADMAP.md for implementation and verification status.

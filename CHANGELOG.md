@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — experimental on-demand local lyrics
+
+- [81b6129](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/81b6129215b1e971c263ee83ae1a8ca0957eedff), [f60aaab](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f60aaab4ed72f87fbd98587516058aa38aa816d4): worker-owned LRC/TXT and optional generic TagLib text lookup, bounded input, cancellation and stale result protection. Info opens/closes lyrics in modern catalog replay, channel keys scroll plain text, timed cues follow in-memory position. Native setup and German translations. No online lookup or source modification. Runtime/CI for the new batch pending.
+- [c754287](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c754287e07793811f8cfec733f9da53c617f4ef6): correct version-number extraction for modern VDR header lines without trailing whitespace; add generated embedded FLAC lyrics fixture. Verification pending. Prior parser CI 15/15 passed.
+
 ### 2026-11-30 — lyrics parsing and position foundation
 
 - [cf35857](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/cf35857b2559376ab8a2d74060ed57261493ba8e): bounded UTF-8 plain text/LRC parser, signed offsets and multiple time tags, deterministic active-line lookup and precise in-memory playback position accessor; parser tests in existing catalog CI. No local or online lyrics resolution or OSD integration yet. Prior experimental panel build CI 15/15 passed; activated panel not yet runtime-validated.
