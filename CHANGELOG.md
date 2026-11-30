@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — native Info key dispatch and setup clarity
+
+- [6296199](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6296199ad341c773c3c2938f300b99b4d8971ba8): handle the real VDR Info key through cControl::GetInfo after VDR hides replay OSD, rather than relying solely on ProcessKey. Native SVDRP artwork-cycle regression added; CI pending. Actual yaVDR 2.8.3 package build/installation and LRCLIB display confirmed by maintainer; complete hardware acceptance remains open.
+- [22f4287](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/22f4287f0d1065a5c36549596f4894bc7dd9b03b): label legacy renderer and info rotation explicitly; replace numeric 1–3 choices with descriptive translated choices while keeping stored DisplayMode values compatible.
+
 ### 2026-11-30 — experimental native LRCLIB opt-in
 
 - [b618973](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b618973cfd8a0e1b552e21b64f92fb16f6ebdb5d), [09ea8fd](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/09ea8fd1bf931264313f74e74ff6bff006a9f06d): opt-in local-first LRCLIB fallback in existing online-metadata build; native setup default off, visible lyrics only, source label, cancellation and RAM cache clearing on opt-out/session end. Global online switch respected. No persistent lyric storage or export. Integration fixtures added; new CI pending. Prior transport/cache CI 15/15 passed.

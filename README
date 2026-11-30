@@ -773,7 +773,10 @@ MP3-13 experimental native Now Playing:
   A future shuffle wrap is not predicted.
   Experimental local lyrics: enable Song lyrics (LyricsEnabled=1 by
   default) and press Info during modern catalog replay to cycle Now
-  Playing, lyrics and centered cover. Disabled lyrics are skipped. Prefer synchronized lyrics (PreferTimedLyrics=1) is
+  Playing, lyrics and centered cover. VDR dispatches Info through the
+  control's GetInfo hook, not the normal replay key handler. Classic
+  info rotation offers descriptive choices (title/artist, album, audio
+  details); stored DisplayMode 1–3 is unchanged and does not select modern views. Disabled lyrics are skipped. Prefer synchronized lyrics (PreferTimedLyrics=1) is
   configurable. Put song.lrc or song.txt beside song.mp3 (same stem).
   Optional TagLib supports MPEG ID3v2 USLT and SYLT with absolute
   millisecond timestamps, as well as generic textual lyrics properties.
