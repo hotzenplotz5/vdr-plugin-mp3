@@ -764,10 +764,16 @@ MP3-13 experimental native Now Playing:
   ambient video. Prefer a transparent 32-bit TrueColor OSD; if unavailable,
   try 8-bit/4-bit with an opaque black background. Regular sans-serif
   faces scale with the available safe area, title wraps to two lines,
-  other labels use measured ellipses, and active lyrics have a mint
-  marker and white text. Classic rendering and centered cover unchanged.
-  Smooth animated lyric transitions and physical output verification remain
-  open. Long metadata still uses the existing bounded playback snapshot.
+  other labels use measured ellipses, and active timed lyrics have a mint
+  marker and bold mint text. Classic rendering and centered cover unchanged.
+  The maintainer's physical Full HD vaapivideo screenshots confirmed all
+  three views and the transparent album background. Timed lyrics now use
+  a bold mint active row and dimmed context, with a synchronized label;
+  plain lyrics show an unsynchronized label and do not auto-scroll.
+  The footer explains Info view switching, also shown for five seconds
+  in cover-only mode. Cue transitions use existing playback-position
+  updates; smooth animated interpolation and the updated appearance still
+  need physical validation. Long metadata still uses the existing bounded playback snapshot.
   The native MP3 plugin setup is organized into categories:
   Playback (repeat, shuffle, queue behavior, ReplayGain);
   Display (modern view, background, cover resolution, initial view, details);

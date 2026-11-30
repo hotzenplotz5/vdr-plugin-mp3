@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — visible synchronized lyrics and view hint
+
+- [396c2fa](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/396c2fa764a9c6b5f2aba75d810d3807eff0f538): after physical Full HD acceptance of all three modern layouts, distinguish timed/plain lyric results in the source label, render active timed rows in bold mint with a larger marker, dim surrounding timed rows, keep plain text readable and manually scrollable. Measure both font faces for stable wrapping. Add translated Info view-switch hint to the modern footer and a five-second separate OSD in cover-only view. [c0a2542](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c0a254297edd5df0badb212ec2e76ca2c7387e75): adapt old online setup fixture to grouped menus, verify real timed-cue highlight changes and hint expiry in existing native regression. New CI pending.
+
 ### 2026-11-30 — modern replay visual polish
 
 - [3e700a1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3e700a1ed9dc1ec8402692713618d57644652f1b): fix missing explicit functional/vector/algorithm includes in classic/minimal setup builds after CI failure. [04ccf81](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/04ccf81283728a8598e394e6b362f35284b5e710): prefer 32-bit transparent native replay OSD, retain indexed black fallback, scale regular sans fonts and margins to safe area, wrap title over two lines and ellipsize by measured UTF-8 width, add active lyric accent and thinner progress bar. Darken only the blurred modern ambient video; centered cover behavior unchanged. [43c14ea](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/43c14ea97dc443729235b8ea3b64c368d0e3bedd): memory-backed native TrueColor OSD fixture checks actual drawing calls and Info cycle. Local FFmpeg filter test passed SD/HD/Full HD; new CI and physical acceptance pending.
