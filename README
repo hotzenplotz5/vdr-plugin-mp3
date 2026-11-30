@@ -561,7 +561,10 @@ the default for catalog playback). The persistent setting is CoverMode
 or 810 pixels across on a dimmed, blurred cover-derived background with
 space below for the native replay OSD. SD keeps the classic black padding.
 A separate lazy worker uses optional ffmpeg on PATH to encode an MPEG-2
-still image; the audio player forwards completed bytes to the VDR device.
+still image. The worker wraps the elementary stream in bounded video PES
+packets before the audio player forwards it to VDR StillPicture (PES/TS
+contract). This addresses the raw-ES incompatibility observed with
+vaapivideo 1.10.1; physical confirmation of the fix is pending.
 HD conversion failure retries SD; StillPicture has no error return so
 device-level failure cannot automatically trigger SD. Select SD manually
 for an output device that cannot display HD. A static fallback is shown
