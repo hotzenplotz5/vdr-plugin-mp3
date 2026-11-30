@@ -754,3 +754,10 @@ key-to-Display completion fell from 1001.589 ms to 11.409 ms on the
 first page. The native dispatcher delay fell from 999.840 to 9.748 ms.
 Physical skin/output latency remains unmeasured. The 10 ms response hint
 is VDR's own timed input wait, not direct event-driven wakeup.
+
+MP3-13 development status (not yet a user-visible feature):
+  The existing centered cover remains the default. Left-cover compositions
+  with reserved space for a native OSD are being prepared for Now Playing.
+  Dynamic metadata, view switching and local/optional online lyrics are not
+  available yet. No additional setting or dependency is required at this stage.
+  See ROADMAP.md for pending implementation and validation.

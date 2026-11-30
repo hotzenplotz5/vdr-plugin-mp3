@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MP3-13 Now Playing foundation
+
+- [ffaa86c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ffaa86c4897c1aeb3d7a107efcc52cf26ce804b1): add optional left-aligned artwork composition in SD, HD and Full HD with ambient or plain background, shared layout coordinates and presentation-aware worker cache; add regression cases to existing artwork test. Centered replay and preview requests keep their previous defaults. No native OSD integration or user-visible setting yet; tests and hardware acceptance pending. Document MP3-13 phases and preserve open cover-quality work.
+
 ### 2026-11-30 — remaining local build warnings
 
 - [52e55ec](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/52e55ec594a41ded027cd50503832cbefd0af530): enlarge the MPlayer DVB_DEVICE integer formatting buffer from 4 to 32 bytes and set the Language header in all ten gettext catalogs. Preserve each original character encoding and all translations; no diagnostic suppression. Local Resolute build of 9f5272e confirmed the earlier repeat-key warnings are absent, but reported one format-truncation and ten missing Language warnings. Both packages built; MP3 upgraded and VDR restarted successfully. Corrected build validation pending.
