@@ -8,6 +8,10 @@ on:
         description: 'Optional public MusicBrainz and CAA smoke test (no local music data)'
         type: boolean
         default: false
+      long_native_soak:
+        description: 'Optional extended combined native playback/OSD/catalog soak (60 cycles)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -247,6 +251,17 @@ jobs:
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-decoder-stall" --mode decoder-stall --decoder-stall-shim "$RUNNER_TEMP/native-decoder-stall.so"
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-disabled" --mode disabled
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-large-osd" --mode large-osd
+
+      - name: Exercise combined native playback, OSD and catalog workload
+        run: |
+          set -euo pipefail
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-mixed-soak" --mode mixed-soak
+      - name: Optional extended native workload
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.long_native_soak }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-long-soak" --mode mixed-soak --soak-cycles 60
 
       - name: Reopen native cache and catalog without regenerating fixtures
         run: |

@@ -16,13 +16,15 @@ parser=argparse.ArgumentParser()
 parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
-parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd","decoder-stall"),default="flac")
+parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd","decoder-stall","mixed-soak"),default="flac")
 parser.add_argument("--cached-online-cover",action="store_true",help="preseed exact release cover; no live provider traffic")
 parser.add_argument("--cached-enriched-cover",action="store_true",help="preseed a verified untagged album assignment; no HTTP")
 parser.add_argument("--io-stall-shim",type=Path,help="test-only preload for one scanner syscall stall (services mode)")
 parser.add_argument("--decoder-stall-shim",type=Path,help="test-only preload for controlled libsndfile stalls")
 parser.add_argument("--osd-baseline",action="store_true",help="retain original VDR input wait for the A/B latency diagnostic")
+parser.add_argument("--soak-cycles",type=int,default=6,help="combined native workload cycles (mixed-soak only)")
 args=parser.parse_args()
+assert 2<=args.soak_cycles<=120
 assert not args.osd_baseline or args.mode=="large-osd"
 assert (args.decoder_stall_shim is not None)==(args.mode=="decoder-stall")
 assert not args.io_stall_shim or args.mode=="services"
@@ -47,7 +49,7 @@ for name in ("sources.conf", "channels.conf"):
 )
 
 # A non-period-aligned split with nonzero samples on both sides.
-split, frames=(480037,960173) if args.mode=="controls" else (96037,192173)
+split, frames=(480037,960173) if args.mode in ("controls","mixed-soak") else (96037,192173)
 rates=(44100,32000) if args.mode=="mixed" else (48000,48000)
 counts=(split,frames-split)
 parts=[]
@@ -190,6 +192,99 @@ with log_path.open("w") as log:
             assert capture()[0]==output_counts[0]*4
             assert not (work/"music.db").exists()
             print("native disabled library service contract and classic PCM passed",flush=True)
+        elif args.mode=="mixed-soak":
+            # Use two real lossless files. Large synthetic catalog paging is
+            # covered independently by large-osd; never play fake paths.
+            import statistics
+            with sqlite3.connect(work/"music.db") as db:
+                tracks=db.execute("SELECT id,path FROM tracks ORDER BY path").fetchall()
+            assert len(tracks)==2,tracks
+            first,second=[row[0] for row in tracks]
+            def request(line,result,count=None):
+                rid,status=map(int,ok("PLUG mp3testoutput "+line).split())
+                assert rid>0 and status==0,(line,rid,status)
+                wait(line,lambda:ok("PLUG mp3testoutput "+result).startswith(str(rid)+" "))
+                header,*rows=ok("PLUG mp3testoutput "+result).split("|")
+                values=list(map(int,header.split()))
+                assert values[:2]==[rid,0],(line,values)
+                if count is not None: assert values[-1]==count,(line,values)
+                return rows
+            def state():
+                return list(map(int,ok("PLUG mp3testoutput MP3STATE").split("|",1)[0].split()))
+            def stats():
+                values={}
+                for line in Path(f"/proc/{process.pid}/status").read_text().splitlines():
+                    if line.startswith(("VmRSS:","Threads:")):
+                        k,v=line.split(":",1)
+                        values[k]=int(v.split()[0])
+                assert set(values)=={"VmRSS","Threads"},values
+                values["FDs"]=len(list(Path(f"/proc/{process.pid}/fd").iterdir()))
+                return values
+            key_ms=[]
+            def key(key,title,selection=""):
+                start=time.monotonic()
+                ok("HITK "+key,250)
+                wait(f"soak {key} {title}",lambda:osd(title,selection))
+                key_ms.append((time.monotonic()-start)*1000)
+            ok("PLUG mp3testoutput DELAY 20")
+            start_soak=time.monotonic()
+            snapshots=[]
+            for cycle in range(args.soak_cycles):
+                # Full album with actual transition, no shortened audio to
+                # mask queue/player leaks. Slow only the test sink.
+                ok("PLUG mp3testoutput PCMCAPTURE 0")
+                request(f"MP3ALBUM {audio}","MP3CATPLAYRESULT",2)
+                wait(f"cycle {cycle} PCM",lambda:capture()[0]>10000)
+                assert state()[0]==2
+                before_pcm=capture()[0]
+                ok("PLUG mp3 MAIN",250)
+                wait("soak root",lambda:osd("MP3","Music library"))
+                key("Ok","Music library","Artists")
+                for _ in range(3): ok("HITK Down",250)
+                wait("soak all tracks",lambda:osd("Music library","All tracks"))
+                key("Ok","All tracks","Part 1")
+                key("Down","All tracks","Part 2")
+                key("Up","All tracks","Part 1")
+                # Independent service read and write while the native menu
+                # is visible and audio is still being delivered.
+                rows=request("MP3QUERY 1 10 0 0 0","MP3QUERYRESULT",2)
+                assert {int(row.split(",")[0]) for row in rows}=={first,second},rows
+                favorite=cycle%2==0
+                request(f"MP3EDIT 1 {first} 0 {int(favorite)}","MP3EDITRESULT")
+                rows=request("MP3QUERY 1 10 0 2 0","MP3QUERYRESULT",int(favorite))
+                if favorite: assert rows[0].startswith(f"{first},1,"),rows
+                ok("PLUG mp3 LIBSCAN")
+                wait("soak incremental scan",lambda:"2 unchanged; 0 incomplete sources" in ok("PLUG mp3 LIBSTATUS"))
+                assert state()[0]==2,"playback ended before overlapping workload completed"
+                assert capture()[0]>before_pcm,"PCM did not advance during OSD/catalog workload"
+                key("Back","Music library","Artists")
+                key("Back","MP3","Music library")
+                ok("HITK Back",250)
+                wait(f"cycle {cycle} end",lambda:command("PLUG mp3 CURR")[0]==550,90)
+                assert capture()[:2]==(expected_bytes,expected_hash),(cycle,capture())
+                with sqlite3.connect(work/"music.db") as db:
+                    assert db.execute("SELECT id,path FROM tracks ORDER BY path").fetchall()==tracks
+                snapshot=stats()
+                snapshots.append(snapshot)
+                print(f"NATIVE_MIXED_SOAK cycle={cycle+1} pcm_bytes={expected_bytes} "
+                      f"rss_kib={snapshot['VmRSS']} threads={snapshot['Threads']} "
+                      f"fds={snapshot['FDs']} elapsed_s={time.monotonic()-start_soak:.1f}",flush=True)
+            # Restore test state for odd cycle counts, including the manual
+            # run. Track IDs and the catalog must survive every rescan.
+            request(f"MP3EDIT 1 {first} 0 0","MP3EDITRESULT")
+            assert not request("MP3QUERY 1 10 0 2 0","MP3QUERYRESULT",0)
+            flags,_=ok("PLUG mp3testoutput MP3EVENTS").split("|",1)
+            assert flags=="1 1 1",flags
+            final=stats()
+            baseline=snapshots[0] # warmed first cycle, not process startup
+            print(f"NATIVE_MIXED_SOAK=PASS cycles={args.soak_cycles} "
+                  f"elapsed_s={time.monotonic()-start_soak:.1f} "
+                  f"rss_kib={baseline['VmRSS']}->{final['VmRSS']} "
+                  f"rss_peak_kib={max(s['VmRSS'] for s in snapshots)} "
+                  f"threads={baseline['Threads']}->{final['Threads']} "
+                  f"fds={baseline['FDs']}->{final['FDs']} "
+                  f"osd_samples={len(key_ms)} osd_median_ms={statistics.median(key_ms):.1f} "
+                  f"osd_max_ms={max(key_ms):.1f}",flush=True)
         elif args.mode=="decoder-stall":
             # Only arm after the real scan has completed: its metadata
             # probes must not accidentally consume the playback stall.
@@ -1170,12 +1265,12 @@ if args.cached_enriched_cover:
             print(restart_log.read_text(errors="replace")[-4000:],flush=True)
         assert process.returncode==0,process.returncode
 log_text=log_path.read_text(errors="replace")
-if args.mode not in ("disabled","large-osd","decoder-stall"):
+if args.mode not in ("disabled","large-osd","decoder-stall","mixed-soak"):
     assert "using prefetched catalog decoder" in log_text,"next decoder was not prepared in time"
 if args.mode=="mp3":
     # Dedicated libmad run, not sndfile (which already trims MP3 padding).
     assert log_text.count("validated Xing/LAME audible samples=")>=2,log_text[-1000:]
-if args.mode not in ("disabled","large-osd","decoder-stall"): print("native next catalog decoder prefetch verified",flush=True)
+if args.mode not in ("disabled","large-osd","decoder-stall","mixed-soak"): print("native next catalog decoder prefetch verified",flush=True)
 # Re-run the same 100k fixture and key sequence with the original idle wait.
 # Both variants use real VDR; timings are descriptive, not a threshold gate.
 if args.mode=="large-osd" and not args.osd_baseline:
