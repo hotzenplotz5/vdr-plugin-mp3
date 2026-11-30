@@ -3,6 +3,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      live_online_smoke:
+        description: 'Optional public MusicBrainz and CAA smoke test (no local music data)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -168,6 +173,13 @@ jobs:
             "$RUNNER_TEMP/music-tags-test" "$RUNNER_TEMP/tags.$ext"
             "$RUNNER_TEMP/music-artwork-test" "$RUNNER_TEMP" "tags.$ext" "$RUNNER_TEMP/artwork-fixture.png"
           done
+
+      - name: Optional public provider smoke (manual opt-in only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_online_smoke }}
+        continue-on-error: true
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread tests/online-live-smoke.c -lsqlite3 $(pkg-config --cflags --libs libcurl json-c) -o "$RUNNER_TEMP/online-live-smoke"
+          "$RUNNER_TEMP/online-live-smoke"
 
   vdr-2-8-4-load:
     runs-on: ubuntu-24.04
