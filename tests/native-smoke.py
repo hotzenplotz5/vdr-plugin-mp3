@@ -360,7 +360,8 @@ with log_path.open("w") as log:
             before = bytes_received()
             key("Blue")
             wait_for("embedded cover delivered to VDR device",
-                     lambda: still_picture()[0] > count and still_picture()[1:] == (expected_hash, width, height))
+                     lambda: still_picture()[0] > count and still_picture()[1:] == (expected_hash, width, height)
+                     and successful("PLUG mp3testoutput STILLPES").split()[-1] == "1")
             wait_for("embedded cover track end", lambda: command("PLUG mp3 CURR")[0] == 550)
             assert bytes_received()[0]-before[0] == complete_pcm["mp3"]
             print(f"native embedded cover {width}x{height} still picture and full audio playback passed", flush=True)
@@ -376,7 +377,8 @@ with log_path.open("w") as log:
             before = bytes_received()
             key("Blue")
             wait_for("local cover delivered to VDR device",
-                     lambda: still_picture()[0] > count and still_picture()[1:] == (expected_hash, width, height))
+                     lambda: still_picture()[0] > count and still_picture()[1:] == (expected_hash, width, height)
+                     and successful("PLUG mp3testoutput STILLPES").split()[-1] == "1")
             wait_for("local cover track end", lambda: command("PLUG mp3 CURR")[0] == 550)
             assert bytes_received()[0]-before[0] == complete_pcm["flac"]
             (audio / "fixture.png").unlink()

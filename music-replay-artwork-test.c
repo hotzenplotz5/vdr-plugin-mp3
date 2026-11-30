@@ -5,9 +5,33 @@
 #include <iterator>
 #include "music-replay-artwork.h"
 
+// Independent strict parser: reject ES, zero/unbounded lengths, wrong
+// stream IDs and truncated packets; reconstruct exact original payload.
+static std::vector<unsigned char> Payload(const std::vector<unsigned char> &pes) {
+  std::vector<unsigned char> es;
+  for(std::size_t off=0;off<pes.size();) {
+    assert(pes.size()-off>=9);
+    const auto *p=pes.data()+off;
+    assert(p[0]==0 && p[1]==0 && p[2]==1 && p[3]==0xe0);
+    const std::size_t n=(std::size_t(p[4])<<8)|p[5];
+    assert(n>3 && n+6<=pes.size()-off);
+    assert(p[6]==0x80 && p[7]==0 && p[8]==0);
+    es.insert(es.end(),p+9,p+6+n);
+    off+=6+n;
+  }
+  return es;
+}
+
 int main(int argc,char **argv) {
   using namespace mp3library;
   assert(argc==2);
+  assert(StillVideoPes({}).empty());
+  for(const std::size_t n:{1u,65531u,65532u,65533u,131064u,131065u}) {
+    std::vector<unsigned char> es(n);
+    for(std::size_t i=0;i<n;++i) es[i]=static_cast<unsigned char>(i*31);
+    assert(Payload(StillVideoPes(es))==es);
+  }
+  std::puts("MPEG video PES packet lengths and exact payload roundtrip passed");
   char tmp[]="/tmp/vdr-mp3-replay-artwork-test-XXXXXX";
   assert(mkdtemp(tmp));
   const std::string root=tmp;
@@ -25,7 +49,7 @@ int main(int argc,char **argv) {
   assert(!worker.Take(obsolete,result));
   assert(worker.Take(id,result) && result.mpeg.size()>4);
   int width=0,height=0;
-  assert(StillDimensions(result.mpeg,width,height) && width==1920 && height==1080);
+  assert(StillDimensions(Payload(result.mpeg),width,height) && width==1920 && height==1080);
   const auto firstMpeg=result.mpeg;
   id=worker.Submit(root,"song.mp3");
   assert(worker.Wait(id,std::chrono::seconds(10)));
@@ -35,7 +59,7 @@ int main(int argc,char **argv) {
     assert(worker.Wait(id,std::chrono::seconds(12)));
     assert(worker.Take(id,result) && !result.cacheHit);
     const auto layout=Layout(mode);
-    assert(StillDimensions(result.mpeg,width,height) && width==layout.width && height==layout.height);
+    assert(StillDimensions(Payload(result.mpeg),width,height) && width==layout.width && height==layout.height);
   }
   std::puts("music replay artwork full HD, HD and SD dimensions and cache reuse passed");
   const auto cancelled=worker.Submit(root,"song.mp3");
@@ -134,7 +158,7 @@ int main(int argc,char **argv) {
     ReplayArtworkWorker fallback;
     id=fallback.Submit(root,"song.mp3");
     assert(fallback.Wait(id,std::chrono::seconds(12)) && fallback.Take(id,result));
-    assert(StillDimensions(result.mpeg,width,height) && width==720 && height==576);
+    assert(StillDimensions(Payload(result.mpeg),width,height) && width==720 && height==576);
     fallback.Stop();
   }
   assert(unlink(converter.c_str())==0);

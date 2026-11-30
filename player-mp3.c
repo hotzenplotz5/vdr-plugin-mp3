@@ -1741,7 +1741,11 @@ void cMP3Player::Action(void)
       mp3library::ReplayArtworkResult art;
       if(replayArtwork.Take(artworkRequest,art)) {
         artworkRequest=0; imageValid=true;
-        if(!art.mpeg.empty()) DeviceStillPicture(art.mpeg.data(),static_cast<int>(art.mpeg.size()));
+        // Worker already prepared MPEG-2 video PES for the VDR device.
+        if(!art.mpeg.empty()) {
+          dsyslog("mp3: catalog cover: delivering %zu bytes video PES",art.mpeg.size());
+          DeviceStillPicture(art.mpeg.data(),static_cast<int>(art.mpeg.size()));
+        } else dsyslog("mp3: catalog cover: no rendered image");
       }
     }
     if(!catalogArtwork)

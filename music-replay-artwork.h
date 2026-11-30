@@ -2,6 +2,7 @@
 #ifndef VDR_MP3_MUSIC_REPLAY_ARTWORK_H
 #define VDR_MP3_MUSIC_REPLAY_ARTWORK_H
 #include "music-artwork.h"
+#include "music-still-pes.h"
 #ifdef HAVE_MUSIC_ONLINE_COVERS
 #include "music-online-cover.h"
 #include "music-tags.h"
@@ -74,7 +75,7 @@ inline bool PreviewDimensions(const std::vector<unsigned char> &png,int &width,i
 }
 struct ReplayArtworkResult {
   std::uint64_t id=0;
-  std::vector<unsigned char> mpeg,png;
+  std::vector<unsigned char> mpeg,png; // mpeg is video PES, ready for StillPicture
   std::string previewPath;
   bool cacheHit=false;
 };
@@ -216,8 +217,9 @@ class ReplayArtworkWorker {
     ok=ok && offset==out.size() && valid() &&
       (preview?PreviewDimensions(out,width,height):
        StillDimensions(out,width,height) && width==layout.width && height==layout.height);
-    if(!ok) out.clear();
-    return ok;
+    if(ok && !preview) out=StillVideoPes(out);
+    if(!ok || !valid()) { out.clear(); return false; }
+    return true;
   }
   // Skin adapters consume a unique, private local file. All file creation,
   // deletion and writing happen on the worker, never on the OSD thread.

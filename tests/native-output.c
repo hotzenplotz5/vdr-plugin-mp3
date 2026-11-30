@@ -26,6 +26,7 @@ static std::atomic<unsigned> delayMs{0}, plays{0}, freezes{0}, clears{0};
 static std::atomic<unsigned long long> stillHash{0};
 static std::atomic<unsigned> stillCount{0};
 static std::atomic<int> stillWidth{0},stillHeight{0};
+static std::atomic<bool> stillPes{false};
 static std::mutex captureMutex;
 static bool capturing=false;
 static std::uint64_t captureBytes=0,captureHash=14695981039346656037ULL,captureBoundary=0;
@@ -44,8 +45,27 @@ public:
   void Clear(void) override { cDevice::Clear(); ++clears; }
   int PlayVideo(const uchar *,int length) override { return length; }
   void StillPicture(const uchar *data,int length) override {
+    // Validate the actual VDR device boundary as a PES-only output
+    // would. Retain ES hashing for legacy static fallback tests.
+    std::vector<unsigned char> es;
+    bool pes=length>=9 && data[0]==0 && data[1]==0 && data[2]==1 && data[3]==0xe0;
+    if(pes) {
+      for(int off=0;off<length;) {
+        if(length-off<9) { pes=false; break; }
+        const auto *p=data+off;
+        const int n=(int(p[4])<<8)|p[5];
+        if(p[0] || p[1] || p[2]!=1 || p[3]!=0xe0 ||
+           n<=3 || n+6>length-off || p[6]!=0x80 || p[7] || p[8]) {
+          pes=false; break;
+        }
+        es.insert(es.end(),p+9,p+6+n);
+        off+=n+6;
+      }
+    }
+    if(pes) { data=es.data(); length=static_cast<int>(es.size()); }
     std::uint64_t hash=14695981039346656037ULL;
     for(int i=0;i<length;++i) { hash^=data[i]; hash*=1099511628211ULL; }
+    stillPes=pes;
     stillWidth=0; stillHeight=0;
     for(int i=0;i+6<length;++i) {
       if(data[i]==0 && data[i+1]==0 && data[i+2]==1 && data[i+3]==0xb3) {
@@ -423,6 +443,7 @@ public:
     if(!strcasecmp(command,"OSD")) return status.Snapshot();
     if(!strcasecmp(command,"OSDMESSAGE")) return status.Message();
     if(!strcasecmp(command,"OSDROWS")) return status.Rows();
+    if(!strcasecmp(command,"STILLPES")) return stillPes.load()?"1":"0";
     if(!strcasecmp(command,"STILL")) return cString::sprintf("%u %llu %d %d",stillCount.load(),stillHash.load(),stillWidth.load(),stillHeight.load());
     if(!strcasecmp(command,"CLEARS")) return cString::sprintf("%u",clears.load());
     if(!strcasecmp(command,"CONTROL")) return cString::sprintf("%u %u",plays.load(),freezes.load());
