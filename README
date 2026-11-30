@@ -767,4 +767,6 @@ MP3-13 experimental native Now Playing:
   the centered cover layout. Classic/non-catalog playback is unchanged.
   This is experimental and not yet hardware-validated. Three-way view
   switching, richer metadata, next track and lyrics remain pending.
+  The internal UTF-8/LRC parser is under development; there is no user-facing
+  lyrics lookup or rendering yet.
   See ROADMAP.md for implementation and verification status.

@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — lyrics parsing and position foundation
+
+- [cf35857](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/cf35857b2559376ab8a2d74060ed57261493ba8e): bounded UTF-8 plain text/LRC parser, signed offsets and multiple time tags, deterministic active-line lookup and precise in-memory playback position accessor; parser tests in existing catalog CI. No local or online lyrics resolution or OSD integration yet. Prior experimental panel build CI 15/15 passed; activated panel not yet runtime-validated.
+
 ### 2026-11-30 — experimental native Now Playing
 
 - [693d0d8](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/693d0d86e613769ef02f29f87f802b206d3edbc2), [14fc5b4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/14fc5b438225cca769589dc0827415f0edcc5d06): optional native catalog replay panel and ambient setting; keep existing centered default, playback commands and background worker. Display current basic metadata, playback progress and modes, with legacy OSD fallback. German setup translations. New native panel build and runtime verification pending. Previous static artwork tests passed in catalog job 142078868340.
