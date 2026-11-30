@@ -86,7 +86,10 @@ disabled-library PCM, catalog and service operations, preseeded offline
 CAA cache, controlled scan stall, unavailable-source recovery, schema v6
 and SQLite integrity. FFmpeg is installed explicitly for the test only.
 No actual provider call, production service start or physical playback.
-Results pending.
+Results pending. Run 46421467336 failed all four jobs at the initial
+Ubuntu archive index refresh before checkout or compilation. The follow-up
+20d91c6 configures bounded apt retries and fails explicitly on incomplete
+index downloads, without altering archive signature verification.
 
 ## Launchpad preparation
 
