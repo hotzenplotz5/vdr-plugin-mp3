@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MB-7 incremental scan fixture correction
+
+- [6481d1a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6481d1ad2772ac5827b0120b178d843974c1c1a1): correct the native acceptance test after touching part1 and adding part3. LIBSTATUS counts newly indexed/changed entries, not all catalog rows; expect two indexed, one unchanged, zero incomplete sources, and independently assert three catalog rows. No production behavior changed. CI pending.
+- Run 46358047908 (3514796) completed 15/15. Runs 46358199982, 46358374965, 46358505963, 46358742414 and 46358852426 completed 14/15; native test fails at the incremental scan wait. Latest native log 141649170137 confirms NATIVE_ONLINE_STALE_SELECTION=PASS before the failure; catalog job 141649170196 confirms MUSIC_ONLINE_ARTWORK_DISABLE_CONVERSION=PASS. Cross-album and concurrent acceptance not reached.
+
 ### 2026-11-30 — MB-7 online artwork delivery invalidation
 
 - [2209e30](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/2209e30b076104f7be7ac0b02a1f3229acff0935): cancel online-origin conversion when its online configuration changes, wake the existing worker condition and revoke an already completed but not yet consumed online image under the same mutex. Preserve completion identity, local conversion and previously displayed images; no new worker or polling. Test-only held ffmpeg wrapper, preseeded CAA cache, local conversion and re-enable recovery; CI pending.
