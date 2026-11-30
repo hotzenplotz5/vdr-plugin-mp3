@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MB-7 online artwork delivery invalidation
+
+- [2209e30](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/2209e30b076104f7be7ac0b02a1f3229acff0935): cancel online-origin conversion when its online configuration changes, wake the existing worker condition and revoke an already completed but not yet consumed online image under the same mutex. Preserve completion identity, local conversion and previously displayed images; no new worker or polling. Test-only held ffmpeg wrapper, preseeded CAA cache, local conversion and re-enable recovery; CI pending.
+- Verified 9a7b5fc and 335cb41 runs 46357353447 and 46357473628 completed 15/15; native logs include NATIVE_ONLINE_CANCEL_DISABLE, NATIVE_ONLINE_ASSIGNMENT_REMOVE and NATIVE_ONLINE_RESTART_PERSISTENCE PASS. No actual public provider or hardware tests.
+
 ### 2026-11-30 — MB-7 transport and native concurrency acceptance
 
 - [1f99dc9](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1f99dc90b77ce0ffb717bee37370f40e5aa536e1): extend restarted native VDR fixture to hold the scanner in a controlled FIFO-backed syscall and a tagged-release refresh at the local TLS peer while PCM advances, check catalog reads, cooperative cancellations and scanner recovery. CI pending, not a real NAS outage.

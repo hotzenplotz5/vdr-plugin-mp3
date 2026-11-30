@@ -351,7 +351,10 @@ Experimental online release covers (development, offline CI verified):
   standalone refresh fixture and native SVDRP runtime/cache commands.
   Native setup key navigation, confirmation and restart persistence passed
   CI on eefb5ba. Disabling also invalidates completed and in-flight
-  candidate snapshots; new cancellation regression pending. Active filesystem calls can still
+  candidate snapshots (native regression passed on 335cb41). Online
+  artwork conversion is now cancellable on opt-out, and unconsumed
+  online artwork completions are revoked; local conversion is unaffected.
+  The new converter regression awaits CI. Active filesystem calls can still
   delay cancellation/shutdown. No new OSD or audio-thread network calls.
   No real-provider verification yet. Real libcurl transport against a
   local TLS fixture passed for both providers on 3514796 (404/429/503,
@@ -372,9 +375,10 @@ Experimental online release covers (development, offline CI verified):
   without network access. Real provider traffic and physical hardware/skin
   acceptance remain unverified. The extended native manual-selection,
   setup and restart fixtures passed CI on eefb5ba; native removal passed
-  on 5646c5b. Native opt-out invalidation, changed-file selection,
-  cross-album cancellation and overlapping scan/playback/refresh
-  regressions await full native verification.
+  on 5646c5b, and native opt-out invalidation passed on 335cb41.
+  Changed-file selection, cross-album cancellation, overlapping
+  scan/playback/refresh and converter invalidation regressions
+  await full verification.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan
