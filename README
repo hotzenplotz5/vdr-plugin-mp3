@@ -755,9 +755,16 @@ first page. The native dispatcher delay fell from 999.840 to 9.748 ms.
 Physical skin/output latency remains unmeasured. The 10 ms response hint
 is VDR's own timed input wait, not direct event-driven wakeup.
 
-MP3-13 development status (not yet a user-visible feature):
-  The existing centered cover remains the default. Left-cover compositions
-  with reserved space for a native OSD are being prepared for Now Playing.
-  Dynamic metadata, view switching and local/optional online lyrics are not
-  available yet. No additional setting or dependency is required at this stage.
-  See ROADMAP.md for pending implementation and validation.
+MP3-13 experimental native Now Playing:
+  In MP3 setup, enable Modern Now Playing (ModernReplay=1, default off)
+  and choose Ambient Now Playing background (AmbientReplay=1 by default).
+  Use Images background (BackgrMode=2), then start a new catalog playback
+  session. The cover worker prepares a left-aligned still image and the
+  native replay OSD draws a right-hand metadata and progress panel.
+  Existing remote playback and seek keys remain assigned; OK toggles the
+  information OSD. If the panel area is unavailable, the old replay OSD
+  is used. Disable Modern Now Playing and start a new session to restore
+  the centered cover layout. Classic/non-catalog playback is unchanged.
+  This is experimental and not yet hardware-validated. Three-way view
+  switching, richer metadata, next track and lyrics remain pending.
+  See ROADMAP.md for implementation and verification status.

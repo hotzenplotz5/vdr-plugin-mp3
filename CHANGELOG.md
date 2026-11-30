@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — experimental native Now Playing
+
+- [693d0d8](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/693d0d86e613769ef02f29f87f802b206d3edbc2), [14fc5b4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/14fc5b438225cca769589dc0827415f0edcc5d06): optional native catalog replay panel and ambient setting; keep existing centered default, playback commands and background worker. Display current basic metadata, playback progress and modes, with legacy OSD fallback. German setup translations. New native panel build and runtime verification pending. Previous static artwork tests passed in catalog job 142078868340.
+
 ### 2026-11-30 — MP3-13 Now Playing foundation
 
 - [ffaa86c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ffaa86c4897c1aeb3d7a107efcc52cf26ce804b1): add optional left-aligned artwork composition in SD, HD and Full HD with ambient or plain background, shared layout coordinates and presentation-aware worker cache; add regression cases to existing artwork test. Centered replay and preview requests keep their previous defaults. No native OSD integration or user-visible setting yet; tests and hardware acceptance pending. Document MP3-13 phases and preserve open cover-quality work.
