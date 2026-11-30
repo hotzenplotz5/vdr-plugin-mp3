@@ -269,6 +269,47 @@ with log_path.open("w") as log:
             assert capture()[:2]==(output_counts[0]*4,first_hash),capture()
             print("NATIVE_PREFETCH_OPEN_STALL=PASS",flush=True)
 
+            # A short lifecycle soak, not an hours-long memory benchmark.
+            # Alternate complete single-track playback with explicit stop
+            # and subsequent replay, while querying the local catalog.
+            def proc_stats():
+                fields={}
+                for line in Path(f"/proc/{process.pid}/status").read_text().splitlines():
+                    if line.startswith(("VmRSS:","Threads:")):
+                        key,value=line.split(":",1)
+                        fields[key]=int(value.split()[0])
+                assert set(fields)=={"VmRSS","Threads"},fields
+                return fields
+            hashes=[]
+            for part in parts:
+                digest=14695981039346656037
+                for byte in part:
+                    digest=((digest^byte)*1099511628211)&((1<<64)-1)
+                hashes.append(digest)
+            before=proc_stats()
+            start_soak=time.monotonic()
+            for cycle in range(8):
+                index=cycle%2
+                track=(first,second)[index]
+                ok("PLUG mp3testoutput DELAY 5")
+                ok("PLUG mp3testoutput PCMCAPTURE 0")
+                submit(f"MP3CATPLAY 1 {track} 0","MP3CATPLAYRESULT",1)
+                wait(f"soak {cycle} PCM",lambda:capture()[0]>10000)
+                catalog_query()
+                if cycle%4==0:
+                    control(3)
+                    wait(f"soak {cycle} stop",lambda:state()[0]==0)
+                    wait(f"soak {cycle} inactive",lambda:command("PLUG mp3 CURR")[0]==550)
+                    assert 0<capture()[0]<=output_counts[index]*4,capture()
+                else:
+                    wait(f"soak {cycle} end",lambda:command("PLUG mp3 CURR")[0]==550,40)
+                    assert capture()[:2]==(output_counts[index]*4,hashes[index]),(cycle,capture())
+            after=proc_stats()
+            print(f"NATIVE_DECODER_LIFECYCLE_SOAK=PASS cycles=8 "
+                  f"rss_kib={before['VmRSS']}->{after['VmRSS']} "
+                  f"threads={before['Threads']}->{after['Threads']} "
+                  f"elapsed_ms={(time.monotonic()-start_soak)*1000:.1f}",flush=True)
+
             # Shutdown while a decoder read is outstanding. Hold beyond
             # the former three-second forced cancellation deadline. The
             # actual libsndfile read must return before resources are freed.

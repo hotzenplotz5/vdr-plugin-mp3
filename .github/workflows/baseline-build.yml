@@ -243,7 +243,7 @@ jobs:
           cc -shared -fPIC -Wall -Wextra -Werror tests/native-io-stall.c -ldl -lcurl -o "$RUNNER_TEMP/native-io-stall.so"
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-services" --mode services --io-stall-shim "$RUNNER_TEMP/native-io-stall.so" --cached-online-cover
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-enriched-services" --mode services --io-stall-shim "$RUNNER_TEMP/native-io-stall.so" --cached-online-cover --cached-enriched-cover
-          cc -shared -fPIC -Wall -Wextra -Werror tests/native-decoder-stall.c $(pkg-config --cflags --libs sndfile) -ldl -o "$RUNNER_TEMP/native-decoder-stall.so"
+          cc -shared -fPIC -Wall -Wextra -Werror -pthread tests/native-decoder-stall.c $(pkg-config --cflags --libs sndfile) -ldl -o "$RUNNER_TEMP/native-decoder-stall.so"
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-decoder-stall" --mode decoder-stall --decoder-stall-shim "$RUNNER_TEMP/native-decoder-stall.so"
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-disabled" --mode disabled
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-large-osd" --mode large-osd
