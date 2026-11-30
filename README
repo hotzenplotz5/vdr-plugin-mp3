@@ -325,8 +325,10 @@ Experimental online release covers (development, offline CI verified):
   (including a stale manual assignment after rescan). This does not remove
   embedded release IDs, local tags, music files, cover cache or shared
   release metadata. The observed assignment and current album evidence
-  must still match. The new removal and evidence-revalidation tests
-  are pending CI.
+  must still match. Native removal and evidence-revalidation tests passed
+  CI on 5646c5b. The newer native changed-file and cross-album fixtures
+  await CI. Closing the online menu does not cancel its worker; the yellow
+  action cancels the job for that track.
   Blue explicitly refreshes metadata for a known tagged or assigned
   release (LIBIDENTREFRESH <track-id>), never searches or changes an assignment.
   A failed refresh leaves stored metadata unchanged. Red reads the saved
@@ -351,7 +353,10 @@ Experimental online release covers (development, offline CI verified):
   CI on eefb5ba. Disabling also invalidates completed and in-flight
   candidate snapshots; new cancellation regression pending. Active filesystem calls can still
   delay cancellation/shutdown. No new OSD or audio-thread network calls.
-  No real-provider verification yet.
+  No real-provider verification yet. Real libcurl transport against a
+  local TLS fixture passed for both providers on 3514796 (404/429/503,
+  invalid responses, timeout, cancellation and shared backoff, positive
+  and negative cover cache reopening in a separate process).
 
   The cache keeps up to 512 entries and 64 MiB of image payload (SQLite
   metadata/free pages/journal may occupy extra disk space); positive TTL
@@ -366,8 +371,10 @@ Experimental online release covers (development, offline CI verified):
   remote artwork redistribution or source changes. Local playback works
   without network access. Real provider traffic and physical hardware/skin
   acceptance remain unverified. The extended native manual-selection,
-  setup and restart fixtures passed CI on eefb5ba; newer failure,
-  removal and invalidation regressions await verification.
+  setup and restart fixtures passed CI on eefb5ba; native removal passed
+  on 5646c5b. Native opt-out invalidation, changed-file selection,
+  cross-album cancellation and overlapping scan/playback/refresh
+  regressions await full native verification.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan

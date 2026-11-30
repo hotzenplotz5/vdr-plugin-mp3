@@ -4,6 +4,13 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MB-7 transport and native concurrency acceptance
+
+- [1f99dc9](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1f99dc90b77ce0ffb717bee37370f40e5aa536e1): extend restarted native VDR fixture to hold the scanner in a controlled FIFO-backed syscall and a tagged-release refresh at the local TLS peer while PCM advances, check catalog reads, cooperative cancellations and scanner recovery. CI pending, not a real NAS outage.
+- [6b7df8e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6b7df8e0f2bd52c3bb97fbec945a694101389c2b): native rejection of a candidate after changed source fingerprint, rescan, independent tagged album, close/reopen/album-switch and yellow cancel with held provider response, embedded MBID precedence without HTTP. CI pending.
+- [3514796](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3514796b11877c11a72fa98e78dc08c943eef3c6): actual libcurl HTTPS fixtures for MusicBrainz and CAA (404/429/503, invalid bodies, timeout, cancel, shared cooldown, positive/negative cover cache across processes). Test-only loopback routes and certificate, no external provider. Existing catalog job 141646647210 on run 46358047908 confirms all 16 scenarios, MUSIC_ONLINE_TLS_FAILURES and MUSIC_ONLINE_TLS_CACHE_RESTART PASS; full native matrix pending at observation.
+- Verified previous b0b1c07 and 5646c5b runs 46357131987 and 46357242905 completed 15/15; native job 141644095606 confirms NATIVE_ONLINE_ASSIGNMENT_REMOVE=PASS. The later invalidation revision remained 14/15 at observation, native job running.
+
 ### 2026-11-30 — MB-6/7 failure and assignment lifecycle
 
 - [9a7b5fc](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9a7b5fceac7701dd714c47fa10c00680375d6e9f): publish native identification state, result and revision coherently; online opt-out invalidates old candidates, requests cooperative cancellation and retains the worker slot until completion. Native held TLS response test checks disable/re-enable and preservation of the manual choice. CI pending.
