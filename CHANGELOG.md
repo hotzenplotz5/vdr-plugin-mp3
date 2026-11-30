@@ -4,6 +4,13 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MB-6/7 failure and assignment lifecycle
+
+- [9a7b5fc](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/9a7b5fceac7701dd714c47fa10c00680375d6e9f): publish native identification state, result and revision coherently; online opt-out invalidates old candidates, requests cooperative cancellation and retains the worker slot until completion. Native held TLS response test checks disable/re-enable and preservation of the manual choice. CI pending.
+- [5646c5b](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5646c5b8f68c16a328c358eea7e682e5e11a0a6e): native online album menu key 1 and confirmation remove only the observed saved assignment on a worker, requiring current local evidence and unchanged observed row. No embedded tag, cover cache, catalog or release metadata deletion. German translations and native decline/confirm fixture after restart. CI pending.
+- [b0b1c07](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b0b1c072deda93ce1b45c20f13feea99bb29e51e): revalidate indexed file evidence after provider I/O before persisting automatic matches or metadata refresh; add standalone stale-response/cancellation, locked/corrupt enrichment DB and missing disc/artist spelling/multiple-disc/deluxe matching tests. No relaxation of automatic matching. CI pending.
+- Verified previous acceptance baseline [eefb5ba](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/eefb5ba52151f3a7f417ba5631b7d2c9d4c0f675), run 46355581598, 15/15; preceding runs 46355213069 and 46355479891 also 15/15. Native actual logs confirm manual remote selection, corrected cover, setup, cache clear and process restart persistence; local TLS only, no physical hardware.
+
 ### 2026-11-30 — MB-6 native integration acceptance (development)
 
 - [b16c785](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b16c785b9d0041bf2c0ac686c76a34d1e5524b5c): test-only VDR OSD row/message observer, real confirmation refusal/acceptance, native setup toggle and cache maintenance with remote keys, and real VDR process restart to check saved opt-in and preserved manual assignment. CI pending; no production behavior or dependency change.

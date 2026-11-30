@@ -319,8 +319,14 @@ Experimental online release covers (development, offline CI verified):
   The menu shows status and available supplemental metadata separately
   from the local track details. Cached native menu interaction, standalone
   manual selection and metadata refresh passed offline CI on 664efb1.
-  Native ambiguous-edition review, correction and confirmation are now
-  covered by an extended local TLS fixture; its CI is pending.
+  Native ambiguous-edition review, correction, changed cover and confirmation
+  passed local TLS fixture CI on eefb5ba. After identifying a saved
+  assignment, press 1 and confirm to remove that local album assignment
+  (including a stale manual assignment after rescan). This does not remove
+  embedded release IDs, local tags, music files, cover cache or shared
+  release metadata. The observed assignment and current album evidence
+  must still match. The new removal and evidence-revalidation tests
+  are pending CI.
   Blue explicitly refreshes metadata for a known tagged or assigned
   release (LIBIDENTREFRESH <track-id>), never searches or changes an assignment.
   A failed refresh leaves stored metadata unchanged. Red reads the saved
@@ -341,8 +347,9 @@ Experimental online release covers (development, offline CI verified):
   the cache should remain empty; enabled requests may repopulate it. New
   runtime controls and refresh passed offline CI on 664efb1 using the
   standalone refresh fixture and native SVDRP runtime/cache commands.
-  Native setup key navigation, confirmation and restart persistence now
-  have additional tests awaiting CI. Active filesystem calls can still
+  Native setup key navigation, confirmation and restart persistence passed
+  CI on eefb5ba. Disabling also invalidates completed and in-flight
+  candidate snapshots; new cancellation regression pending. Active filesystem calls can still
   delay cancellation/shutdown. No new OSD or audio-thread network calls.
   No real-provider verification yet.
 
@@ -359,7 +366,8 @@ Experimental online release covers (development, offline CI verified):
   remote artwork redistribution or source changes. Local playback works
   without network access. Real provider traffic and physical hardware/skin
   acceptance remain unverified. The extended native manual-selection,
-  setup and restart fixtures have not yet completed CI.
+  setup and restart fixtures passed CI on eefb5ba; newer failure,
+  removal and invalidation regressions await verification.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan
