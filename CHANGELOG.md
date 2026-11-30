@@ -4,6 +4,13 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MP3-9/10 cooperative sndfile reader lifetime
+
+- [4639aa3](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4639aa3d0ca73068570e7dba71e882410b928222): eight-cycle native decoder lifecycle exercise, alternating tracks, explicit stop/replay, catalog queries, exact PCM on complete tracks, RSS/thread snapshots and elapsed time. Descriptive short soak only; CI pending. Link the preload test with pthread support explicitly.
+- [8a73e00](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8a73e005b14602a296a15ad515dc358bf66b2307): hold real libsndfile read across SIGTERM for 4.5 seconds and require its actual return marker before successful VDR exit. No bounded shutdown claim.
+- [4ea3013](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/4ea301383c8d157425fe5d2726dea6e0b96861fd): replace sndfile cThread forced cancellation with cooperative stop and join of the existing reader before freeing frame buffer/closing handle. Handle thread-start failure under decoder lock. No additional reader thread or new decoder algorithm. Blocked I/O can still delay shutdown; CI pending.
+- [af54351](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/af54351e26638411e97e10da598557ba5566a96c): resolve test interposer symbols through the already loaded libsndfile SONAME rather than relying on RTLD_NEXT visibility for VDR's local plugin dependencies. Runs 46379950526 and 46380126444 failed during initial scan, process exit 85 (symbol lookup), before new stall tests were reached; each 14/15. MB-7 documentation run 46379640198 (a709ed8) verified 15/15.
+
 ### 2026-11-30 — MP3-9/10 decoder lifecycle baseline
 
 - [502b23a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/502b23a2dc6a58def50696968c53d45d467d8eea): extend the existing native job with a test-only libsndfile preload holding one real read or next-track open at the API boundary in a FIFO. Check catalog query, pause/resume during held first read, sample-exact recovery, stop and queue replacement with held speculative open, and VDR shutdown after controlled release. Native CI pending; no production decoder change or new mandatory gate. Release before legacy cancellation deadline; not evidence of permanently blocked I/O safety.

@@ -491,11 +491,16 @@ and seek are dispatched to the player thread, with a bounded command queue
 that coalesces repeated seeks/play commands. When that queue is full, the
 oldest pending command is discarded. Device detach and plugin shutdown
 still require their decoder workers to exit; a blocked NAS or output-driver
-operation can delay these lifecycle operations. A native test-only
-libsndfile fixture now holds one read or next-track open in a FIFO, to
-characterize pause/resume, independent catalog queries, PCM recovery,
-speculation cancellation and shutdown after release. Results pending;
-it is not a real NAS outage or a bounded-shutdown guarantee.
+operation can delay these lifecycle operations. The sndfile reader now
+stops cooperatively and is joined before its PCM buffer or file handle
+is released, replacing the former forced thread cancellation after
+three seconds. A blocked read can delay stop/detach/shutdown until it
+returns. A native test-only libsndfile fixture holds a read or next-track
+open in a FIFO to test pause/resume, catalog queries, exact PCM recovery,
+speculation cancellation and shutdown after a read held beyond the old
+deadline. A short eight-cycle lifecycle regression records process RSS
+and thread count. Full results pending; not a real NAS outage or a
+bounded-shutdown guarantee.
 
 CI verified the VDR 2.6.0 and 2.8.4 plugin builds with and without TagLib,
 standalone C++ catalog/scanner/query/worker tests, and generated MP3, FLAC,
