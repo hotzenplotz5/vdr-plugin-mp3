@@ -798,3 +798,27 @@ msgstr "Titel, Interpret und Album"
 
 msgid "Title, album and audio details"
 msgstr "Titel, Album und Audiodaten"
+
+msgid "Setup.MP3$Playback"
+msgstr "Wiedergabe"
+
+msgid "Setup.MP3$Display"
+msgstr "Darstellung"
+
+msgid "Setup.MP3$Music library and navigation"
+msgstr "Musikbibliothek und Navigation"
+
+msgid "Setup.MP3$Online services"
+msgstr "Online-Dienste"
+
+msgid "Setup.MP3$Classic playback"
+msgstr "Klassische Wiedergabe"
+
+msgid "Setup.MP3$Advanced settings"
+msgstr "Erweiterte Einstellungen"
+
+msgid "Online lyrics require online music services"
+msgstr "Online-Songtexte benötigen aktivierte Online-Musikdienste"
+
+msgid "Online cover paths are not configured"
+msgstr "Online-Cover-Pfade sind nicht konfiguriert"

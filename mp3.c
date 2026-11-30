@@ -87,129 +87,146 @@ const char *i18n_name=0;
 
 // --- cMenuSetupMP3 --------------------------------------------------------
 
-class cMenuSetupMP3 : public cMenuSetupPage {
+// Native setup categories. Each child edits a private copy; OK applies the
+// category, Back discards it. Keep all existing setup.conf keys and values.
+enum class MP3SetupGroup { Playback, Display, Library, Lyrics, Online, Classic, Advanced };
+
+class cMenuSetupMP3Section : public cOsdMenu {
 private:
   cMP3Setup data;
-  //
+  MP3SetupGroup group;
+  std::function<void(const cMP3Setup&)> save;
   const char *cddb[3], *disp[2], *scan[3], *bgr[3];
   const char *aout[AUDIOOUTMODES], *classicInfoModes[3];
-  int classicInfoIndex;
-  int amode, amodes[AUDIOOUTMODES];
+  int classicInfoIndex=0, amode=0, amodes[AUDIOOUTMODES];
+#ifdef HAVE_MUSIC_LIBRARY
+  const char *replayViews[3], *gainModes[4];
+#endif
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-  bool onlineConfigured=false;
-  std::function<void()> applyOnline;
   std::function<bool()> clearCovers;
   std::function<mp3library::Worker::Snapshot()> coverStatus;
 #endif
-protected:
-  virtual void Store(void);
 public:
-  cMenuSetupMP3(
+  cMenuSetupMP3Section(MP3SetupGroup selected,const char *title,const cMP3Setup &initial,
+                     std::function<void(const cMP3Setup&)> apply
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-    bool configured,std::function<void()> apply,std::function<bool()> clear,
-    std::function<mp3library::Worker::Snapshot()> status
+                     ,bool onlineConfigured,std::function<bool()> clear,
+                     std::function<mp3library::Worker::Snapshot()> status
 #endif
-    );
-#ifdef HAVE_MUSIC_ONLINE_COVERS
-  virtual eOSState ProcessKey(eKeys Key);
-#endif
-  };
+                     );
+  eOSState ProcessKey(eKeys Key) override;
+};
 
-cMenuSetupMP3::cMenuSetupMP3(
+cMenuSetupMP3Section::cMenuSetupMP3Section(MP3SetupGroup selected,const char *title,
+                                        const cMP3Setup &initial,std::function<void(const cMP3Setup&)> apply
 #ifdef HAVE_MUSIC_ONLINE_COVERS
-    bool configured,std::function<void()> apply,std::function<bool()> clear,
-    std::function<mp3library::Worker::Snapshot()> status
+                                        ,bool onlineConfigured,std::function<bool()> clear,
+                                        std::function<mp3library::Worker::Snapshot()> status
 #endif
-    )
+                                        )
+:cOsdMenu(title,32),data(initial),group(selected),save(std::move(apply))
 {
-#ifdef HAVE_MUSIC_ONLINE_COVERS
-  onlineConfigured=configured;applyOnline=std::move(apply);
-  clearCovers=std::move(clear);coverStatus=std::move(status);
-#endif
-  static const char allowed[] = { "abcdefghijklmnopqrstuvwxyz0123456789-_" };
-  int numModes=0;
-  aout[numModes]=trVDR("DVB"); amodes[numModes]=AUDIOOUTMODE_DVB; numModes++;
-#ifdef WITH_OSS
-  aout[numModes]=tr("OSS"); amodes[numModes]=AUDIOOUTMODE_OSS; numModes++;
-#endif
-  data=MP3Setup;
-  amode=0;
-  for(int i=0; i<numModes; i++)
-    if(amodes[i]==data.AudioOutMode) { amode=i; break; }
-
-  SetSection(tr("MP3"));
-  Add(new cMenuEditStraItem(tr("Setup.MP3$Audio output mode"),     &amode,numModes,aout));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Audio mode"),            &data.AudioMode, tr("Round"), tr("Dither")));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Use 48kHz mode only"),   &data.Only48kHz));
-  disp[0]=tr("classic");
-  disp[1]=tr("via skin");
-  Add(new cMenuEditStraItem(tr("Setup.MP3$Classic replay renderer"), &data.ReplayDisplay, 2, disp));
-  classicInfoIndex=std::max(0,std::min(2,data.DisplayMode-1));
-  classicInfoModes[0]=tr("Title and artist");
-  classicInfoModes[1]=tr("Title, artist and album");
-  classicInfoModes[2]=tr("Title, album and audio details");
-  Add(new cMenuEditStraItem(tr("Setup.MP3$Classic info rotation"), &classicInfoIndex,3,classicInfoModes));
-  bgr[0]=tr("Black");
-  bgr[1]=tr("Live");
-  bgr[2]=tr("Images");
-  Add(new cMenuEditStraItem(tr("Setup.MP3$Background mode"),       &data.BackgrMode, 3, bgr));
+  SetMenuCategory(mcPluginSetup);
+  static const char allowed[]="abcdefghijklmnopqrstuvwxyz0123456789-_";
+  switch(group) {
+    case MP3SetupGroup::Playback:
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial loop mode"), &data.InitLoopMode));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial shuffle mode"), &data.InitShuffleMode));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Abort player at end of list"), &data.AbortAtEOL));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Enqueue to running playlist"), &data.EnqueueSongs));
 #ifdef HAVE_MUSIC_LIBRARY
-  static const char *coverModes[]={"SD (720x576)","HD (1280x720)","Full HD (1920x1080)"};
-  Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog cover resolution"), &data.CoverMode,3,coverModes));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Modern Now Playing"), &data.ModernReplay));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Ambient Now Playing background"), &data.AmbientReplay));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Enable lyrics"), &data.LyricsEnabled));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Prefer synchronized lyrics"), &data.PreferTimedLyrics));
-#ifdef HAVE_MUSIC_ONLINE_METADATA
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Online lyrics (LRCLIB)"), &data.OnlineLyrics));
+      gainModes[0]=tr("Legacy normalizer");gainModes[1]=tr("ReplayGain track");
+      gainModes[2]=tr("ReplayGain album");gainModes[3]=tr("disabled");
+      Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
 #endif
-  static const char *replayViews[]={tr("Now Playing"),tr("Lyrics"),tr("Cover only")};
-  Add(new cMenuEditStraItem(tr("Setup.MP3$Default replay view"),&data.DefaultReplayView,3,replayViews));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Remember replay view"),&data.RememberReplayView));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Show replay audio details"),&data.ReplayAudioInfo));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Show next track"),&data.ReplayNextTrack));
-  static const char *gainModes[]={tr("Legacy normalizer"),tr("ReplayGain track"),tr("ReplayGain album"),tr("disabled")};
-  Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
+      break;
+    case MP3SetupGroup::Display:
+#ifdef HAVE_MUSIC_LIBRARY
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Modern Now Playing"), &data.ModernReplay));
+#endif
+      bgr[0]=tr("Black");bgr[1]=tr("Live");bgr[2]=tr("Images");
+      Add(new cMenuEditStraItem(tr("Setup.MP3$Background mode"), &data.BackgrMode,3,bgr));
+#ifdef HAVE_MUSIC_LIBRARY
+      {
+        static const char *coverModes[]={"SD (720x576)","HD (1280x720)","Full HD (1920x1080)"};
+        Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog cover resolution"), &data.CoverMode,3,coverModes));
+      }
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Ambient Now Playing background"), &data.AmbientReplay));
+      replayViews[0]=tr("Now Playing");replayViews[1]=tr("Lyrics");replayViews[2]=tr("Cover only");
+      Add(new cMenuEditStraItem(tr("Setup.MP3$Default replay view"),&data.DefaultReplayView,3,replayViews));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Remember replay view"),&data.RememberReplayView));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Show replay audio details"),&data.ReplayAudioInfo));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Show next track"),&data.ReplayNextTrack));
+#endif
+      break;
+    case MP3SetupGroup::Library:
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Mainmenu mode"), &data.MenuMode,tr("Playlists"),tr("Browser")));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Keep selection menu"), &data.KeepSelect));
+      Add(new cMenuEditBoolItem(tr("Hide mainmenu entry"), &data.HideMainMenu));
+      break;
+    case MP3SetupGroup::Lyrics:
+#ifdef HAVE_MUSIC_LIBRARY
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Enable lyrics"), &data.LyricsEnabled));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Prefer synchronized lyrics"), &data.PreferTimedLyrics));
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Online lyrics (LRCLIB)"), &data.OnlineLyrics));
+      Add(new cOsdItem(tr("Online lyrics require online music services"),osUnknown,false));
+#endif
+#endif
+      break;
+    case MP3SetupGroup::Online:
 #ifdef HAVE_MUSIC_ONLINE_COVERS
 #ifdef HAVE_MUSIC_ONLINE_METADATA
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Online music services"), &data.OnlineEnabled));
-  if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Automatic missing cover download"), &data.AutoCoverDownload));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Online music services"), &data.OnlineEnabled));
+      if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Automatic missing cover download"), &data.AutoCoverDownload));
 #else
-  if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Online music services"), &data.OnlineEnabled));
+      if(onlineConfigured)Add(new cMenuEditBoolItem(tr("Setup.MP3$Online music services"), &data.OnlineEnabled));
 #endif
+      if(!onlineConfigured)Add(new cOsdItem(tr("Online cover paths are not configured"),osUnknown,false));
+      clearCovers=std::move(clear);coverStatus=std::move(status);
+      if(clearCovers)SetHelp(nullptr,nullptr,tr("Cache status"),tr("Clear cover cache"));
 #endif
+      break;
+    case MP3SetupGroup::Classic:
+      disp[0]=tr("classic");disp[1]=tr("via skin");
+      Add(new cMenuEditStraItem(tr("Setup.MP3$Classic replay renderer"), &data.ReplayDisplay,2,disp));
+      classicInfoIndex=std::max(0,std::min(2,data.DisplayMode-1));
+      classicInfoModes[0]=tr("Title and artist");
+      classicInfoModes[1]=tr("Title, artist and album");
+      classicInfoModes[2]=tr("Title, album and audio details");
+      Add(new cMenuEditStraItem(tr("Setup.MP3$Classic info rotation"), &classicInfoIndex,3,classicInfoModes));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Title/Artist order"), &data.TitleArtistOrder,tr("Normal"),tr("Reversed")));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Editor display mode"), &data.EditorMode,tr("Filenames"),tr("ID3 names")));
+      scan[0]=tr("disabled");scan[1]=tr("ID3 only");scan[2]=tr("ID3 & Level");
+      Add(new cMenuEditStraItem(tr("Setup.MP3$Background scan"), &data.BgrScan,3,scan));
+      break;
+    case MP3SetupGroup::Advanced: {
+      int numModes=0;
+      aout[numModes]=trVDR("DVB");amodes[numModes]=AUDIOOUTMODE_DVB;++numModes;
+#ifdef WITH_OSS
+      aout[numModes]=tr("OSS");amodes[numModes]=AUDIOOUTMODE_OSS;++numModes;
 #endif
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial loop mode"),     &data.InitLoopMode));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Initial shuffle mode"),  &data.InitShuffleMode));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Abort player at end of list"),&data.AbortAtEOL));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Enqueue to running playlist"),&data.EnqueueSongs));
-  scan[0]=tr("disabled");
-  scan[1]=tr("ID3 only");
-  scan[2]=tr("ID3 & Level");
-  Add(new cMenuEditStraItem(tr("Setup.MP3$Background scan"),       &data.BgrScan, 3, scan));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Editor display mode"),   &data.EditorMode, tr("Filenames"), tr("ID3 names")));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Mainmenu mode"),         &data.MenuMode, tr("Playlists"), tr("Browser")));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Keep selection menu"),   &data.KeepSelect));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Title/Artist order"),    &data.TitleArtistOrder, tr("Normal"), tr("Reversed")));
-  Add(new cMenuEditBoolItem(tr("Hide mainmenu entry"),             &data.HideMainMenu));
-  Add(new cMenuEditIntItem( tr("Setup.MP3$Normalizer level"),      &data.TargetLevel, 0, MAX_TARGET_LEVEL));
-  Add(new cMenuEditIntItem( tr("Setup.MP3$Limiter level"),         &data.LimiterLevel, MIN_LIMITER_LEVEL, 100));
-  Add(new cMenuEditBoolItem(tr("Setup.MP3$Use HTTP proxy"),        &data.UseProxy));
-  Add(new cMenuEditStrItem( tr("Setup.MP3$HTTP proxy host"),       data.ProxyHost,MAX_HOSTNAME,allowed));
-  Add(new cMenuEditIntItem( tr("Setup.MP3$HTTP proxy port"),       &data.ProxyPort,1,65535));
-  cddb[0]=tr("disabled");
-  cddb[1]=tr("local only");
-  cddb[2]=tr("local&remote");
-  Add(new cMenuEditStraItem(tr("Setup.MP3$CDDB for CD-Audio"),     &data.UseCddb,3,cddb));
-  Add(new cMenuEditStrItem( tr("Setup.MP3$CDDB server"),           data.CddbHost,MAX_HOSTNAME,allowed));
-  Add(new cMenuEditIntItem( tr("Setup.MP3$CDDB port"),             &data.CddbPort,1,65535));
-#ifdef HAVE_MUSIC_ONLINE_COVERS
-  if(clearCovers)SetHelp(0,0,tr("Cache status"),tr("Clear cover cache"));
-#endif
+      for(int i=0;i<numModes;++i)if(amodes[i]==data.AudioOutMode)amode=i;
+      Add(new cMenuEditStraItem(tr("Setup.MP3$Audio output mode"), &amode,numModes,aout));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Audio mode"), &data.AudioMode,tr("Round"),tr("Dither")));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Use 48kHz mode only"), &data.Only48kHz));
+      Add(new cMenuEditIntItem(tr("Setup.MP3$Normalizer level"), &data.TargetLevel,0,MAX_TARGET_LEVEL));
+      Add(new cMenuEditIntItem(tr("Setup.MP3$Limiter level"), &data.LimiterLevel,MIN_LIMITER_LEVEL,100));
+      Add(new cMenuEditBoolItem(tr("Setup.MP3$Use HTTP proxy"), &data.UseProxy));
+      Add(new cMenuEditStrItem(tr("Setup.MP3$HTTP proxy host"), data.ProxyHost,MAX_HOSTNAME,allowed));
+      Add(new cMenuEditIntItem(tr("Setup.MP3$HTTP proxy port"), &data.ProxyPort,1,65535));
+      cddb[0]=tr("disabled");cddb[1]=tr("local only");cddb[2]=tr("local&remote");
+      Add(new cMenuEditStraItem(tr("Setup.MP3$CDDB for CD-Audio"), &data.UseCddb,3,cddb));
+      Add(new cMenuEditStrItem(tr("Setup.MP3$CDDB server"), data.CddbHost,MAX_HOSTNAME,allowed));
+      Add(new cMenuEditIntItem(tr("Setup.MP3$CDDB port"), &data.CddbPort,1,65535));
+      break;
+    }
+  }
 }
-#ifdef HAVE_MUSIC_ONLINE_COVERS
-eOSState cMenuSetupMP3::ProcessKey(eKeys Key)
+
+eOSState cMenuSetupMP3Section::ProcessKey(eKeys Key)
 {
+#ifdef HAVE_MUSIC_ONLINE_COVERS
   if(clearCovers&&Key==kBlue){
     if(Interface->Confirm(tr("Clear downloaded online covers?")))
       SetStatus(clearCovers()?tr("Cover cache clear started"):tr("Cover cache clear not started"));
@@ -227,15 +244,89 @@ eOSState cMenuSetupMP3::ProcessKey(eKeys Key)
     }
     return osContinue;
   }
-  return cMenuSetupPage::ProcessKey(Key);
-}
 #endif
+  const auto state=cOsdMenu::ProcessKey(Key);
+  if(state==osUnknown && Key==kOk) {
+    if(group==MP3SetupGroup::Advanced)data.AudioOutMode=amodes[amode];
+    if(group==MP3SetupGroup::Classic)data.DisplayMode=classicInfoIndex+1;
+    save(data);
+    return osBack;
+  }
+  return state;
+}
+
+class cMenuSetupMP3 : public cMenuSetupPage {
+private:
+  cMP3Setup data;
+  std::vector<MP3SetupGroup> groups;
+  std::vector<const char*> names;
+  void Group(MP3SetupGroup group,const char *name) {
+    groups.push_back(group);names.push_back(name);
+    Add(new cOsdItem(cString::sprintf("%s ...",name)));
+  }
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  bool onlineConfigured=false;
+  std::function<void()> applyOnline;
+  std::function<bool()> clearCovers;
+  std::function<mp3library::Worker::Snapshot()> coverStatus;
+#endif
+protected:
+  void Store(void) override;
+public:
+  cMenuSetupMP3(
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    bool configured,std::function<void()> apply,std::function<bool()> clear,
+    std::function<mp3library::Worker::Snapshot()> status
+#endif
+    );
+  eOSState ProcessKey(eKeys Key) override;
+};
+
+cMenuSetupMP3::cMenuSetupMP3(
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    bool configured,std::function<void()> apply,std::function<bool()> clear,
+    std::function<mp3library::Worker::Snapshot()> status
+#endif
+    )
+{
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  onlineConfigured=configured;applyOnline=std::move(apply);
+  clearCovers=std::move(clear);coverStatus=std::move(status);
+#endif
+  data=MP3Setup;
+  SetSection(tr("MP3"));
+  Group(MP3SetupGroup::Playback,tr("Setup.MP3$Playback"));
+  Group(MP3SetupGroup::Display,tr("Setup.MP3$Display"));
+  Group(MP3SetupGroup::Library,tr("Setup.MP3$Music library and navigation"));
+#ifdef HAVE_MUSIC_LIBRARY
+  Group(MP3SetupGroup::Lyrics,tr("Lyrics"));
+#endif
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  Group(MP3SetupGroup::Online,tr("Setup.MP3$Online services"));
+#endif
+  Group(MP3SetupGroup::Classic,tr("Setup.MP3$Classic playback"));
+  Group(MP3SetupGroup::Advanced,tr("Setup.MP3$Advanced settings"));
+}
+
+eOSState cMenuSetupMP3::ProcessKey(eKeys Key)
+{
+  if(HasSubMenu())return cOsdMenu::ProcessKey(Key);
+  const auto state=cOsdMenu::ProcessKey(Key);
+  const auto row=Current();
+  if(state==osUnknown && Key==kOk && row>=0 && static_cast<size_t>(row)<groups.size()) {
+    return AddSubMenu(new cMenuSetupMP3Section(groups[row],names[row],MP3Setup,
+        [this](const cMP3Setup &updated){data=updated;Store();}
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+        ,onlineConfigured,clearCovers,coverStatus
+#endif
+        ));
+  }
+  return state;
+}
 
 void cMenuSetupMP3::Store(void)
 {
-  data.AudioOutMode=amodes[amode];
-  data.DisplayMode=classicInfoIndex+1;
-
+  // A child only invokes Store after an explicit OK.
   MP3Setup=data;
   SetupStore("InitLoopMode",     MP3Setup.InitLoopMode   );
   SetupStore("InitShuffleMode",  MP3Setup.InitShuffleMode);
