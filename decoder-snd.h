@@ -30,6 +30,7 @@
 #include <time.h>
 #include <mad.h>
 #include <sndfile.h>
+#include <thread>
 
 #include <vdr/thread.h>
 
@@ -77,7 +78,7 @@ public:
 
 // ----------------------------------------------------------------
 
-class cSndDecoder : public cDecoder, public cThread {
+class cSndDecoder : public cDecoder {
 private:
   cSndFile file;
   cSndInfo info;
@@ -87,6 +88,7 @@ private:
   //
   cMutex buffMutex;
   cCondVar fgCond, bgCond;
+  std::thread reader;
   bool run, ready, reading;
   int *framebuff, deferedN, softCount;
   //
@@ -94,8 +96,7 @@ private:
   bool Clean(void);
   bool GetInfo(bool keepOpen);
   struct Decode *Done(eDecodeStatus status);
-protected:
-  virtual void Action(void);
+  void Action(void);
 public:
   cSndDecoder(const char *Filename);
   ~cSndDecoder();

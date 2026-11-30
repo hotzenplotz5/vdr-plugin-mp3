@@ -38,6 +38,9 @@
 #include <math.h>
 #include <limits.h>
 
+#include <thread>
+#include <exception>
+
 #include "common.h"
 #include "setup-mp3.h"
 #include "decoder-snd.h"
@@ -154,7 +157,10 @@ bool cSndDecoder::Clean(void)
   buffMutex.Lock();
   run=false; bgCond.Broadcast();
   buffMutex.Unlock();
-  cThread::Cancel(3);
+  // The read owns both the libsndfile handle and frame buffer until
+  // it returns. Never force-cancel or free these while it is in flight.
+  // A blocked filesystem may delay Stop; this is not a timeout guarantee.
+  if(reader.joinable()) reader.join();
 
   buffMutex.Lock();
   reading=false;
@@ -187,15 +193,20 @@ bool cSndDecoder::Start(void)
              file.sfi.samplerate,(long long)file.sfi.frames,file.sfi.channels,file.sfi.format,file.sfi.seekable))
     if(file.sfi.channels<=2) {
       ready=false; run=true; softCount=0;
-      cThread::Start();
-      cDecoder::Unlock();
-      return true;
+      try {
+        reader=std::thread(&cSndDecoder::Action,this);
+        cDecoder::Unlock();
+        return true;
+      } catch(const std::exception &e) {
+        esyslog("ERROR: cannot start sndfile reader: %s",e.what());
+      }
       }
     else esyslog("ERROR: cannot play sound file %s: more than 2 channels",filename);
     }
   esyslog("ERROR: sndfile decoder start failed for %s",filename);
+  Clean();
   cDecoder::Unlock();
-  return Clean();
+  return false;
 }
 
 bool cSndDecoder::Stop(void)
