@@ -822,3 +822,12 @@ msgstr "Online-Songtexte benötigen aktivierte Online-Musikdienste"
 
 msgid "Online cover paths are not configured"
 msgstr "Online-Cover-Pfade sind nicht konfiguriert"
+
+msgid "INFO: Change view"
+msgstr "INFO: Ansicht wechseln"
+
+msgid "Synchronized"
+msgstr "Synchronisiert"
+
+msgid "Unsynchronized"
+msgstr "Nicht synchronisiert"

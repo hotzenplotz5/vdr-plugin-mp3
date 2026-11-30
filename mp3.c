@@ -450,6 +450,11 @@ private:
   bool UseSkin(void) const { return !modern && MP3Setup.ReplayDisplay; }
 #ifdef HAVE_MUSIC_LIBRARY
   bool lyricsView=false, lastLyricsPending=false;
+  cFont *modernActive=nullptr;
+  cOsd *coverHint=nullptr;
+  cTimeMs coverHintTime;
+  void ShowCoverHint(void);
+  void HideCoverHint(void);
   int replayView=0; // 0=Now Playing, 1=lyrics, 2=centered cover
   int lyricScroll=0, lyricRow=0, lastCue=-2, lastLyricRow=-1;
   std::uint64_t lastLyricsId=0;
@@ -604,6 +609,9 @@ cOsdObject *cMP3Control::GetInfo(void)
 
 void cMP3Control::ShowTimed(int Seconds)
 {
+#ifdef HAVE_MUSIC_LIBRARY
+  HideCoverHint();
+#endif
   if(!visible) {
     ShowProgress(true);
     timeoutShow=(Seconds>0) ? time(0)+Seconds : 0;
@@ -612,6 +620,9 @@ void cMP3Control::ShowTimed(int Seconds)
 
 void cMP3Control::Hide(void)
 {
+#ifdef HAVE_MUSIC_LIBRARY
+  HideCoverHint();
+#endif
   HideStatus();
   timeoutShow=0;
   if(visible) {
@@ -620,6 +631,7 @@ void cMP3Control::Hide(void)
     delete modernTitle; modernTitle=nullptr;
     delete modernBody; modernBody=nullptr;
 #ifdef HAVE_MUSIC_LIBRARY
+    delete modernActive;modernActive=nullptr;
     if(lyricsView && player) player->LyricsVisible(false);
     lyricsView=false;lastLyrics.reset();lastLyricsId=0;lastCue=-2;lyricScroll=0;lyricRow=0;lastLyricRow=-1;
 #endif
@@ -744,8 +756,51 @@ bool cMP3Control::OpenModern(void)
   // With true color the dimmed video itself is the background, no solid
   // panel obscures it. On indexed devices use a stable neutral palette.
   modernBg=osd->IsTrueColor()?clrTransparent:clrBlack;
+  modernActive=cFont::CreateFont("Sans Serif:Bold",type.body);
+  if(!modernActive || modernActive->Width("M")<=0 || modernActive->Height()>fh) {
+    delete modernActive;modernActive=nullptr;
+  }
   osd->DrawRectangle(0,0,bw-1,bh-1,modernBg);
   return true;
+}
+
+void cMP3Control::HideCoverHint(void)
+{
+  if(coverHint){delete coverHint;coverHint=nullptr;}
+}
+
+void cMP3Control::ShowCoverHint(void)
+{
+  HideCoverHint();
+  if(visible || Skins.IsOpen())return;
+  int width=0,height=0;double aspect=1.0;
+  cDevice::PrimaryDevice()->GetOsdSize(width,height,aspect);
+  if(width<320 || height<240)return;
+  // A small, separate OSD below the centered cover; never burn the hint
+  // into the still picture or hold the playback/decoder thread.
+  const int left=std::max(Setup.OSDLeft,width/10);
+  const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*9/10);
+  const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*97/100);
+  const int w=(right-left)&~7;
+  std::unique_ptr<cFont> face(cFont::CreateFont("Sans Serif:Regular",std::max(12,height/38)));
+  const int h=face?face->Height()+8:0;
+  if(w<160 || h<8 || bottom-h<height*86/100)return;
+  coverHint=cOsdProvider::NewOsd(left,bottom-h);
+  if(!coverHint)return;
+  bool accepted=false;
+  for(const int depth:{32,8,4}) {
+    tArea area={0,0,w-1,h-1,depth};
+    if(coverHint->CanHandleAreas(&area,1)==oeOk && coverHint->SetAreas(&area,1)==oeOk) {
+      accepted=true;break;
+    }
+  }
+  if(!accepted){HideCoverHint();return;}
+  const auto label=mp3library::FitReplayText(tr("INFO: Change view"),w-16,
+    [&](const std::string &part){return face->Width(part.c_str());});
+  coverHint->DrawRectangle(0,0,w-1,h-1,coverHint->IsTrueColor()?clrTransparent:clrBlack);
+  coverHint->DrawText(8,0,label.c_str(),clrWhite,clrTransparent,face.get(),w-16,h,taCenter);
+  coverHint->Flush();
+  coverHintTime.Set(5000);
 }
 
 void cMP3Control::CycleReplayView(void)
@@ -761,6 +816,7 @@ void cMP3Control::CycleReplayView(void)
   if(replayView==2 || previous==2 || !modern) {
     Hide();
     if(replayView!=2) ShowTimed();
+    else ShowCoverHint();
   } else {
     lyricsView=replayView==1;lyricScroll=0;lyricRow=0;lastLyricRow=-1;lastCue=-2;lastLyrics.reset();lastLyricsId=0;
     player->LyricsVisible(lyricsView,MP3Setup.PreferTimedLyrics!=0);
@@ -771,7 +827,10 @@ void cMP3Control::CycleReplayView(void)
 
 std::vector<std::string> cMP3Control::WrappedLyrics(const std::string &line) const
 {
-  return mp3lyrics::Wrap(line,bw-2*modernMargin,[&](const std::string &part){return modernBody->Width(part.c_str());});
+  return mp3lyrics::Wrap(line,bw-2*modernMargin,[&](const std::string &part){
+    const int normal=modernBody->Width(part.c_str());
+    return modernActive?std::max(normal,modernActive->Width(part.c_str())):normal;
+  });
 }
 
 void cMP3Control::ScrollLyrics(int direction)
@@ -804,11 +863,16 @@ bool cMP3Control::DrawLyrics(bool changed)
   const int top=5*fh,bottom=bh-2*fh-fh/3-1;
   const int lines=(bottom-top+1)/fh;
   if(lines<1)return false;
-  const tColor bg=modernBg,muted=0xFFC1C8CE;
+  const tColor bg=modernBg,muted=0xFFB2B7BE,accent=0xFF75E6BD;
   osd->DrawRectangle(0,top-fh,bw-1,bottom,bg);
   const char *source=result && result->origin==mp3lyrics::Origin::Online? "LRCLIB":
     result && result->origin!=mp3lyrics::Origin::None?tr("Local lyrics"):tr("Lyrics");
-  osd->DrawText(modernMargin,top-fh,source,muted,clrTransparent,modernBody,bw-2*modernMargin,fh);
+  std::string label=source;
+  if(kind==mp3lyrics::Kind::Timed)label+="  /  "+std::string(tr("Synchronized"));
+  if(kind==mp3lyrics::Kind::Plain)label+="  /  "+std::string(tr("Unsynchronized"));
+  const auto fitted=mp3library::FitReplayText(label,bw-2*modernMargin,
+    [&](const std::string &part){return modernBody->Width(part.c_str());});
+  osd->DrawText(modernMargin,top-fh,fitted.c_str(),muted,clrTransparent,modernBody,bw-2*modernMargin,fh);
   if(kind!=mp3lyrics::Kind::Timed && kind!=mp3lyrics::Kind::Plain) {
     const char *message=pending?tr("Loading lyrics..."):kind==mp3lyrics::Kind::Instrumental?
       tr("Instrumental"):result && result->online==mp3lyrics::OnlineOutcome::Unavailable?
@@ -821,9 +885,10 @@ bool cMP3Control::DrawLyrics(bool changed)
   int row=0;
   auto draw=[&](const std::string &text,bool active) {
     const int y=top+row*fh;
-    if(active)osd->DrawRectangle(0,y+fh/5,std::max(1,modernMargin/6),y+4*fh/5,0xFF75E6BD);
-    osd->DrawText(modernMargin,y,text.c_str(),active?clrWhite:muted,clrTransparent,
-                  modernBody,bw-2*modernMargin,fh);
+    if(active)osd->DrawRectangle(0,y+fh/5,std::max(2,modernMargin/4),y+4*fh/5,accent);
+    const cFont *face=active && modernActive?modernActive:modernBody;
+    const tColor color=active?accent:kind==mp3lyrics::Kind::Timed?0xFF858D96:clrWhite;
+    osd->DrawText(modernMargin,y,text.c_str(),color,clrTransparent,face,bw-2*modernMargin,fh);
     ++row;
   };
   const bool timed=kind==mp3lyrics::Kind::Timed;
@@ -898,8 +963,18 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
   const bool flags=!lastMode || mode.Loop!=lastMode->Loop || mode.Shuffle!=lastMode->Shuffle || play!=lastPlaying;
   if(!statusActive && !jumpactive && !selecting && (changed || flags)) {
     osd->DrawRectangle(0,bh-2*fh,bw-1,bh-fh-1,bg);
-    text(bh-2*fh,*cString::sprintf("%s   %d/%d%s%s",play?tr("Playing"):tr("Paused"),
-      mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":""),muted,body,fh);
+    const std::string hint=tr("INFO: Change view");
+    const int hintWidth=body->Width(hint.c_str());
+    const int available=content-hintWidth-margin;
+    const std::string state=*cString::sprintf("%s   %d/%d%s%s",play?tr("Playing"):tr("Paused"),
+      mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":"");
+    if(available>=body->Width("00/00")) {
+      const auto fit=mp3library::FitReplayText(state,available,[&](const std::string &s){return body->Width(s.c_str());});
+      osd->DrawText(margin,bh-2*fh,fit.c_str(),muted,clrTransparent,body,available,fh);
+      osd->DrawText(bw-margin-hintWidth,bh-2*fh,hint.c_str(),muted,clrTransparent,body,hintWidth,fh);
+    } else {
+      text(bh-2*fh,hint,muted,body,fh,taRight);
+    }
   }
   if(changed || index!=lastIndex || total!=lastTotal) {
     const int barY=bh-2*fh-fh/3,barH=std::max(2,fh/10);
@@ -1207,9 +1282,12 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
 
   if(timeoutShow && time(0)>timeoutShow) Hide();
 #ifdef HAVE_MUSIC_LIBRARY
+  if(coverHint && (coverHintTime.TimedOut() || !player->ModernArtwork() || Key!=kNone))
+    HideCoverHint();
   if(modern && !player->ModernArtwork()) Hide();
   if(!shown && player->ModernArtwork() && !visible && !Skins.IsOpen()) {
     if(replayView!=2) ShowTimed();
+    else ShowCoverHint();
     shown=replayView==2 || visible;
   }
 #endif
