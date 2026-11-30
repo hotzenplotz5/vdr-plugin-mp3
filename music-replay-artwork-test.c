@@ -26,6 +26,8 @@ static std::vector<unsigned char> Payload(const std::vector<unsigned char> &pes)
 int main(int argc,char **argv) {
   using namespace mp3library;
   assert(argc==2);
+  assert(ReplayFileFormat("track.FlAc")=="FLAC" && ReplayFileFormat("song.opus")=="OPUS");
+  assert(ReplayFileFormat("noextension").empty() && ReplayFileFormat("file.unknown").empty());
   assert(InitialReplayView(1,false,2,true)==1);
   assert(InitialReplayView(1,true,-1,true)==1);
   assert(InitialReplayView(1,true,2,true)==2);

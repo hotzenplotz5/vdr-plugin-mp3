@@ -56,6 +56,10 @@ class cMP3PlayInfo {
 public:
   char Title[64], Artist[64], Album[64], SMode[32], Filename[256];
   int Year, SampleFreq, Bitrate, MaxBitrate;
+#ifdef HAVE_MUSIC_LIBRARY
+  char Genre[128], FileFormat[16], NextTitle[128], NextArtist[128];
+  int Disc, TrackNumber, Channels;
+#endif
   int Num, MaxNum;
   // not in hash
   bool Loop, Shuffle;
@@ -78,6 +82,7 @@ private:
 #ifdef HAVE_MUSIC_LIBRARY
   std::unique_ptr<mp3library::PrefetchWorker<cSong>> prefetch;
   void PrefetchNext(void); // listMutex held
+  cSong *nextDisplay=nullptr; // queue-owned, listMutex held; refreshed on queue change
 #endif
   //
   cShuffle *shuffle;
@@ -108,7 +113,7 @@ public:
   void ToggleLoop(void);
   void SetLoop(bool enabled);
   void SetShuffle(bool enabled);
-  bool Info(int num, cMP3PlayInfo *info);
+  bool Info(int num, cMP3PlayInfo *info,bool modernDetails=false);
   void Halt(bool notify=true);
   // Player interface (to be called from player thread only!)
   cSong *Current(bool &prepared);

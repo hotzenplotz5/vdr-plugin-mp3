@@ -53,6 +53,8 @@ private:
   std::int64_t catalogTrackId=0;
 #ifdef HAVE_MUSIC_LIBRARY
   mp3library::ReplayGain replayGain;
+  std::string catalogTitle,catalogArtist,catalogAlbum,catalogGenre;
+  int catalogDisc=0,catalogNumber=0,catalogYear=0;
 #endif
   cDecoder *decoder;
   cMutex decLock;
@@ -89,6 +91,19 @@ public:
 #ifdef HAVE_MUSIC_LIBRARY
   // Set before queue publication; immutable on all playback/scan clones.
   void SetReplayGain(const mp3library::ReplayGain &gain) { replayGain=gain; }
+  // Copied from the already-resolved catalog row before queue publication.
+  void SetCatalogDisplay(const std::string &title,const std::string &artist,
+      const std::string &album,const std::string &genre,int disc,int number,int year) {
+    catalogTitle=title;catalogArtist=artist;catalogAlbum=album;catalogGenre=genre;
+    catalogDisc=disc;catalogNumber=number;catalogYear=year;
+  }
+  const std::string &CatalogTitle() const {return catalogTitle;}
+  const std::string &CatalogArtist() const {return catalogArtist;}
+  const std::string &CatalogAlbum() const {return catalogAlbum;}
+  const std::string &CatalogGenre() const {return catalogGenre;}
+  int CatalogDisc() const {return catalogDisc;}
+  int CatalogNumber() const {return catalogNumber;}
+  int CatalogYear() const {return catalogYear;}
   bool IsCatalogTrack() const { return localOnly; }
   const mp3library::ReplayGain &ReplayGainTags() const { return replayGain; }
 #endif

@@ -39,6 +39,7 @@
 #include "music-replay-artwork.h"
 #include "music-prefetch.h"
 #include "music-lyrics-worker.h"
+#include "music-replay-view.h"
 static mp3library::ReplayArtworkWorker replayArtwork;
 static mp3lyrics::Session replayLyrics;
 void StopReplayArtwork(void) { replayArtwork.Stop(); replayLyrics.Stop(); }
@@ -890,6 +891,19 @@ void cPlayManager::Throttle(bool thr)
 
 void cPlayManager::QueueChanged(void)
 {
+#ifdef HAVE_MUSIC_LIBRARY
+  nextDisplay=nullptr;
+  if(curr && !eol) {
+    if(shuffleMode) {
+      const int index=shuffle->Next(currIndex);
+      if(index>=0)nextDisplay=list.Get(index);
+      // A shuffled loop wrap is deliberately unknown until reshuffling.
+    } else {
+      nextDisplay=list.cList<cSong>::Next(curr);
+      if(!nextDisplay && loopMode)nextDisplay=list.First();
+    }
+  }
+#endif
   mp3audio::playbackEvents.Queue(eventQueueRevision,currIndex+1,maxIndex+1,loopMode,shuffleMode);
 }
 
@@ -932,7 +946,7 @@ void cPlayManager::ToggleLoop(void)
   QueueChanged();
 }
 
-bool cPlayManager::Info(int num, cMP3PlayInfo *pi)
+bool cPlayManager::Info(int num, cMP3PlayInfo *pi,bool modernDetails)
 {
   cMutexLock guard(&listMutex);
   cSong *s;
@@ -945,8 +959,24 @@ bool cPlayManager::Info(int num, cMP3PlayInfo *pi)
   pi->Loop=loopMode;
   pi->Shuffle=shuffleMode;
   bool res=false;
+  (void)modernDetails;
   if(s) {
     strn0cpy(pi->Title,s->Name(),sizeof(pi->Title));
+#ifdef HAVE_MUSIC_LIBRARY
+    if(modernDetails && s->IsCatalogTrack()) {
+      if(!s->CatalogTitle().empty())strn0cpy(pi->Title,s->CatalogTitle().c_str(),sizeof(pi->Title));
+      strn0cpy(pi->Artist,s->CatalogArtist().c_str(),sizeof(pi->Artist));
+      strn0cpy(pi->Album,s->CatalogAlbum().c_str(),sizeof(pi->Album));
+      strn0cpy(pi->Genre,s->CatalogGenre().c_str(),sizeof(pi->Genre));
+      pi->Disc=s->CatalogDisc();pi->TrackNumber=s->CatalogNumber();pi->Year=s->CatalogYear();
+      strn0cpy(pi->FileFormat,mp3library::ReplayFileFormat(s->Name()).c_str(),sizeof(pi->FileFormat));
+      if(num<0 && !eol && nextDisplay) {
+        const auto &title=nextDisplay->CatalogTitle();
+        strn0cpy(pi->NextTitle,title.empty()?nextDisplay->Name():title.c_str(),sizeof(pi->NextTitle));
+        strn0cpy(pi->NextArtist,nextDisplay->CatalogArtist().c_str(),sizeof(pi->NextArtist));
+      }
+    }
+#endif
     strn0cpy(pi->Filename,s->FullPath(),sizeof(pi->Filename));
     cSongInfo snapshot;
     if((s==playEntry && play && play->CopyDisplayInfo(snapshot)) || s->CopyDisplayInfo(snapshot)) {
@@ -958,7 +988,10 @@ bool cPlayManager::Info(int num, cMP3PlayInfo *pi)
       if(si->Album)  strn0cpy(pi->Album,si->Album,sizeof(pi->Album));
       if(si->ChMode>=0 && si->ChMode<4)
         strn0cpy(pi->SMode,modestr[si->ChMode],sizeof(pi->SMode));
-      pi->Year=si->Year;
+      if(!modernDetails || si->Year>0) pi->Year=si->Year;
+#ifdef HAVE_MUSIC_LIBRARY
+      if(modernDetails) pi->Channels=si->Channels;
+#endif
       pi->SampleFreq=si->SampleFreq;
       pi->Bitrate=si->Bitrate;
       pi->MaxBitrate=si->MaxBitrate;
@@ -1020,6 +1053,9 @@ void cPlayManager::Halt(bool notify)
 {
   cMutexLock guard(&listMutex);
   curr=0; currIndex=-1;
+#ifdef HAVE_MUSIC_LIBRARY
+  nextDisplay=nullptr;
+#endif
   playNew=true; eol=false;
 #ifdef HAVE_MUSIC_LIBRARY
   prefetch->Cancel();

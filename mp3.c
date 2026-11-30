@@ -158,6 +158,8 @@ cMenuSetupMP3::cMenuSetupMP3(
   static const char *replayViews[]={tr("Now Playing"),tr("Lyrics"),tr("Cover only")};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Default replay view"),&data.DefaultReplayView,3,replayViews));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Remember replay view"),&data.RememberReplayView));
+  Add(new cMenuEditBoolItem(tr("Setup.MP3$Show replay audio details"),&data.ReplayAudioInfo));
+  Add(new cMenuEditBoolItem(tr("Setup.MP3$Show next track"),&data.ReplayNextTrack));
   static const char *gainModes[]={tr("Legacy normalizer"),tr("ReplayGain track"),tr("ReplayGain album"),tr("disabled")};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
 #ifdef HAVE_MUSIC_ONLINE_COVERS
@@ -241,6 +243,8 @@ void cMenuSetupMP3::Store(void)
   SetupStore("DefaultReplayView", MP3Setup.DefaultReplayView);
   SetupStore("RememberReplayView", MP3Setup.RememberReplayView);
   SetupStore("LastReplayView", MP3Setup.LastReplayView);
+  SetupStore("ReplayAudioInfo", MP3Setup.ReplayAudioInfo);
+  SetupStore("ReplayNextTrack", MP3Setup.ReplayNextTrack);
   SetupStore("ReplayGainMode",   MP3Setup.ReplayGainMode );
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   SetupStore("OnlineEnabled", MP3Setup.OnlineEnabled);
@@ -583,7 +587,7 @@ bool cMP3Control::OpenModern(void)
   fw=font->Width(' ')*2;
   fh=font->Height();
   bw=(right-left)&~7; bh=bottom-y;
-  if(fw<=0 || fh<=0 || bw<24*fw || bh<10*fh) return false;
+  if(fw<=0 || fh<=0 || bw<24*fw || bh<11*fh) return false;
   bwc=bw/fw+1; rows=0;
   osd=cOsdProvider::NewOsd(left,y);
   if(!osd) return false;
@@ -662,12 +666,30 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
     osd->DrawText(margin,fh/2,mode.Artist,muted,bg,font,content,fh);
     osd->DrawText(margin,2*fh,mode.Title,clrWhite,bg,titleFont,content,titleFont->Height());
     if(!lyricsView) {
-    osd->DrawText(margin,4*fh,mode.Album,clrWhite,bg,font,content,fh);
-    if(mode.Year>0)
-      osd->DrawText(margin,5*fh,cString::sprintf("%d",mode.Year),muted,bg,font,content,fh);
-    if(mode.SampleFreq>0 && mode.Bitrate>0)
-      osd->DrawText(margin,6*fh,cString::sprintf("%.1f kHz  /  %d kbps",mode.SampleFreq/1000.0,mode.Bitrate/1000),
-                    muted,bg,font,content,fh);
+      osd->DrawText(margin,4*fh,mode.Album,clrWhite,bg,font,content,fh);
+      std::string detail;
+      auto add=[&](const std::string &part) {
+        if(part.empty())return;
+        if(!detail.empty())detail+="  /  ";
+        detail+=part;
+      };
+      if(mode.Year>0)add(std::to_string(mode.Year));
+      add(mode.Genre);
+      if(mode.Disc>0)add(std::string(tr("Disc"))+" "+std::to_string(mode.Disc));
+      if(mode.TrackNumber>0)add(std::string(tr("Track"))+" "+std::to_string(mode.TrackNumber));
+      osd->DrawText(margin,5*fh,detail.c_str(),muted,bg,font,content,fh);
+      detail.clear();
+      if(MP3Setup.ReplayAudioInfo) {
+        add(mode.FileFormat);
+        if(mode.SampleFreq>0)add(*cString::sprintf("%.1f kHz",mode.SampleFreq/1000.0));
+        if(mode.Bitrate>0)add(*cString::sprintf("%d kbps",mode.Bitrate/1000));
+        if(mode.Channels>0)add(*cString::sprintf("%d %s",mode.Channels,tr("Channels")));
+        osd->DrawText(margin,6*fh,detail.c_str(),muted,bg,font,content,fh);
+      }
+      if(MP3Setup.ReplayNextTrack && mode.NextTitle[0]) {
+        const cString next=TitleArtist(mode.NextTitle,mode.NextArtist);
+        osd->DrawText(margin,7*fh,cString::sprintf("%s: %s",tr("Next track"),*next),muted,bg,font,content,fh);
+      }
     }
   }
   const bool lyricsChanged=lyricsView && DrawLyrics(changed);
@@ -758,7 +780,7 @@ void cMP3Control::ShowProgress(bool open, bool bigWin)
       }
 
     cMP3PlayInfo *mode=new cMP3PlayInfo;
-    bool valid=mgr->Info(-1,mode);
+    bool valid=mgr->Info(-1,mode,modern);
     bool changed=(!lastMode || mode->Hash!=lastMode->Hash);
     if(changed) { d(printf("mp3-ctrl: mode change detected\n")) }
 
@@ -1760,6 +1782,7 @@ static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks,int e
     std::unique_ptr<cSong> song(new cSong(source,subdir,name.c_str(),true));
     song->SetReplayGain(track.replayGain);
     song->SetCatalogTrackId(track.id);
+    song->SetCatalogDisplay(track.title,track.artist,track.album,track.genre,track.disc,track.number,track.year);
     // The decoder publishes authoritative replay metadata once it starts.
     playlist->Add(song.release());
   }
@@ -3284,6 +3307,8 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
   else if (!strcasecmp(Name, "DefaultReplayView")) MP3Setup.DefaultReplayView=std::max(0,std::min(2,atoi(Value)));
   else if (!strcasecmp(Name, "RememberReplayView")) MP3Setup.RememberReplayView=atoi(Value)!=0;
   else if (!strcasecmp(Name, "LastReplayView")) MP3Setup.LastReplayView=std::max(-1,std::min(2,atoi(Value)));
+  else if (!strcasecmp(Name, "ReplayAudioInfo")) MP3Setup.ReplayAudioInfo=atoi(Value)!=0;
+  else if (!strcasecmp(Name, "ReplayNextTrack")) MP3Setup.ReplayNextTrack=atoi(Value)!=0;
   #ifdef HAVE_MUSIC_ONLINE_COVERS
   else if (!strcasecmp(Name, "OnlineEnabled")) MP3Setup.OnlineEnabled=atoi(Value)!=0;
   #ifdef HAVE_MUSIC_ONLINE_METADATA

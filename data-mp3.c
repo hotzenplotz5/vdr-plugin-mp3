@@ -130,6 +130,9 @@ cSong::cSong(cSong *Song)
   catalogTrackId=Song->catalogTrackId;
 #ifdef HAVE_MUSIC_LIBRARY
   replayGain=Song->replayGain;
+  catalogTitle=Song->catalogTitle;catalogArtist=Song->catalogArtist;
+  catalogAlbum=Song->catalogAlbum;catalogGenre=Song->catalogGenre;
+  catalogDisc=Song->catalogDisc;catalogNumber=Song->catalogNumber;catalogYear=Song->catalogYear;
 #endif
   cSongInfo snapshot;
   if(Song->CopyDisplayInfo(snapshot)) PublishInfo(&snapshot);
@@ -178,7 +181,8 @@ void cSong::PublishInfo(cSongInfo *info)
   if(old && same(old->Title,info->Title) && same(old->Artist,info->Artist) &&
      same(old->Album,info->Album) && old->Year==info->Year &&
      old->SampleFreq==info->SampleFreq && old->Bitrate==info->Bitrate &&
-     old->MaxBitrate==info->MaxBitrate && old->ChMode==info->ChMode)
+     old->MaxBitrate==info->MaxBitrate && old->ChMode==info->ChMode &&
+     old->Channels==info->Channels && old->DecoderID==info->DecoderID)
     return;
   if(!displayInfo) displayInfo.reset(new cSongInfo);
   displayInfo->Set(info);

@@ -52,6 +52,8 @@ cMP3Setup::cMP3Setup(void)
   DefaultReplayView = 0;
   RememberReplayView = 0;
   LastReplayView = -1;
+  ReplayAudioInfo = 1;
+  ReplayNextTrack = 1;
   ReplayGainMode = 0;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   OnlineEnabled = 1; // preserves existing explicit CLI opt-in

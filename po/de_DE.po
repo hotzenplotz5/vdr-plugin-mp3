@@ -759,3 +759,15 @@ msgstr "Standard-Wiedergabeansicht"
 
 msgid "Setup.MP3$Remember replay view"
 msgstr "Letzte Wiedergabeansicht merken"
+
+msgid "Setup.MP3$Show replay audio details"
+msgstr "Audioinformationen anzeigen"
+
+msgid "Setup.MP3$Show next track"
+msgstr "Nächsten Titel anzeigen"
+
+msgid "Channels"
+msgstr "Kanäle"
+
+msgid "Next track"
+msgstr "Nächster Titel"
