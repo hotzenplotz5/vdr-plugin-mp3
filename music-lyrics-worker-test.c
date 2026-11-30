@@ -12,6 +12,42 @@ int main(int argc,char **argv) {
     assert(value.lyrics.lines.size()==2 && value.lyrics.Active(2300)==1);
     std::puts("music embedded textual LRC fixture passed");return 0;
   }
+#ifdef HAVE_MUSIC_TAGLIB
+  if(argc==4 && std::string(argv[3])=="sylt") {
+    const std::string root=argv[1],relative=argv[2],path=Join(root,relative);
+    // Write only generated CI audio fixtures, never the production reader.
+    {
+      TagLib::MPEG::File file(path.c_str(),false);
+      assert(file.isValid());
+      auto *tag=file.ID3v2Tag(true);
+      using Frame=TagLib::ID3v2::SynchronizedLyricsFrame;
+      auto *frame=new Frame(TagLib::String::UTF8);
+      frame->setType(Frame::Lyrics);
+      frame->setLanguage("eng");
+      frame->setTimestampFormat(Frame::AbsoluteMilliseconds);
+      Frame::SynchedTextList entries;
+      entries.append(Frame::SynchedText(1000,TagLib::String("First",TagLib::String::UTF8)));
+      entries.append(Frame::SynchedText(2300,TagLib::String("Grüße",TagLib::String::UTF8)));
+      frame->setSynchedText(entries);tag->addFrame(frame);
+      assert(file.save());
+    }
+    const auto never=[] {return false;};
+    auto value=ResolveLocal(root,relative,true,never);
+    assert(value.origin==Origin::Embedded && value.lyrics.kind==Kind::Timed);
+    assert(value.lyrics.lines.size()==2 && value.lyrics.Active(2300)==1);
+    assert(value.lyrics.lines[1].text=="Grüße");
+    {
+      TagLib::MPEG::File file(path.c_str(),false);
+      auto *tag=file.ID3v2Tag(false);assert(tag);
+      using Frame=TagLib::ID3v2::SynchronizedLyricsFrame;
+      auto *frame=dynamic_cast<Frame*>(tag->frameList("SYLT").front());assert(frame);
+      frame->setTimestampFormat(Frame::AbsoluteMpegFrames);
+      assert(file.save());
+    }
+    assert(ResolveLocal(root,relative,true,never).lyrics.kind!=Kind::Timed);
+    std::puts("music embedded ID3 SYLT round trip and unsupported timebase passed");return 0;
+  }
+#endif
   assert(argc==1);
   char tmp[]="/tmp/vdr-mp3-lyrics-XXXXXX";
   assert(mkdtemp(tmp));

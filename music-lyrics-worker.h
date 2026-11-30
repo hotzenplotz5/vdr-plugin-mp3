@@ -20,6 +20,10 @@
 #include <fileref.h>
 #include <tfile.h>
 #include <tpropertymap.h>
+#include <mpegfile.h>
+#include <id3v2tag.h>
+#include <synchronizedlyricsframe.h>
+#include <unsynchronizedlyricsframe.h>
 #endif
 
 namespace mp3lyrics {
@@ -68,6 +72,51 @@ inline Lyrics ReadText(const std::string &path,bool lrc,const Cancelled &cancell
   return {};
 }
 inline bool Available(const Lyrics &l) {return l.kind==Kind::Timed || l.kind==Kind::Plain || l.kind==Kind::Instrumental;}
+#ifdef HAVE_MUSIC_TAGLIB
+// Read-only ID3 adapter. Never interpret MPEG-frame counts as milliseconds;
+// VBR/frame timing would require a separately verified conversion.
+inline Lyrics ReadSylt(TagLib::ID3v2::Tag *tag,const Cancelled &cancelled) {
+  if(!tag || cancelled())return {};
+  using Frame=TagLib::ID3v2::SynchronizedLyricsFrame;
+  const auto frames=tag->frameList("SYLT");
+  const Frame *candidate=nullptr;
+  for(auto *raw:frames) {
+    const auto *frame=dynamic_cast<const Frame*>(raw);
+    if(!frame || frame->type()!=Frame::Lyrics)continue;
+    if(candidate)return Invalid(); // ambiguous language/description
+    candidate=frame;
+  }
+  if(!candidate)return {};
+  if(candidate->timestampFormat()!=Frame::AbsoluteMilliseconds)return Invalid();
+  const auto entries=candidate->synchedText();
+  if(entries.size()>MaxLines)return Invalid();
+  Lyrics out;
+  std::size_t bytes=0;
+  bool textPresent=false;
+  for(const auto &entry:entries) {
+    if(cancelled())return {};
+    auto text=entry.text.to8Bit(true);
+    if(entry.time>static_cast<unsigned>(MaxTimeMs) || text.size()>MaxLineBytes ||
+       text.size()>MaxBytes-bytes || !Utf8(text))return Invalid();
+    bytes+=text.size();
+    // SYLT fragments may contain a line break marking the next lyric line.
+    // Preserve fragment timing without inventing timestamps for split lines.
+    for(char &ch:text)if(ch=='\r'||ch=='\n')ch=' ';
+    textPresent=textPresent||HasText(text);
+    out.lines.push_back({static_cast<int>(entry.time),std::move(text)});
+  }
+  if(!textPresent)return {};
+  std::stable_sort(out.lines.begin(),out.lines.end(),[](const Line &a,const Line &b){return a.ms<b.ms;});
+  out.kind=Kind::Timed;return out;
+}
+inline Lyrics ReadUslt(TagLib::ID3v2::Tag *tag,const Cancelled &cancelled) {
+  if(!tag || cancelled())return {};
+  const auto frames=tag->frameList("USLT");
+  if(frames.size()!=1)return frames.isEmpty()?Lyrics():Invalid();
+  const auto *frame=dynamic_cast<const TagLib::ID3v2::UnsynchronizedLyricsFrame*>(frames.front());
+  return frame?Parse(frame->text().to8Bit(true),true):Invalid();
+}
+#endif
 inline Result ResolveLocal(const std::string &root,const std::string &relative,bool preferTimed,const Cancelled &cancelled) {
   Result result;
   std::string dir,name;
@@ -92,12 +141,17 @@ inline Result ResolveLocal(const std::string &root,const std::string &relative,b
   };
   if(consider(ReadText(base+".lrc",true,cancelled),Origin::Lrc) || cancelled()) return cancelled()?Result():result;
 #ifdef HAVE_MUSIC_TAGLIB
-  // TagLib's generic properties expose plain lyrics and some textual
-  // synchronized variants. Binary ID3 SYLT requires a separate adapter.
+  // Native ID3 frames first; generic textual properties cover other formats.
   TagLib::FileRef ref(path.c_str(),false);
   if(!cancelled() && !ref.isNull() && ref.file() && ref.file()->isValid()) {
+    auto *mpeg=dynamic_cast<TagLib::MPEG::File*>(ref.file());
+    auto *id3=mpeg?mpeg->ID3v2Tag(false):nullptr;
+    if(consider(ReadSylt(id3,cancelled),Origin::Embedded) || cancelled())return cancelled()?Result():result;
+    if(consider(ReadUslt(id3,cancelled),Origin::Embedded) || cancelled())return cancelled()?Result():result;
     const auto tags=ref.file()->properties();
     for(const char *key:{"SYNCEDLYRICS","LYRICS","UNSYNCEDLYRICS"}) {
+      // An ambiguous MPEG USLT must not become an arbitrary generic tag.
+      if(id3 && id3->frameList("USLT").size()>1 && std::string(key)!="SYNCEDLYRICS")continue;
       const auto values=tags.value(key);
       // Do not choose arbitrarily between different embedded translations.
       if(values.size()!=1) continue;
