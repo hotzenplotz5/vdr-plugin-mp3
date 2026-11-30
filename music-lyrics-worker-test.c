@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "music-lyrics-worker.h"
+#include <cassert>
+#include <cstdio>
+#include <fstream>
+
+int main() {
+  using namespace mp3lyrics;
+  char tmp[]="/tmp/vdr-mp3-lyrics-XXXXXX";
+  assert(mkdtemp(tmp));
+  const std::string root=tmp;
+  auto write=[&](const std::string &file,const std::string &text){
+    std::ofstream out(root+"/"+file,std::ios::binary);out<<text;assert(out.good());
+  };
+  const auto never=[] {return false;};
+  write("track.mp3","synthetic");
+  write("track.txt","First\nZweite Zeile");
+  auto value=ResolveLocal(root,"track.mp3",true,never);
+  assert(value.origin==Origin::Txt && value.lyrics.kind==Kind::Plain && value.lyrics.lines.size()==2);
+  write("track.lrc","[00:02.30]Grüße\n");
+  value=ResolveLocal(root,"track.mp3",true,never);
+  assert(value.origin==Origin::Lrc && value.lyrics.Active(2300)==0);
+  assert(ResolveLocal(root,"../track.mp3",true,never).lyrics.kind==Kind::Missing);
+  assert(ResolveLocal(root,"track.mp3",true,[]{return true;}).lyrics.kind==Kind::Missing);
+  assert(unlink((root+"/track.lrc").c_str())==0);
+  assert(symlink("track.txt",(root+"/track.lrc").c_str())==0);
+  assert(ResolveLocal(root,"track.mp3",true,never).origin==Origin::Txt);
+  assert(unlink((root+"/track.lrc").c_str())==0);
+  write("track.lrc",std::string(MaxBytes+1,'x'));
+  assert(ResolveLocal(root,"track.mp3",true,never).origin==Origin::Txt);
+  assert(unlink((root+"/track.lrc").c_str())==0);
+  assert(mkfifo((root+"/track.lrc").c_str(),0600)==0);
+  assert(ResolveLocal(root,"track.mp3",true,never).origin==Origin::Txt);
+  assert(unlink((root+"/track.lrc").c_str())==0);
+  Worker local;
+  auto id=local.Submit(root,"track.mp3");
+  assert(id && local.Wait(id,std::chrono::seconds(3)));
+  auto snap=local.Get();
+  assert(snap.id==id && snap.result && snap.result->origin==Origin::Txt);
+  local.Cancel();assert(!local.Get().id);
+  local.Stop();assert(!local.Submit(root,"track.mp3"));
+  assert(unlink((root+"/track.txt").c_str())==0);
+  assert(unlink((root+"/track.mp3").c_str())==0);
+  assert(rmdir(root.c_str())==0);
+
+  std::mutex gate;
+  std::condition_variable entered;
+  bool running=false,release=false;
+  Worker worker([&](const std::string&,const std::string &name,bool,const Cancelled &cancelled){
+    if(name=="old") {
+      std::unique_lock<std::mutex> lock(gate);
+      running=true;entered.notify_all();
+      entered.wait(lock,[&]{return release;});
+      assert(cancelled());
+    }
+    Result r;r.lyrics=Parse(name,false);return r;
+  });
+  const auto old=worker.Submit("/","old");
+  {
+    std::unique_lock<std::mutex> lock(gate);
+    assert(entered.wait_for(lock,std::chrono::seconds(3),[&]{return running;}));
+  }
+  const auto fresh=worker.Submit("/","fresh");
+  assert(fresh!=old && worker.Get().pending && !worker.Get().result);
+  {
+    std::lock_guard<std::mutex> lock(gate);release=true;entered.notify_all();
+  }
+  assert(!worker.Wait(old,std::chrono::seconds(3)));
+  assert(worker.Wait(fresh,std::chrono::seconds(3)));
+  snap=worker.Get();
+  assert(snap.id==fresh && snap.result && snap.result->lyrics.lines[0].text=="fresh");
+  worker.Cancel();assert(!worker.Get().result);
+  worker.Stop();
+  std::puts("music local lyrics resolution, file bounds and stale worker results passed");
+}
