@@ -392,6 +392,7 @@ public:
   virtual eOSState ProcessKey(eKeys Key);
   virtual void Show(void) { ShowTimed(); }
   virtual void Hide(void);
+  virtual cOsdObject *GetInfo(void) override;
   bool Visible(void) { return visible; }
   bool Active(void) const { return player && player->Active(); }
   unsigned ControlRequest(unsigned action,int seconds);
@@ -485,6 +486,18 @@ bool cMP3Control::SetPlayList(cPlayList *plist,int enqueue)
     }
   delete plist;
   return res;
+}
+
+cOsdObject *cMP3Control::GetInfo(void)
+{
+#ifdef HAVE_MUSIC_LIBRARY
+  // VDR handles kInfo globally: it calls Hide() and then GetInfo(),
+  // consuming the key before ProcessKey(). Reopen/cycle our own replay
+  // display here and return no separate menu.
+  if(player && player->Active() && player->ModernArtwork() && !selecting && !jumpactive)
+    CycleReplayView();
+#endif
+  return nullptr;
 }
 
 void cMP3Control::ShowTimed(int Seconds)

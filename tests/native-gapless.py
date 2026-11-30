@@ -16,7 +16,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
-parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd","decoder-stall","mixed-soak"),default="flac")
+parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd","decoder-stall","mixed-soak","modern-info"),default="flac")
 parser.add_argument("--cached-online-cover",action="store_true",help="preseed exact release cover; no live provider traffic")
 parser.add_argument("--cached-enriched-cover",action="store_true",help="preseed a verified untagged album assignment; no HTTP")
 parser.add_argument("--io-stall-shim",type=Path,help="test-only preload for one scanner syscall stall (services mode)")
@@ -39,17 +39,18 @@ for name in ("sources.conf", "channels.conf"):
 (config / "plugins/mp3sources.conf").write_text(f"{audio};Gapless test;0\n")
 (config / "svdrphosts.conf").write_text("127.0.0.1\n")
 (config / "setup.conf").write_text(
-    "PrimaryDVB = 1\nmp3.BgrScan = 0\nmp3.BackgrMode = 0\n"
+    "PrimaryDVB = 1\nmp3.BgrScan = 0\n"
+    + ("mp3.BackgrMode = 2\nmp3.ModernReplay = 1\nmp3.AmbientReplay = 0\nmp3.DefaultReplayView = 0\nmp3.LyricsEnabled = 1\nmp3.OnlineLyrics = 0\n" if args.mode=="modern-info" else "mp3.BackgrMode = 0\n") +
     "mp3.TargetLevel = 0\nmp3.AudioMode = 0\n"
     f"mp3.ReplayGainMode = {1 if args.mode=='clip' else 3}\n"
     "mp3.Only48kHz = 1\n"
     "mp3.AudioOutMode = 0\nmp3.AbortAtEOL = 1\nmp3.EnqueueSongs = 0\n"
-    f"mp3.InitLoopMode = {1 if args.mode=='controls' else 0}\n"
+    f"mp3.InitLoopMode = {1 if args.mode in ('controls','modern-info') else 0}\n"
     "mp3.InitShuffleMode = 0\nmp3.KeepSelect = 0\n"
 )
 
 # A non-period-aligned split with nonzero samples on both sides.
-split, frames=(480037,960173) if args.mode in ("controls","mixed-soak") else (96037,192173)
+split, frames=(480037,960173) if args.mode in ("controls","mixed-soak","modern-info") else (96037,192173)
 rates=(44100,32000) if args.mode=="mixed" else (48000,48000)
 counts=(split,frames-split)
 parts=[]
@@ -74,6 +75,11 @@ for number,(rate,frame_count) in enumerate(zip(rates,counts),1):
          "-metadata",f"title=Part {number}","-metadata","artist=CI",
          "-metadata","album=Continuous","-metadata",f"track={number}"]+tags+
         [str(audio/f"part{number}.{ext}")],input=part,check=True)
+if args.mode=="modern-info":
+    subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+                    "-f","lavfi","-i","color=c=red:s=96x96","-frames:v","1",
+                    "-threads","1",str(audio/"cover.png")],check=True)
+    (audio/"part1.lrc").write_text("[00:00.00]First fixture\n[00:02.00]Second fixture\n")
 pcm=b"".join(parts)
 output_counts=[(n*48000+r-1)//r for n,r in zip(counts,rates)]
 expected_bytes=sum(output_counts)*4
@@ -192,6 +198,31 @@ with log_path.open("w") as log:
             assert capture()[0]==output_counts[0]*4
             assert not (work/"music.db").exists()
             print("native disabled library service contract and classic PCM passed",flush=True)
+        elif args.mode=="modern-info":
+            # Use real VDR key dispatch, not a direct call to ProcessKey.
+            # Test sink verifies delivered still layouts; it is not a
+            # physical OSD renderer. Slow the PCM sink for the key sequence.
+            ok("PLUG mp3testoutput DELAY 30")
+            with sqlite3.connect(work/"music.db") as db:
+                first=db.execute("SELECT id FROM tracks WHERE path='part1.flac'").fetchone()[0]
+            request,status=map(int,ok(f"PLUG mp3testoutput MP3CATPLAY 1 {first} 0").split())
+            assert request and status==0
+            wait("catalog playback",lambda:capture()[0]>10000)
+            def still():
+                return tuple(map(int,ok("PLUG mp3testoutput STILL").split()))
+            wait("left cover delivered",lambda:still()[0]>=2 and still()[2:]==(1920,1080)
+                 and ok("PLUG mp3testoutput STILLPES")=="1")
+            left=still()
+            ok("HITK Info",250)  # Now Playing -> lyrics (same artwork)
+            time.sleep(0.35)
+            ok("HITK Info",250)  # lyrics -> centered cover
+            wait("Info centered cover",lambda:still()[0]>left[0] and still()[1]!=left[1])
+            centered=still()
+            ok("HITK Info",250)  # centered -> Now Playing
+            wait("Info restored left cover",lambda:still()[0]>centered[0] and still()[1]==left[1])
+            ok("PLUG mp3testoutput MP3CMD 3 0")
+            wait("stopped",lambda:command("PLUG mp3 CURR")[0]==550)
+            print("native VDR Info dispatch cycles modern and centered artwork PASS",flush=True)
         elif args.mode=="mixed-soak":
             # Use two real lossless files. Large synthetic catalog paging is
             # covered independently by large-osd; never play fake paths.
