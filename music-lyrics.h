@@ -165,6 +165,38 @@ inline Lyrics Parse(const std::string &input,bool lrc) {
   } else if(plainText) {out.kind=Kind::Plain;out.lines=std::move(plain);}
   return out;
 }
+// Font-dependent layout of a single already-validated cue. Prefer word
+// boundaries, never split a UTF-8 code point; very long words hard-wrap.
+// This runs only for visible cues (not every lyric in a song).
+template<class Measure>
+inline std::vector<std::string> Wrap(const std::string &line,int width,Measure measure) {
+  std::vector<std::string> rows;
+  if(line.empty() || width<=0) {rows.push_back("");return rows;}
+  auto space=[](char ch){return ch==' ' || ch=='\t';};
+  std::vector<std::size_t> ends{0};
+  for(std::size_t i=1;i<=line.size();++i)
+    if(i==line.size() || (static_cast<unsigned char>(line[i])&0xc0)!=0x80)ends.push_back(i);
+  std::size_t first=0;
+  while(first+1<ends.size()) {
+    // At least one code point, even when a glyph exceeds the area.
+    std::size_t low=first+1,high=ends.size()-1;
+    while(low<high) {
+      const auto mid=low+(high-low+1)/2;
+      if(measure(line.substr(ends[first],ends[mid]-ends[first]))<=width)low=mid;
+      else high=mid-1;
+    }
+    std::size_t end=low;
+    if(end+1<ends.size() && !space(line[ends[end]])) {
+      for(std::size_t i=end;i>first+1;--i)
+        if(space(line[ends[i-1]])){end=i-1;break;}
+    }
+    while(end>first+1 && space(line[ends[end-1]]))--end;
+    rows.push_back(line.substr(ends[first],ends[end]-ends[first]));
+    first=end;
+    while(first+1<ends.size() && space(line[ends[first]]))++first;
+  }
+  return rows;
+}
 inline Lyrics Instrumental() { Lyrics result; result.kind=Kind::Instrumental; return result; }
 }
 #endif

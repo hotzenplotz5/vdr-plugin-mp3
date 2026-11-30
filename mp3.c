@@ -341,12 +341,14 @@ private:
 #ifdef HAVE_MUSIC_LIBRARY
   bool lyricsView=false, lastLyricsPending=false;
   int replayView=0; // 0=Now Playing, 1=lyrics, 2=centered cover
-  int lyricScroll=0, lastCue=-2;
+  int lyricScroll=0, lyricRow=0, lastCue=-2, lastLyricRow=-1;
   std::uint64_t lastLyricsId=0;
   std::shared_ptr<const mp3lyrics::Result> lastLyrics;
   bool OpenModern(void);
   void CycleReplayView(void);
   bool DrawLyrics(bool changed);
+  std::vector<std::string> WrappedLyrics(const std::string &line) const;
+  void ScrollLyrics(int direction);
   void DrawModern(const cMP3PlayInfo &mode,int index,int total,bool changed);
 #endif
   time_t timeoutShow, greentime, oktime;
@@ -495,7 +497,7 @@ void cMP3Control::Hide(void)
     delete modernTitle; modernTitle=nullptr;
 #ifdef HAVE_MUSIC_LIBRARY
     if(lyricsView && player) player->LyricsVisible(false);
-    lyricsView=false;lastLyrics.reset();lastLyricsId=0;lastCue=-2;lyricScroll=0;
+    lyricsView=false;lastLyrics.reset();lastLyricsId=0;lastCue=-2;lyricScroll=0;lyricRow=0;lastLyricRow=-1;
 #endif
     modern=false;
     visible=bigwin=false;
@@ -614,10 +616,32 @@ void cMP3Control::CycleReplayView(void)
     Hide();
     if(replayView!=2) ShowTimed();
   } else {
-    lyricsView=replayView==1;lyricScroll=0;lastCue=-2;lastLyrics.reset();lastLyricsId=0;
+    lyricsView=replayView==1;lyricScroll=0;lyricRow=0;lastLyricRow=-1;lastCue=-2;lastLyrics.reset();lastLyricsId=0;
     player->LyricsVisible(lyricsView,MP3Setup.PreferTimedLyrics!=0);
     if(lastMode) lastMode->Hash=-1;
     ShowProgress();
+  }
+}
+
+std::vector<std::string> cMP3Control::WrappedLyrics(const std::string &line) const
+{
+  return mp3lyrics::Wrap(line,bw-2*fw,[&](const std::string &part){return font->Width(part.c_str());});
+}
+
+void cMP3Control::ScrollLyrics(int direction)
+{
+  if(!lastLyrics || lastLyrics->lyrics.kind!=mp3lyrics::Kind::Plain)return;
+  const auto &lines=lastLyrics->lyrics.lines;
+  if(lines.empty())return;
+  lyricScroll=std::max(0,std::min(static_cast<int>(lines.size())-1,lyricScroll));
+  if(direction>0) {
+    const auto rows=WrappedLyrics(lines[lyricScroll].text);
+    if(lyricRow+1<static_cast<int>(rows.size()))++lyricRow;
+    else if(lyricScroll+1<static_cast<int>(lines.size())) {++lyricScroll;lyricRow=0;}
+  } else if(lyricRow>0) --lyricRow;
+  else if(lyricScroll>0) {
+    --lyricScroll;
+    lyricRow=static_cast<int>(WrappedLyrics(lines[lyricScroll].text).size())-1;
   }
 }
 
@@ -625,12 +649,12 @@ bool cMP3Control::DrawLyrics(bool changed)
 {
   std::uint64_t id=0;bool pending=false;
   const auto result=player->LyricsSnapshot(id,pending);
-  if(id!=lastLyricsId) lyricScroll=0;
+  if(id!=lastLyricsId) {lyricScroll=0;lyricRow=0;}
   const auto kind=result?result->lyrics.kind:mp3lyrics::Kind::Missing;
   const int cue=kind==mp3lyrics::Kind::Timed?result->lyrics.Active(player->PositionMs()):lyricScroll;
-  if(!changed && id==lastLyricsId && result==lastLyrics && pending==lastLyricsPending && cue==lastCue)
+  if(!changed && id==lastLyricsId && result==lastLyrics && pending==lastLyricsPending && cue==lastCue && lyricRow==lastLyricRow)
     return false;
-  lastLyricsId=id;lastLyrics=result;lastLyricsPending=pending;lastCue=cue;
+  lastLyricsId=id;lastLyrics=result;lastLyricsPending=pending;lastCue=cue;lastLyricRow=lyricRow;
   const int top=4*fh,bottom=bh-2*fh-fh/3-1;
   const int lines=(bottom-top+1)/fh;
   if(lines<1)return false;
@@ -643,13 +667,28 @@ bool cMP3Control::DrawLyrics(bool changed)
     return true;
   }
   const int count=static_cast<int>(result->lyrics.lines.size());
-  const int first=std::max(0,std::min(std::max(0,count-lines),
-    kind==mp3lyrics::Kind::Timed?cue-lines/2:lyricScroll));
-  for(int row=0;row<lines && first+row<count;++row) {
-    const int n=first+row;
-    const bool active=kind==mp3lyrics::Kind::Timed && n==cue;
-    osd->DrawText(fw,top+row*fh,result->lyrics.lines[n].text.c_str(),
-      active?clrCyan:muted,bg,font,bw-2*fw,fh);
+  int row=0;
+  auto draw=[&](const std::string &text,bool active) {
+    osd->DrawText(fw,top+row*fh,text.c_str(),active?clrCyan:muted,bg,font,bw-2*fw,fh);
+    ++row;
+  };
+  const bool timed=kind==mp3lyrics::Kind::Timed;
+  const int first=std::max(0,timed?cue:lyricScroll);
+  // Reserve only a few preceding rows so the current timed cue is always
+  // visible, including when either neighboring cue wraps.
+  if(timed && cue>0) {
+    std::vector<std::string> previous;
+    const auto budget=static_cast<std::size_t>(lines/3);
+    for(int n=cue-1;n>=0 && previous.size()<budget;--n) {
+      const auto wrapped=WrappedLyrics(result->lyrics.lines[n].text);
+      for(auto i=wrapped.rbegin();i!=wrapped.rend() && previous.size()<budget;++i)previous.push_back(*i);
+    }
+    for(auto i=previous.rbegin();i!=previous.rend();++i)draw(*i,false);
+  }
+  for(int n=first;n<count && row<lines;++n) {
+    const auto wrapped=WrappedLyrics(result->lyrics.lines[n].text);
+    const int start=!timed && n==first?lyricRow:0;
+    for(int i=start;i<static_cast<int>(wrapped.size()) && row<lines;++i)draw(wrapped[i],timed && n==cue);
   }
   return true;
 }
@@ -1125,8 +1164,7 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
     case kChanDn|k_Repeat:
       if(!modern || !lyricsView || !lastLyrics ||
          lastLyrics->lyrics.kind!=mp3lyrics::Kind::Plain) return osUnknown;
-      lyricScroll=std::max(0,std::min(static_cast<int>(lastLyrics->lyrics.lines.size())-1,
-        lyricScroll+((static_cast<int>(Key)&~k_Repeat)==kChanUp?-1:1)));
+      ScrollLyrics((static_cast<int>(Key)&~k_Repeat)==kChanUp?-1:1);
       ShowProgress();break;
 #endif
     case kOk:

@@ -39,5 +39,17 @@ int main() {
   int t=0;
   assert(Timestamp("1440:00",t) && t==MaxTimeMs);
   assert(!Timestamp("1440:01",t) && !Timestamp("1:60",t) && !Timestamp("1:00.1234",t));
+  const auto measure=[](const std::string &s) {
+    int width=0;for(unsigned char c:s)if((c&0xc0)!=0x80)++width;return width;
+  };
+  auto rows=Wrap("abc def ghi",7,measure);
+  assert(rows.size()==2 && rows[0]=="abc def" && rows[1]=="ghi");
+  rows=Wrap("Grüße世界",3,measure);
+  assert(rows.size()==3 && rows[0]=="Grü" && rows[1]=="ße世" && rows[2]=="界");
+  for(const auto &row:rows)assert(Utf8(row));
+  assert(Wrap("",3,measure).size()==1);
+  rows=Wrap("abcdef",1,measure);
+  assert(rows.size()==6 && rows[5]=="f");
   std::puts("music lyrics UTF-8, LRC timing, offsets, bounds and seek lookup passed");
+  std::puts("music lyric line wrapping passed");
 }
