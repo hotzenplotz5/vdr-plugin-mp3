@@ -52,6 +52,7 @@ public:
   int BackgrMode;
 #ifdef HAVE_MUSIC_LIBRARY
   int CoverMode; // 0=SD, 1=HD, 2=Full HD
+  int ModernReplay, AmbientReplay; // opt-in native catalog Now Playing
   int ReplayGainMode; // 0=legacy, 1=track, 2=album, 3=off (catalog only)
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   int OnlineEnabled; // only effective with explicit CLI paths

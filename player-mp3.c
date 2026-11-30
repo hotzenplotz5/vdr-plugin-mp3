@@ -1564,6 +1564,10 @@ cMP3Player::cMP3Player()
   rframe=0; pframe=0; decoder=0; output=0;
   playMode=pmStartup; state=msStop;
   playindex=total=0; dvbSampleRate=0; resetResample=seekEventPending=false;
+#ifdef HAVE_MUSIC_LIBRARY
+  modernRequested=MP3Setup.ModernReplay!=0;
+  ambientRequested=MP3Setup.AmbientReplay!=0;
+#endif
 }
 
 cMP3Player::~cMP3Player()
@@ -1805,6 +1809,7 @@ void cMP3Player::Action(void)
         case msStart:
 #ifdef HAVE_MUSIC_LIBRARY
           replayArtwork.Cancel(artworkRequest); artworkRequest=0; catalogArtwork=false;
+          modernArtwork=false;
 #endif
           imageValid=true;
           d(printf("mp3: starting play\n"))
@@ -1862,8 +1867,11 @@ void cMP3Player::Action(void)
                   unsigned char *mem=nullptr; int len=0;
                   cSong::DefaultImage(mem,len);
                   if(mem) { DeviceStillPicture(mem,len); free(mem); }
+                  const auto presentation=modernRequested?(ambientRequested?mp3library::CoverPresentation::NowPlaying:
+                    mp3library::CoverPresentation::NowPlayingPlain):mp3library::CoverPresentation::Centered;
+                  modernArtwork=modernRequested;
                   artworkRequest=replayArtwork.Submit(root,relative,def_usr_img?def_usr_img:"",
-                    static_cast<mp3library::CoverMode>(MP3Setup.CoverMode),source);
+                    static_cast<mp3library::CoverMode>(MP3Setup.CoverMode),source,presentation);
                   if(!artworkRequest) imageValid=true;
                 }
 #endif

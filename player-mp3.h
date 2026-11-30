@@ -142,6 +142,10 @@ private:
   std::deque<Command> commands;
 //
   std::atomic<int> playindex, total;
+#ifdef HAVE_MUSIC_LIBRARY
+  std::atomic<bool> modernArtwork{false};
+  bool modernRequested=false, ambientRequested=true;
+#endif
   cDecoder *decoder;
   cOutput *output;
   cFrame *rframe, *pframe;
@@ -177,6 +181,9 @@ public:
   virtual bool GetReplayMode(bool &Play, bool &Forward, int &Speed);
   bool Active(void) { return active; }
   bool IsStream(void) { return isStream; }
+#ifdef HAVE_MUSIC_LIBRARY
+  bool ModernArtwork(void) const { return modernArtwork.load(); }
+#endif
   };
 
 #endif //___DVB_MP3_H

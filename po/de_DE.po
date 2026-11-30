@@ -717,3 +717,15 @@ msgstr "Gespeicherte Albumzuordnung entfernen?"
 
 msgid "Setup.MP3$Automatic missing cover download"
 msgstr "Fehlende Cover automatisch herunterladen"
+
+msgid "Setup.MP3$Modern Now Playing"
+msgstr "Moderne Wiedergabeansicht"
+
+msgid "Setup.MP3$Ambient Now Playing background"
+msgstr "Ambient-Hintergrund der Wiedergabeansicht"
+
+msgid "Playing"
+msgstr "Wiedergabe"
+
+msgid "Paused"
+msgstr "Pause"

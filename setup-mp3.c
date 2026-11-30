@@ -39,6 +39,8 @@ cMP3Setup::cMP3Setup(void)
   BackgrMode = 1;
 #ifdef HAVE_MUSIC_LIBRARY
   CoverMode = 2;
+  ModernReplay = 0;
+  AmbientReplay = 1;
   ReplayGainMode = 0;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   OnlineEnabled = 1; // preserves existing explicit CLI opt-in

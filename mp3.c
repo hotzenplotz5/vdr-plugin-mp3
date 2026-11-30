@@ -149,6 +149,8 @@ cMenuSetupMP3::cMenuSetupMP3(
 #ifdef HAVE_MUSIC_LIBRARY
   static const char *coverModes[]={"SD (720x576)","HD (1280x720)","Full HD (1920x1080)"};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog cover resolution"), &data.CoverMode,3,coverModes));
+  Add(new cMenuEditBoolItem(tr("Setup.MP3$Modern Now Playing"), &data.ModernReplay));
+  Add(new cMenuEditBoolItem(tr("Setup.MP3$Ambient Now Playing background"), &data.AmbientReplay));
   static const char *gainModes[]={tr("Legacy normalizer"),tr("ReplayGain track"),tr("ReplayGain album"),tr("disabled")};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
 #ifdef HAVE_MUSIC_ONLINE_COVERS
@@ -225,6 +227,8 @@ void cMenuSetupMP3::Store(void)
   SetupStore("BackgrMode",       MP3Setup.BackgrMode     );
 #ifdef HAVE_MUSIC_LIBRARY
   SetupStore("CoverMode",        MP3Setup.CoverMode      );
+  SetupStore("ModernReplay", MP3Setup.ModernReplay);
+  SetupStore("AmbientReplay", MP3Setup.AmbientReplay);
   SetupStore("ReplayGainMode",   MP3Setup.ReplayGainMode );
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   SetupStore("OnlineEnabled", MP3Setup.OnlineEnabled);
@@ -314,6 +318,14 @@ private:
   //
   cMP3Player *player;
   bool visible, shown, bigwin, statusActive;
+  bool modern=false;
+  cFont *modernTitle=nullptr;
+  bool lastPlaying=false;
+  bool UseSkin(void) const { return !modern && MP3Setup.ReplayDisplay; }
+#ifdef HAVE_MUSIC_LIBRARY
+  bool OpenModern(void);
+  void DrawModern(const cMP3PlayInfo &mode,int index,int total,bool changed);
+#endif
   time_t timeoutShow, greentime, oktime;
   cTimeMs lastkeytime;
   int number;
@@ -454,6 +466,8 @@ void cMP3Control::Hide(void)
   if(visible) {
     delete osd; osd=0;
     delete disp; disp=0;
+    delete modernTitle; modernTitle=nullptr;
+    modern=false;
     visible=bigwin=false;
 #if APIVERSNUM >= 10500
     SetNeedsFastResponse(false);
@@ -468,7 +482,7 @@ void cMP3Control::ShowStatus(bool force)
   if((asyncStatus.Changed() || (force && !statusActive)) && !jumpactive) {
     const char *text=asyncStatus.Begin();
     if(text) {
-      if(MP3Setup.ReplayDisplay || !osd) {
+      if(UseSkin() || !osd) {
         if(statusActive) Skins.Message(mtStatus,0);
         Skins.Message(mtStatus,text);
         }
@@ -488,12 +502,13 @@ void cMP3Control::ShowStatus(bool force)
 void cMP3Control::HideStatus(void)
 {
   if(statusActive) {
-    if(MP3Setup.ReplayDisplay || !osd)
+    if(UseSkin() || !osd)
       Skins.Message(mtStatus,0);
     else {
       osd->RestoreRegion();
       osd->Flush();
       }
+    if(modern && lastMode) lastMode->Hash=-1;
     }
   statusActive=false;
 }
@@ -521,9 +536,79 @@ void cMP3Control::Fill(int x, int y, int w, int h, int fg)
 
 void cMP3Control::Flush(void)
 {
-  if(MP3Setup.ReplayDisplay) Skins.Flush();
+  if(UseSkin()) Skins.Flush();
   else if(osd) osd->Flush();
 }
+
+#ifdef HAVE_MUSIC_LIBRARY
+// The information area is mapped from video-normalized coordinates to the
+// physical OSD, intersected with the user's safe-area configuration.
+bool cMP3Control::OpenModern(void)
+{
+  int width=0,height=0;
+  double aspect=1.0;
+  cDevice::PrimaryDevice()->GetOsdSize(width,height,aspect);
+  if(width<=0 || height<=0) return false;
+  const auto g=mp3library::NowPlayingGeometry(static_cast<mp3library::CoverMode>(MP3Setup.CoverMode));
+  const int left=std::max(Setup.OSDLeft,width*g.infoLeft/g.width);
+  const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*g.infoRight/g.width);
+  const int y=std::max(Setup.OSDTop,height*15/100);
+  const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*85/100);
+  fw=font->Width(' ')*2;
+  fh=font->Height();
+  bw=(right-left)&~7; bh=bottom-y;
+  if(fw<=0 || fh<=0 || bw<24*fw || bh<10*fh) return false;
+  bwc=bw/fw+1; rows=0;
+  osd=cOsdProvider::NewOsd(left,y);
+  if(!osd) return false;
+  tArea area={0,0,bw-1,bh-1,4};
+  if(osd->CanHandleAreas(&area,1)!=oeOk || osd->SetAreas(&area,1)!=oeOk) {
+    delete osd; osd=nullptr; return false;
+  }
+  modernTitle=cFont::CreateFont(Setup.FontOsd,fh*3/2);
+  osd->DrawRectangle(0,0,bw-1,bh-1,clrGray50);
+  return true;
+}
+
+void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool changed)
+{
+  const cFont *titleFont=modernTitle?modernTitle:font;
+  const int margin=fw, content=bw-2*margin;
+  const tColor bg=clrGray50, muted=0xFFDDDDDD;
+  bool play=false,forward=false; int speed=0;
+  GetReplayMode(play,forward,speed);
+  if(changed) {
+    osd->DrawRectangle(0,0,bw-1,bh-2*fh-1,bg);
+    osd->DrawText(margin,fh/2,mode.Artist,muted,bg,font,content,fh);
+    osd->DrawText(margin,2*fh,mode.Title,clrWhite,bg,titleFont,content,titleFont->Height());
+    osd->DrawText(margin,4*fh,mode.Album,clrWhite,bg,font,content,fh);
+    if(mode.Year>0)
+      osd->DrawText(margin,5*fh,cString::sprintf("%d",mode.Year),muted,bg,font,content,fh);
+    if(mode.SampleFreq>0 && mode.Bitrate>0)
+      osd->DrawText(margin,6*fh,cString::sprintf("%.1f kHz  /  %d kbps",mode.SampleFreq/1000.0,mode.Bitrate/1000),
+                    muted,bg,font,content,fh);
+  }
+  const bool flags=!lastMode || mode.Loop!=lastMode->Loop || mode.Shuffle!=lastMode->Shuffle || play!=lastPlaying;
+  if(!statusActive && !jumpactive && !selecting && (changed || flags)) {
+    osd->DrawRectangle(0,bh-2*fh,bw-1,bh-fh-1,bg);
+    osd->DrawText(margin,bh-2*fh,cString::sprintf("%s   %d/%d%s%s",play?tr("Playing"):tr("Paused"),
+      mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":""),clrWhite,bg,font,content,fh);
+  }
+  if(changed || index!=lastIndex || total!=lastTotal) {
+    const int barY=bh-2*fh-fh/3, barH=std::max(2,fh/6);
+    osd->DrawRectangle(margin,barY,bw-margin-1,barY+barH-1,clrBlack);
+    if(total>0 && index>0) {
+      const int filled=static_cast<int>(static_cast<long long>(content)*std::min(index,total)/total);
+      if(filled>0) osd->DrawRectangle(margin,barY,margin+filled-1,barY+barH-1,clrCyan);
+    }
+    osd->DrawRectangle(0,bh-fh,bw-1,bh-1,bg);
+    osd->DrawText(margin,bh-fh,cString::sprintf("%02d:%02d",index/60,index%60),clrWhite,bg,font,content,fh);
+    if(total>0) osd->DrawText(margin,bh-fh,cString::sprintf("%02d:%02d",total/60,total%60),clrWhite,clrTransparent,font,content,fh,taRight);
+  }
+  if(changed || flags || index!=lastIndex || total!=lastTotal) osd->Flush();
+  lastPlaying=play;
+}
+#endif
 
 void cMP3Control::ShowProgress(bool open, bool bigWin)
 {
@@ -532,7 +617,11 @@ void cMP3Control::ShowProgress(bool open, bool bigWin)
   if(player->GetIndex(index,total) && total>=0) {
     if(!visible && open) {
       HideStatus();
-      if(MP3Setup.ReplayDisplay) {
+      #ifdef HAVE_MUSIC_LIBRARY
+      modern=!bigWin && player->ModernArtwork() && OpenModern();
+      #endif
+      if(modern) { bigWin=false; }
+      else if(UseSkin()) {
         disp=Skins.Current()->DisplayReplay(false);
         if(!disp) return;
         bigWin=false;
@@ -592,10 +681,19 @@ void cMP3Control::ShowProgress(bool open, bool bigWin)
         cStatus::MsgReplaying(this,cString::sprintf("[%c%c] (%d/%d) %s",mode->Loop?'L':'.',mode->Shuffle?'S':'.',mode->Num,mode->MaxNum,*TitleArtist(mode->Title,mode->Artist)),mode->Filename[0]?mode->Filename:0,true);
       }
 
+    #ifdef HAVE_MUSIC_LIBRARY
+    if(visible && modern) {
+      index/=framesPerSecond; total/=framesPerSecond;
+      DrawModern(*mode,index,total,changed);
+      lastIndex=index; lastTotal=total;
+      delete lastMode; lastMode=mode;
+      return;
+    }
+    #endif
     if(visible) { // refresh the OSD progress display
       bool flush=false;
 
-      if(MP3Setup.ReplayDisplay) {
+      if(UseSkin()) {
         if(!statusActive) {
           if(total>0) disp->SetProgress(index,total);
           disp->SetCurrent(IndexToHMSF(index));
@@ -637,7 +735,7 @@ void cMP3Control::ShowProgress(bool open, bool bigWin)
 
       if(!jumpactive) {
         bool doflip=false;
-        if(MP3Setup.ReplayDisplay && (!lastMode || mode->Loop!=lastMode->Loop || mode->Shuffle!=lastMode->Shuffle))
+        if(UseSkin() && (!lastMode || mode->Loop!=lastMode->Loop || mode->Shuffle!=lastMode->Shuffle))
           doflip=true;
         if(!valid || changed) {
           fliptime=time(0); flip=0;
@@ -674,7 +772,7 @@ void cMP3Control::ShowProgress(bool open, bool bigWin)
 	      flipint=3;
 	      break;
 	    }
-          if(MP3Setup.ReplayDisplay) {
+          if(UseSkin()) {
             disp->SetTitle(cString::sprintf("[%c%c] (%d/%d) %s",mode->Loop?'L':'.',mode->Shuffle?'S':'.',mode->Num,mode->MaxNum,*buff));
             flush=true;
             }
@@ -739,7 +837,7 @@ void cMP3Control::JumpDisplay(void)
   const char *j=trVDR("Jump: "), u=jumpsecs?'s':'m';
   if(!jumpmm) sprintf(buf,"%s- %c",  j,u);
   else        sprintf(buf,"%s%d- %c",j,jumpmm,u);
-  if(MP3Setup.ReplayDisplay) {
+  if(UseSkin()) {
     disp->SetJump(buf);
     }
   else {
@@ -776,7 +874,8 @@ void cMP3Control::JumpProcess(eKeys Key)
 
   if(!jumpactive) {
     if(jumphide) Hide();
-    else if(MP3Setup.ReplayDisplay) disp->SetJump(0);
+    else if(UseSkin()) disp->SetJump(0);
+    if(modern && lastMode) lastMode->Hash=-1;
     }
 }
 
@@ -796,6 +895,13 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
   if(!player->Active()) return osEnd;
 
   if(timeoutShow && time(0)>timeoutShow) Hide();
+#ifdef HAVE_MUSIC_LIBRARY
+  if(modern && !player->ModernArtwork()) Hide();
+  if(!shown && player->ModernArtwork() && !visible && !Skins.IsOpen()) {
+    shown=true;
+    ShowTimed();
+  }
+#endif
   ShowProgress();
   ShowStatus(Key==kNone && !Skins.IsOpen());
 
@@ -880,7 +986,7 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
         else if(timeoutShow>0) timeoutShow=time(0)+SELECTHIDE_TIMEOUT;
         selecting=true; lastkeytime.Set(SELECT_TIMEOUT);
         char buf[32];
-        if(MP3Setup.ReplayDisplay) {
+        if(UseSkin()) {
           snprintf(buf,sizeof(buf),"%s%d-/%d",trVDR("Jump: "),number,lastMode->MaxNum);
           disp->SetJump(buf);
           }
@@ -898,11 +1004,11 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
         if(number>0) { mgr->Goto(number); player->Play();  }
         if(lastMode) lastMode->Hash=-1;
         number=0; selecting=false;
-        if(MP3Setup.ReplayDisplay && disp) disp->SetJump(0);
+        if(UseSkin() && disp) disp->SetJump(0);
         }
       break;
     case kOk:
-      if(time(0)>oktime || MP3Setup.ReplayDisplay) {
+      if(time(0)>oktime || UseSkin()) {
         visible ? Hide() : ShowTimed();
         }
       else {
@@ -3071,6 +3177,8 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
     const int mode=atoi(Value);
     MP3Setup.CoverMode=(mode>=0 && mode<=2)?mode:2;
   }
+  else if (!strcasecmp(Name, "ModernReplay")) MP3Setup.ModernReplay=atoi(Value)!=0;
+  else if (!strcasecmp(Name, "AmbientReplay")) MP3Setup.AmbientReplay=atoi(Value)!=0;
   #ifdef HAVE_MUSIC_ONLINE_COVERS
   else if (!strcasecmp(Name, "OnlineEnabled")) MP3Setup.OnlineEnabled=atoi(Value)!=0;
   #ifdef HAVE_MUSIC_ONLINE_METADATA
