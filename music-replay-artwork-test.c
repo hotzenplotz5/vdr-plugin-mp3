@@ -40,9 +40,18 @@ int main(int argc,char **argv) {
   std::ofstream out(root+"/cover.png",std::ios::binary);
   out<<in.rdbuf(); out.close(); assert(out.good());
   ReplayArtworkWorker worker;
+  std::mutex notifyMutex;
+  std::condition_variable notified;
+  bool completed=false;
   auto obsolete=worker.Submit(root,"song.mp3");
   assert(obsolete);
-  auto id=worker.Submit(root,"song.mp3");
+  auto id=worker.Submit(root,"song.mp3","",CoverMode::FullHD,"",CoverPresentation::Centered,[&]{
+    std::lock_guard<std::mutex> guard(notifyMutex);completed=true;notified.notify_all();
+  });
+  {
+    std::unique_lock<std::mutex> lock(notifyMutex);
+    assert(notified.wait_for(lock,std::chrono::seconds(10),[&]{return completed;}));
+  }
   assert(id && id!=obsolete);
   assert(worker.Wait(id,std::chrono::seconds(10)));
   ReplayArtworkResult result;

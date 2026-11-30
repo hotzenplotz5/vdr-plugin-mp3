@@ -1569,13 +1569,18 @@ cMP3Player::cMP3Player()
 #ifdef HAVE_MUSIC_LIBRARY
   replayLyrics.View(false);
   replayLyrics.Track("","");
+  artworkWake=std::make_shared<ArtworkWake>(); artworkWake->owner=this;
   modernRequested=MP3Setup.ModernReplay!=0;
+  coverOnly=(MP3Setup.RememberReplayView?MP3Setup.LastReplayView:MP3Setup.DefaultReplayView)==2;
   ambientRequested=MP3Setup.AmbientReplay!=0;
 #endif
 }
 
 cMP3Player::~cMP3Player()
 {
+#ifdef HAVE_MUSIC_LIBRARY
+  { std::lock_guard<std::mutex> guard(artworkWake->mutex); artworkWake->owner=nullptr; }
+#endif
   Detach();
   RequestStop();
   if(playerWorker.joinable()) playerWorker.join();
@@ -1660,6 +1665,11 @@ void cMP3Player::ApplyCommands(void)
         }
         break;
       case cmdSkip: DoSkip(command.seconds); break;
+      case cmdArtwork:
+#ifdef HAVE_MUSIC_LIBRARY
+        artworkChanged=artworkChanged || command.seconds!=0;
+#endif
+        break;
     }
   }
 }
@@ -1686,6 +1696,22 @@ void cMP3Player::Action(void)
 #ifdef HAVE_MUSIC_LIBRARY
   std::uint64_t artworkRequest=0;
   bool catalogArtwork=false;
+  std::string artworkRoot,artworkRelative,artworkSource;
+  bool submittedCoverOnly=false;
+  auto submitArtwork=[&] {
+    submittedCoverOnly=coverOnly.load();
+    const auto presentation=modernRequested && !submittedCoverOnly?(ambientRequested?mp3library::CoverPresentation::NowPlaying:
+      mp3library::CoverPresentation::NowPlayingPlain):mp3library::CoverPresentation::Centered;
+    const std::weak_ptr<ArtworkWake> wake=artworkWake;
+    artworkRequest=replayArtwork.Submit(artworkRoot,artworkRelative,def_usr_img?def_usr_img:"",
+      static_cast<mp3library::CoverMode>(MP3Setup.CoverMode),artworkSource,presentation,[wake]{
+        if(auto token=wake.lock()) {
+          std::lock_guard<std::mutex> guard(token->mutex);
+          if(token->owner) token->owner->Request(cmdArtwork);
+        }
+      });
+    imageValid=!artworkRequest;
+  };
 #endif
 #ifdef DEBUG
   int beat=0;
@@ -1742,6 +1768,11 @@ void cMP3Player::Action(void)
     }
 
 #ifdef HAVE_MUSIC_LIBRARY
+    if(artworkChanged) {
+      artworkChanged=false;
+      if(catalogArtwork && modernRequested && submittedCoverOnly!=coverOnly.load() &&
+         state!=msRestart && state!=msStart && playMode!=pmStopped) submitArtwork();
+    }
     // A completed image is consumed at a safe packet boundary. No file or
     // conversion work on this thread. Ignore a superseded track's result.
     if(!pframe && catalogArtwork && !imageValid &&
@@ -1862,21 +1893,16 @@ void cMP3Player::Action(void)
               if(MP3Setup.BackgrMode==2) {
                 imageValid=false;
 #ifdef HAVE_MUSIC_LIBRARY
-                std::string root,relative,source;
-                catalogArtwork=playing->CatalogArtwork(root,relative,&source);
+                catalogArtwork=playing->CatalogArtwork(artworkRoot,artworkRelative,&artworkSource);
                 if(catalogArtwork) {
-                  if(modernRequested) replayLyrics.Track(root,relative);
+                  if(modernRequested) replayLyrics.Track(artworkRoot,artworkRelative);
                   // Never leave a previous track's cover visible while its
                   // successor is being prepared. The worker replaces this
                   // static fallback only after successful conversion.
                   unsigned char *mem=nullptr; int len=0;
                   cSong::DefaultImage(mem,len);
                   if(mem) { DeviceStillPicture(mem,len); free(mem); }
-                  const auto presentation=modernRequested?(ambientRequested?mp3library::CoverPresentation::NowPlaying:
-                    mp3library::CoverPresentation::NowPlayingPlain):mp3library::CoverPresentation::Centered;
-                  artworkRequest=replayArtwork.Submit(root,relative,def_usr_img?def_usr_img:"",
-                    static_cast<mp3library::CoverMode>(MP3Setup.CoverMode),source,presentation);
-                  if(!artworkRequest) imageValid=true;
+                  submitArtwork();
                 }
 #endif
               }
@@ -2009,6 +2035,7 @@ void cMP3Player::Action(void)
           if(state!=msWait || !catalogArtwork) {
             replayArtwork.Cancel(artworkRequest); artworkRequest=0; catalogArtwork=false;
             imageValid=true;
+            if(state!=msWait) {modernArtwork=false;replayLyrics.Track("","");}
           }
 #else
           imageValid=true;
@@ -2034,6 +2061,9 @@ void cMP3Player::Action(void)
                 }
               else d(printf("mp3: player idle...\n"))
               SetPlayMode(pmStopped);
+#ifdef HAVE_MUSIC_LIBRARY
+              modernArtwork=false;replayLyrics.Track("","");
+#endif
               }
             }
           break;

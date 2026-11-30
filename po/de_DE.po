@@ -744,3 +744,18 @@ msgstr "Instrumentalstück"
 
 msgid "No lyrics available"
 msgstr "Kein Songtext verfügbar"
+
+msgid "Now Playing"
+msgstr "Aktuelle Wiedergabe"
+
+msgid "Lyrics"
+msgstr "Songtexte"
+
+msgid "Cover only"
+msgstr "Nur Cover"
+
+msgid "Setup.MP3$Default replay view"
+msgstr "Standard-Wiedergabeansicht"
+
+msgid "Setup.MP3$Remember replay view"
+msgstr "Letzte Wiedergabeansicht merken"

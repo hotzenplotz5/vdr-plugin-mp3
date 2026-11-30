@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <string>
 #include <vdr/thread.h>
@@ -139,7 +140,7 @@ private:
   cRingBufferFrame *ringBuffer;
   cMutex playModeMutex;
   cCondVar playModeCond;
-  enum eCommand { cmdPlay, cmdPause, cmdPauseOnly, cmdRestart, cmdSkip };
+  enum eCommand { cmdPlay, cmdPause, cmdPauseOnly, cmdRestart, cmdSkip, cmdArtwork };
   struct Command { eCommand type; int seconds; };
   std::deque<Command> commands;
 //
@@ -147,6 +148,10 @@ private:
 #ifdef HAVE_MUSIC_LIBRARY
   std::atomic<bool> modernArtwork{false};
   bool modernRequested=false, ambientRequested=true;
+  std::atomic<bool> coverOnly{false};
+  struct ArtworkWake { std::mutex mutex; cMP3Player *owner=nullptr; };
+  std::shared_ptr<ArtworkWake> artworkWake;
+  bool artworkChanged=false; // player-thread-only command flag
 #endif
   cDecoder *decoder;
   cOutput *output;
@@ -188,6 +193,7 @@ public:
   bool IsStream(void) { return isStream; }
 #ifdef HAVE_MUSIC_LIBRARY
   bool ModernArtwork(void) const { return modernArtwork.load(); }
+  void CoverOnly(bool value) { if(coverOnly.exchange(value)!=value) Request(cmdArtwork,1); }
   void LyricsVisible(bool visible,bool preferTimed=true);
   std::shared_ptr<const mp3lyrics::Result> LyricsSnapshot(std::uint64_t &id,bool &pending) const;
 #endif

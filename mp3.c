@@ -154,6 +154,9 @@ cMenuSetupMP3::cMenuSetupMP3(
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Ambient Now Playing background"), &data.AmbientReplay));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Enable lyrics"), &data.LyricsEnabled));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Prefer synchronized lyrics"), &data.PreferTimedLyrics));
+  static const char *replayViews[]={tr("Now Playing"),tr("Lyrics"),tr("Cover only")};
+  Add(new cMenuEditStraItem(tr("Setup.MP3$Default replay view"),&data.DefaultReplayView,3,replayViews));
+  Add(new cMenuEditBoolItem(tr("Setup.MP3$Remember replay view"),&data.RememberReplayView));
   static const char *gainModes[]={tr("Legacy normalizer"),tr("ReplayGain track"),tr("ReplayGain album"),tr("disabled")};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Catalog volume adjustment"), &data.ReplayGainMode,4,gainModes));
 #ifdef HAVE_MUSIC_ONLINE_COVERS
@@ -234,6 +237,9 @@ void cMenuSetupMP3::Store(void)
   SetupStore("AmbientReplay", MP3Setup.AmbientReplay);
   SetupStore("LyricsEnabled", MP3Setup.LyricsEnabled);
   SetupStore("PreferTimedLyrics", MP3Setup.PreferTimedLyrics);
+  SetupStore("DefaultReplayView", MP3Setup.DefaultReplayView);
+  SetupStore("RememberReplayView", MP3Setup.RememberReplayView);
+  SetupStore("LastReplayView", MP3Setup.LastReplayView);
   SetupStore("ReplayGainMode",   MP3Setup.ReplayGainMode );
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   SetupStore("OnlineEnabled", MP3Setup.OnlineEnabled);
@@ -329,11 +335,12 @@ private:
   bool UseSkin(void) const { return !modern && MP3Setup.ReplayDisplay; }
 #ifdef HAVE_MUSIC_LIBRARY
   bool lyricsView=false, lastLyricsPending=false;
+  int replayView=0; // 0=Now Playing, 1=lyrics, 2=centered cover
   int lyricScroll=0, lastCue=-2;
   std::uint64_t lastLyricsId=0;
   std::shared_ptr<const mp3lyrics::Result> lastLyrics;
   bool OpenModern(void);
-  void ToggleLyrics(void);
+  void CycleReplayView(void);
   bool DrawLyrics(bool changed);
   void DrawModern(const cMP3PlayInfo &mode,int index,int total,bool changed);
 #endif
@@ -386,13 +393,17 @@ cMP3Control::cMP3Control(void)
   framesPerSecond=SecondsToFrames(1);
   osd=0; disp=0;
   font=cFont::GetFont(fontOsd);
+#ifdef HAVE_MUSIC_LIBRARY
+  replayView=MP3Setup.RememberReplayView?MP3Setup.LastReplayView:MP3Setup.DefaultReplayView;
+  if(replayView==1 && !MP3Setup.LyricsEnabled) replayView=0;
+#endif
   cStatus::MsgReplaying(this,"MP3",0,true);
 }
 
 cMP3Control::~cMP3Control()
 {
-  delete lastMode;
   Hide();
+  delete lastMode;lastMode=nullptr;
   Stop();
 }
 
@@ -585,11 +596,26 @@ bool cMP3Control::OpenModern(void)
   return true;
 }
 
-void cMP3Control::ToggleLyrics(void)
+void cMP3Control::CycleReplayView(void)
 {
-  lyricsView=!lyricsView;lyricScroll=0;lastCue=-2;lastLyrics.reset();lastLyricsId=0;
-  player->LyricsVisible(lyricsView,MP3Setup.PreferTimedLyrics!=0);
-  if(lastMode) lastMode->Hash=-1;
+  const int previous=replayView;
+  replayView=(replayView+1)%3;
+  if(replayView==1 && !MP3Setup.LyricsEnabled) replayView=2;
+  if(MP3Setup.RememberReplayView) {
+    MP3Setup.LastReplayView=replayView;
+    // VDR stores in memory here and writes on its normal setup save.
+    if(auto *plugin=cPluginManager::GetPlugin(plugin_name)) plugin->SetupStore("LastReplayView",replayView);
+  }
+  player->CoverOnly(replayView==2);
+  if(replayView==2 || previous==2 || !modern) {
+    Hide();
+    if(replayView!=2) ShowTimed();
+  } else {
+    lyricsView=replayView==1;lyricScroll=0;lastCue=-2;lastLyrics.reset();lastLyricsId=0;
+    player->LyricsVisible(lyricsView,MP3Setup.PreferTimedLyrics!=0);
+    if(lastMode) lastMode->Hash=-1;
+    ShowProgress();
+  }
 }
 
 bool cMP3Control::DrawLyrics(bool changed)
@@ -676,7 +702,10 @@ void cMP3Control::ShowProgress(bool open, bool bigWin)
     if(!visible && open) {
       HideStatus();
       #ifdef HAVE_MUSIC_LIBRARY
-      modern=!bigWin && player->ModernArtwork() && OpenModern();
+      modern=!bigWin && replayView!=2 && player->ModernArtwork() && OpenModern();
+      if(modern && replayView==1 && MP3Setup.LyricsEnabled) {
+        lyricsView=true;player->LyricsVisible(true,MP3Setup.PreferTimedLyrics!=0);
+      }
       #endif
       if(modern) { bigWin=false; }
       else if(UseSkin()) {
@@ -956,8 +985,8 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
 #ifdef HAVE_MUSIC_LIBRARY
   if(modern && !player->ModernArtwork()) Hide();
   if(!shown && player->ModernArtwork() && !visible && !Skins.IsOpen()) {
-    ShowTimed();
-    shown=visible;
+    if(replayView!=2) ShowTimed();
+    shown=replayView==2 || visible;
   }
 #endif
   ShowProgress();
@@ -1067,14 +1096,16 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
       break;
 #ifdef HAVE_MUSIC_LIBRARY
     case kInfo:
-      if(!modern || !visible || !MP3Setup.LyricsEnabled) return osUnknown;
-      ToggleLyrics();ShowProgress();break;
+      if(!player->ModernArtwork() || selecting) return osUnknown;
+      CycleReplayView();break;
     case kChanUp:
+    case kChanUp|k_Repeat:
     case kChanDn:
+    case kChanDn|k_Repeat:
       if(!modern || !lyricsView || !lastLyrics ||
          lastLyrics->lyrics.kind!=mp3lyrics::Kind::Plain) return osUnknown;
       lyricScroll=std::max(0,std::min(static_cast<int>(lastLyrics->lyrics.lines.size())-1,
-        lyricScroll+(Key==kChanUp?-1:1)));
+        lyricScroll+((static_cast<int>(Key)&~k_Repeat)==kChanUp?-1:1)));
       ShowProgress();break;
 #endif
     case kOk:
@@ -3251,6 +3282,9 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
   else if (!strcasecmp(Name, "AmbientReplay")) MP3Setup.AmbientReplay=atoi(Value)!=0;
   else if (!strcasecmp(Name, "LyricsEnabled")) MP3Setup.LyricsEnabled=atoi(Value)!=0;
   else if (!strcasecmp(Name, "PreferTimedLyrics")) MP3Setup.PreferTimedLyrics=atoi(Value)!=0;
+  else if (!strcasecmp(Name, "DefaultReplayView")) MP3Setup.DefaultReplayView=std::max(0,std::min(2,atoi(Value)));
+  else if (!strcasecmp(Name, "RememberReplayView")) MP3Setup.RememberReplayView=atoi(Value)!=0;
+  else if (!strcasecmp(Name, "LastReplayView")) MP3Setup.LastReplayView=std::max(0,std::min(2,atoi(Value)));
   #ifdef HAVE_MUSIC_ONLINE_COVERS
   else if (!strcasecmp(Name, "OnlineEnabled")) MP3Setup.OnlineEnabled=atoi(Value)!=0;
   #ifdef HAVE_MUSIC_ONLINE_METADATA

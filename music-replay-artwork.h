@@ -15,6 +15,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <functional>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -125,6 +126,7 @@ class ReplayArtworkWorker {
     CoverMode mode=CoverMode::FullHD;
     CoverPresentation presentation=CoverPresentation::Centered;
     bool preview=false,publish=false;
+    std::function<void()> notify;
   };
   std::mutex mutex;
   std::condition_variable changed;
@@ -395,6 +397,7 @@ class ReplayArtworkWorker {
         }
         if(request.publish && !result.png.empty()) PublishPreview(result.png,request.id,result.previewPath);
       } catch(...) { result.mpeg.clear(); result.png.clear(); result.previewPath.clear(); }
+      bool published=false;
       {
         std::lock_guard<std::mutex> lock(mutex);
         if(!stopping && Current(request.id)) {
@@ -405,20 +408,22 @@ class ReplayArtworkWorker {
           }
           completedOnline=renderedOnline;
 #endif
-          completed=std::move(result); ready.store(true);
+          completed=std::move(result); ready.store(true);published=true;
         }
       }
       changed.notify_all();
+      // Notify outside worker locks. Consumers must guard their lifetime.
+      if(published && request.notify) try {request.notify();} catch(...) {}
     }
   }
-  std::uint64_t Enqueue(const std::string &root,const std::string &relative,const std::string &fallback,CoverMode mode,bool preview,bool publish,const std::string &source,CoverPresentation presentation) {
+  std::uint64_t Enqueue(const std::string &root,const std::string &relative,const std::string &fallback,CoverMode mode,bool preview,bool publish,const std::string &source,CoverPresentation presentation,std::function<void()> notify) {
     std::lock_guard<std::mutex> lock(mutex);
     if(stopping || root.empty() || relative.empty()) return 0;
     if(!thread.joinable()) {
       try { thread=std::thread([this]{Run();}); } catch(...) { return 0; }
     }
     if(++next==0) ++next;
-    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.presentation=presentation; pending.preview=preview; pending.publish=publish;
+    pending.id=next; pending.root=root; pending.relative=relative; pending.fallback=fallback; pending.mode=mode; pending.presentation=presentation; pending.preview=preview; pending.publish=publish;pending.notify=std::move(notify);
 #ifdef HAVE_MUSIC_ONLINE_COVERS
     pending.onlineCache=onlineCache; pending.onlineRevision=onlineRevision.load();
 #ifdef HAVE_MUSIC_ONLINE_METADATA
@@ -453,13 +458,13 @@ public:
   ~ReplayArtworkWorker() { Stop(); }
   ReplayArtworkWorker(const ReplayArtworkWorker&)=delete;
   ReplayArtworkWorker& operator=(const ReplayArtworkWorker&)=delete;
-  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD,const std::string &source="",CoverPresentation presentation=CoverPresentation::Centered) {
-    return Enqueue(root,relative,fallback,mode,false,false,source,presentation);
+  std::uint64_t Submit(const std::string &root,const std::string &relative,const std::string &fallback="",CoverMode mode=CoverMode::FullHD,const std::string &source="",CoverPresentation presentation=CoverPresentation::Centered,std::function<void()> notify={}) {
+    return Enqueue(root,relative,fallback,mode,false,false,source,presentation,std::move(notify));
   }
   // A menu must own a separate worker instance so navigation cannot
   // supersede the audio player's artwork requests.
   std::uint64_t SubmitPreview(const std::string &root,const std::string &relative,const std::string &fallback="",bool publish=false,const std::string &source="") {
-    return Enqueue(root,relative,fallback,CoverMode::FullHD,true,publish,source,CoverPresentation::Centered);
+    return Enqueue(root,relative,fallback,CoverMode::FullHD,true,publish,source,CoverPresentation::Centered,{});
   }
   void Cancel(std::uint64_t id) {
     std::lock_guard<std::mutex> lock(mutex);
