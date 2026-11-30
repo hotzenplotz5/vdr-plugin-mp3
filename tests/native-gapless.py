@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import time
+from native_brainz_fixture import BrainzFixture, ORIGINAL, ALTERNATIVE
 
 parser=argparse.ArgumentParser()
 parser.add_argument("vdr",type=Path)
@@ -98,6 +99,13 @@ if args.cached_online_cover:
     if args.cached_enriched_cover:
         assignment_db=work.resolve()/"enrichment.db"
         cmd[-1]+=" --online-enrichment-db="+str(assignment_db)
+        alternate_cover=work/"alternate-fixture.png"
+        subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+                        "-f","lavfi","-i","color=c=green:s=128x64","-frames:v","1",
+                        "-threads","1",str(alternate_cover)],check=True)
+        with sqlite3.connect(cover_cache) as db:
+            db.execute("INSERT INTO caa_front500_v1 VALUES(?,?,?,?)",
+                       (ALTERNATIVE,alternate_cover.read_bytes(),int(time.time())+86400,int(time.time())))
 stall_env={}
 if args.io_stall_shim:
     arm, fifo, entered=(work.resolve()/name for name in ("io-arm","io-fifo","io-entered"))
@@ -107,6 +115,9 @@ if args.io_stall_shim:
                "MP3_TEST_IO_ENTERED":str(entered)}
 if args.cached_online_cover:
     stall_env["MP3_TEST_NO_ONLINE_HTTP"]="1"
+brainz_fixture=BrainzFixture(work) if args.cached_enriched_cover else None
+if brainz_fixture:
+    stall_env.update(brainz_fixture.env)
 with log_path.open("w") as log:
     process=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
                              env={**os.environ,**stall_env,"LC_ALL":"C.UTF-8",
@@ -330,15 +341,46 @@ with log_path.open("w") as log:
                 wait("online all tracks selection",lambda:osd("Music library","All tracks"))
                 ok("HITK Ok",250)
                 wait("online track list",lambda:osd("All tracks","Part 1"))
+                # Select a different track of the same album: the previous
+                # track's completion must not satisfy this new OSD request.
+                ok("HITK Down",250)
+                wait("second track",lambda:osd("All tracks","Part 2"))
                 ok("HITK Ok",250)
-                wait("online track detail",lambda:osd("Track details","Part 1"))
+                wait("online track detail",lambda:osd("Track details","Part 2"))
                 ok("HITK 0",250)
-                wait("online album menu",lambda:osd("Online album information","Album identification complete"))
+                wait("fresh online album menu",lambda:osd("Online album information","Identify this album online"))
                 ok("HITK Red",250)
-                wait("online menu completion",lambda:osd("Online album information","Album identification complete"))
-                assert ok("PLUG mp3 LIBIDENTSTATUS").startswith("complete: cached ")
-                for _ in range(5): ok("HITK Back",250)
+                wait("online menu completion",lambda:osd("Online album information","Album identification complete")
+                     and ok("PLUG mp3 LIBIDENTSTATUS")=="complete: cached "+ORIGINAL)
+                assert not brainz_fixture.requests,brainz_fixture.requests
                 print("NATIVE_ONLINE_ALBUM_OSD=PASS",flush=True)
+                # Explicit review must preserve the existing assignment until
+                # a real remote-control selection and confirmation are made.
+                ok("HITK Green",250)
+                wait("ambiguous editions",lambda:ok("PLUG mp3 LIBIDENTSTATUS")==
+                     "complete: ambiguous; manual selection required")
+                wait("review displayed",lambda:osd("Online album information","Album identification complete"))
+                assert brainz_fixture.requests==["search",ORIGINAL,ALTERNATIVE],brainz_fixture.requests
+                with sqlite3.connect(assignment_db) as db:
+                    assert db.execute("SELECT mbid FROM album_assignment_v1").fetchone()==(ORIGINAL,)
+                ok("HITK Down",250)
+                wait("first edition",lambda:osd("Online album information",ORIGINAL))
+                ok("HITK Down",250)
+                wait("alternative edition",lambda:osd("Online album information",ALTERNATIVE))
+                ok("HITK Ok",250)
+                ok("HITK Ok",250)
+                wait("manual confirmation",lambda:ok("PLUG mp3 LIBIDENTSTATUS")==
+                     "complete: manual "+ALTERNATIVE)
+                with sqlite3.connect(assignment_db) as db:
+                    assert db.execute("SELECT mbid,kind FROM album_assignment_v1").fetchone()==(ALTERNATIVE,2)
+                for _ in range(5): ok("HITK Back",250)
+                corrected,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
+                assert corrected[2]>24 and corrected[3]==512 and corrected[4]<matched[4],(matched,corrected)
+                ok(f"PLUG mp3 LIBIDENTIFY {first}")
+                wait("manual choice retained",lambda:ok("PLUG mp3 LIBIDENTSTATUS")=="complete: cached "+ALTERNATIVE)
+                assert brainz_fixture.requests==["search",ORIGINAL,ALTERNATIVE],brainz_fixture.requests
+                assert not brainz_fixture.errors,brainz_fixture.errors
+                print("NATIVE_ONLINE_MANUAL_SELECTION=PASS",flush=True)
             if args.cached_online_cover:
                 cached,_=async_request(f"MP3ART {second}","MP3ARTRESULT")
                 assert cached[2]>24 and cached[3]==512 and 0<cached[4]<=512,cached
@@ -582,6 +624,8 @@ with log_path.open("w") as log:
             except subprocess.TimeoutExpired:
                 process.kill(); process.wait()
                 raise AssertionError("VDR shutdown timed out")
+        if brainz_fixture:
+            brainz_fixture.close()
         print(log_path.read_text(errors="replace")[-16000:],flush=True)
     assert process.returncode==0,process.returncode
 log_text=log_path.read_text(errors="replace")

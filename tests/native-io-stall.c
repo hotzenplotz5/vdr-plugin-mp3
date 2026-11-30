@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -51,12 +52,31 @@ int fstatat64(int fd, const char *name, struct stat64 *st, int flags)
     return next(fd,name,st,flags);
 }
 
-// Native cached-cover fixture must never reach the real network. The
-// interposed function aborts even before DNS if a cache lookup regresses.
+// Native fixtures must never reach the real network. The interposed
+// function aborts before DNS except for the explicit loopback TLS fixture.
 CURLcode curl_easy_perform(CURL *handle)
 {
-    if (getenv("MP3_TEST_NO_ONLINE_HTTP")) _exit(96);
     CURLcode (*next)(CURL *)=dlsym(RTLD_NEXT,"curl_easy_perform");
     if (!next) _exit(97);
-    return next(handle);
+    if (!getenv("MP3_TEST_NO_ONLINE_HTTP")) return next(handle);
+    // Permit only MusicBrainz fixture traffic to loopback, keeping the
+    // original URL, hostname verification and real curl callbacks intact.
+    const char *ca=getenv("MP3_TEST_BRAINZ_CA");
+    const char *port=getenv("MP3_TEST_BRAINZ_PORT");
+    char *url=NULL;
+    const char prefix[]="https://musicbrainz.org/ws/2/release/";
+    if (!ca || !port || !*port || strspn(port,"0123456789")!=strlen(port) ||
+        curl_easy_getinfo(handle,CURLINFO_EFFECTIVE_URL,&url)!=CURLE_OK ||
+        !url || strncmp(url,prefix,sizeof(prefix)-1)!=0) _exit(96);
+    char target[128];
+    if (snprintf(target,sizeof(target),"musicbrainz.org:443:127.0.0.1:%s",port)>=(int)sizeof(target)) _exit(96);
+    struct curl_slist *routes=curl_slist_append(NULL,target);
+    if (!routes || curl_easy_setopt(handle,CURLOPT_CONNECT_TO,routes)!=CURLE_OK ||
+        curl_easy_setopt(handle,CURLOPT_CAINFO,ca)!=CURLE_OK ||
+        curl_easy_setopt(handle,CURLOPT_PROXY,"")!=CURLE_OK ||
+        curl_easy_setopt(handle,CURLOPT_FOLLOWLOCATION,0L)!=CURLE_OK) _exit(96);
+    CURLcode result=next(handle);
+    if (curl_easy_setopt(handle,CURLOPT_CONNECT_TO,NULL)!=CURLE_OK) _exit(96);
+    curl_slist_free_all(routes);
+    return result;
 }
