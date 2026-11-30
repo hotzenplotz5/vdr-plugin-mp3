@@ -378,8 +378,16 @@ Experimental online release covers (development, offline CI verified):
   on 5646c5b, and native opt-out invalidation passed on 335cb41.
   Changed-file selection and converter invalidation passed on 2641e2e.
   Cross-album cancellation and overlapping scan/playback/refresh remain
-  unverified: a native test expected the total catalog count rather than
-  incremental scan counts. Corrected test awaits full CI.
+  unverified: the corrected incremental scan test now reaches the next
+  review, but the held request did not arrive in the previous native run.
+  New test-only pacing and diagnostics, separate TLS handler completion,
+  and native positive-cache restart before clearing await full CI.
+  The existing GitHub Actions baseline workflow offers a manual
+  live_online_smoke option (default off, non-gating), using only a fixed
+  public Radiohead album and release ID with the production HTTPS
+  transport. Check its MUSIC_LIVE_PROVIDER_SMOKE marker; a green overall
+  workflow alone is not live-provider evidence. No local collection data
+  is transmitted by that test.
 
 Native SVDRP commands (when compiled with catalog support):
   PLUG mp3 LIBSCAN       start an incremental scan

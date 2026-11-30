@@ -4,6 +4,13 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MB-7 remaining native lifecycle and public smoke
+
+- [ccfce0a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ccfce0aece9b85cfd9be55b04f242e2568d14f5f): optional public provider smoke using the existing manual baseline workflow input live_online_smoke (default false; continue-on-error; no required CI dependency on provider uptime). Fixed public Radiohead album/release; real search, release lookup/layout and CAA cover transport, no local files or credentials. Not executed; container DNS failure and no workflow dispatch action available in the current connector.
+- [6c6cbec](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6c6cbec85bcb2a76648d83e43434a09260b79b1f): retain the real downloaded-cache fixture entries across process restart, verify opt-out persists, re-enable and deliver the corrected album cover for a track without local artwork; then confirm cache clear through native setup. Native positive cache restart test pending.
+- [3b40c24](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/3b40c2426248cf94bb9fdcf9838293460778d280): test-only pacing after the previous provider request, explicit completion handshake for cancelled held TLS handlers, check post-rescan track identity/fingerprints, and report terminal worker status and OSD/provider diagnostics on a missing request. No production changes. Full CI pending.
+- Runs 46375071422 (6481d1a) and 46375147410 (6afd71d) each 14/15. Native job 141700806807 passes stale selection and the corrected incremental scan, then times out waiting for the second held provider request at native-gapless.py:846; root cause not yet demonstrated. Cross-album and simultaneous worker tests not verified.
+
 ### 2026-11-30 — MB-7 incremental scan fixture correction
 
 - [6481d1a](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6481d1ad2772ac5827b0120b178d843974c1c1a1): correct the native acceptance test after touching part1 and adding part3. LIBSTATUS counts newly indexed/changed entries, not all catalog rows; expect two indexed, one unchanged, zero incomplete sources, and independently assert three catalog rows. No production behavior changed. CI pending.
