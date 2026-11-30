@@ -504,9 +504,18 @@ The sndfile seek now waits at most 100 ms for an outstanding read
 (before attempting the actual seek); if still busy, the seek is rejected
 without dropping valid queued PCM or emitting a completed seek event.
 This does not bound the seek syscall itself. The eight-cycle lifecycle
-regression records process RSS and thread count; stop cycles now pause
-before querying to avoid racing natural EOF. The new seek and corrected
-soak regressions await CI. No real NAS or bounded-shutdown guarantee.
+regression records process RSS and thread count; stop cycles pause
+before querying to avoid racing natural EOF. Both seek and corrected
+soak regressions passed native CI on 302e5c7 (8 cycles, 35.6 seconds,
+RSS 22100 to 22368 KiB, threads 5 to 5). A combined native workload now
+exercises repeated full-album playback, OSD navigation, service queries,
+favorite edits and incremental scans, checks exact PCM and stable track
+IDs, and records RSS, threads, open descriptors and key observation
+times. Six cycles in the existing native CI job; optional 60-cycle
+manual baseline workflow input long_native_soak (default off,
+non-gating). Check NATIVE_MIXED_SOAK=PASS and per-cycle logs, not just
+workflow status. Combined workload results pending. These are isolated
+test-device workloads, not physical NAS or bounded-shutdown guarantees.
 
 CI verified the VDR 2.6.0 and 2.8.4 plugin builds with and without TagLib,
 standalone C++ catalog/scanner/query/worker tests, and generated MP3, FLAC,

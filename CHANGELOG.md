@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — MP3-9/10 combined native workload
+
+- [e180445](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/e180445606d72157984e4004ca25ac5ff44b605f): six-cycle combined native album playback/OSD/catalog workload with service reads, alternating favorite edits and incremental scans during PCM delivery; exact PCM hashes and stable track identities, RSS/thread/fd snapshots and key-to-observer timings. Optional 60-cycle manual long_native_soak input, default off and non-gating; no new CI job or production changes. Combined test pending.
+- Verified runs 46394582159, 46394749547, 46394828174 and 46394929181 each 15/15. Native job 141766407942 confirms seek/read/prefetch stall recovery, eight-cycle lifecycle regression (35.6 s, RSS 22100->22368 KiB, threads 5->5), shutdown after held read returns (4503.5 ms), concurrent scan/playback/refresh and both 100k OSD variants. No actual NAS or long-duration leak claim.
+
 ### 2026-11-30 — MP3-9/10 seek under decoder read stall
 
 - [1d5de86](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1d5de8604bd8dbab3028920dad64324157829a91): hold the sixteenth sndfile read after playback begins; request backward seek and pause while held, assert no clear or completed seek event, then resume and require sample-exact PCM. Native CI pending.
