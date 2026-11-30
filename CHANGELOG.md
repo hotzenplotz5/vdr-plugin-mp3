@@ -4,6 +4,12 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — extended native acceptance and package fixture
+
+- [5517cf4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5517cf4e64c548bcda4527e77b07ad9881b9b585): seed minimal isolated VDR source/channel fixture for installed package native tests, since fresh target containers lack channels.conf. No system configuration changes. CI pending.
+- Run 46424851001: both target 2.8.4 packages built, upgraded, loaded; all three database files preserved, online opt-in and ELF checks passed. Additional native runtime test failed before playback on missing channels.conf. Stock Noble passed; stock Resolute failed mirror download. Earlier stock Resolute 46424594714 passed.
+- Extended 60-cycle native workload verified (46421691312, job 141858199238): 3108.7 s, RSS 22848->25152 KiB, peak 25536, threads 7->7, fds 5->5, 360 OSD observer samples median 100.7 ms max 101.7 ms. Overall workflow 14/15 due to unrelated dependency download failure. Physical output/NAS remain open.
+
 ### 2026-11-30 — MP3-11 package archive recovery and installed online acceptance
 
 - [ca4960c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ca4960c693f9f994fce01a05f56ca7d599ce370b): recommend ca-certificates for optional HTTPS; preserve all three nonempty SQLite test files byte-for-byte across reinstall; use existing full enriched local TLS/CAA native regression against installed target binaries, not just cover-only mode. Installed package results pending.

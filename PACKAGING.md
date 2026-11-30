@@ -102,7 +102,16 @@ for initial CA installation, then the container's installed trust store.
 On failed initial index refresh it falls back to the signed Ubuntu
 mirror at mirrors.edge.kernel.org; target series, pockets, components
 and Signed-By are unchanged. Neither TLS nor archive signatures are
-disabled. Reachability/build results remain unverified.
+disabled. Run 46424594714 stock Resolute passed; subsequent run
+46424851001 stock Noble passed all checks, while stock Resolute failed
+mirror downloads. Both Seahawk 2.8.4 jobs on ca4960c (Noble 141869067745,
+Resolute 141869067636) built and passed package contents, actual archive
+upgrade, byte-for-byte preservation of all three test database files,
+online opt-in and installed plugin loading. The subsequent native
+runtime fixture failed before playback because fresh containers had
+no channels.conf. 5517cf4 seeds a synthetic channel only inside the
+temporary fixture. Target native runtime and artifact publication
+still pending. No PPA upload.
 
 ## Launchpad preparation
 
