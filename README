@@ -338,7 +338,7 @@ Experimental online release covers (development, offline CI verified):
   A failed refresh leaves stored metadata unchanged. Red reads the saved
   metadata of a tagged release when available; no implicit refresh occurs.
 
-  Setup -> Plugins -> mp3 -> Online music services enables/disables the
+  Setup -> Plugins -> mp3 -> Online services -> Online music services enables/disables the
   configured online features at runtime (save with OK). The CLI paths are
   still required; this setting cannot opt in without them. LIBONLINE [ON|OFF]
   exposes the same persisted control. Disabling cancels identification and
@@ -761,6 +761,19 @@ MP3-13 experimental native Now Playing:
   Use Images background (BackgrMode=2), then start a new catalog playback
   session. The cover worker prepares a left-aligned still image and the
   native replay OSD draws a right-hand metadata and progress panel.
+  The native MP3 plugin setup is organized into categories:
+  Playback (repeat, shuffle, queue behavior, ReplayGain);
+  Display (modern view, background, cover resolution, initial view, details);
+  Music library and navigation (browser/playlist entry and selection);
+  Lyrics (local/synchronized/optional LRCLIB);
+  Online services (master switch, optional automatic covers, cache actions);
+  Classic playback (legacy renderer, rotating info, title order, tags);
+  Advanced settings (audio output, normalizer/limiter, proxy, CDDB).
+  Optional categories depend on compiled features. Open with OK, adjust
+  values, press OK to apply the page or Back to discard its edits. Values
+  already saved on other pages remain unchanged; no setup.conf migration.
+  Cover-cache maintenance is an immediate confirmed action, not a draft.
+
   Existing remote playback and seek keys remain assigned; OK toggles the
   information OSD. If the panel area is unavailable, the old replay OSD
   is used. Disable Modern Now Playing and start a new session to restore
@@ -785,7 +798,7 @@ MP3-13 experimental native Now Playing:
   position. No tag writes or background lyrics search while the view is
   hidden.
   Experimental online fallback (WITH_MUSIC_ONLINE_METADATA=1 only):
-  Setup -> Plugins -> mp3 -> Online lyrics (LRCLIB), OnlineLyrics=0
+  Setup -> Plugins -> mp3 -> Lyrics -> Online lyrics (LRCLIB), OnlineLyrics=0
   by default. LyricsEnabled and the master OnlineEnabled must also be on.
   No cover-cache path is required for lyrics. All local sources, including
   plain text, take precedence. Only when the lyrics view is open and local

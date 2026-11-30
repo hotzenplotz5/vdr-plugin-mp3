@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — categorized native plugin setup
+
+- [a5a3236](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a5a3236c8f46560cc8db65928254f2c912f4754e): replace the flat MP3 settings list with native playback, display, music library/navigation, lyrics, online services, classic playback and advanced categories. Each page edits a private copy; OK applies, Back cancels. Retain all setup.conf keys/values, conditional build support and cover-cache maintenance. [8c58d19](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8c58d19a0faae836d33e3c985017d831f5fb25de): actual native SVDRP setup navigation and save/cancel/reopen regression added. New CI pending.
+
 ### 2026-11-30 — native Info key dispatch and setup clarity
 
 - [6296199](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/6296199ad341c773c3c2938f300b99b4d8971ba8): handle the real VDR Info key through cControl::GetInfo after VDR hides replay OSD, rather than relying solely on ProcessKey. Native SVDRP artwork-cycle regression added; CI pending. Actual yaVDR 2.8.3 package build/installation and LRCLIB display confirmed by maintainer; complete hardware acceptance remains open.
