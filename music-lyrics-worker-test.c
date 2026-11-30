@@ -82,6 +82,27 @@ int main(int argc,char **argv) {
   assert(snap.id==id && snap.result && snap.result->origin==Origin::Txt);
   local.Cancel();assert(!local.Get().id);
   local.Stop();assert(!local.Submit(root,"track.mp3"));
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  Signature signature;signature.title="Fixture";signature.artist="Artist";signature.album="Album";signature.durationMs=120000;
+  std::atomic<unsigned> remoteCalls{0};
+  Session online(ResolveLocal,[&](bool enabled,const Signature &s,bool,const OnlineCancel &){
+    assert(enabled && s.title=="Fixture");++remoteCalls;
+    ProviderResult result;result.status=ProviderStatus::Found;result.id=1;result.lyrics=Parse("[00:01]Fixture",true);return result;
+  });
+  auto await=[&]{for(int n=0;n<300;++n){auto s=online.Get();if(s.id && !s.pending && s.result)return s.result;std::this_thread::sleep_for(std::chrono::milliseconds(10));}assert(false);return std::shared_ptr<const Result>();};
+  online.Track(root,"track.mp3",signature);
+  online.ConfigureOnline(true);assert(!online.Get().id && remoteCalls==0);
+  online.View(true);assert(await()->origin==Origin::Txt && remoteCalls==0);
+  online.View(false);
+  assert(unlink((root+"/track.txt").c_str())==0);
+  online.ConfigureOnline(false);online.View(true);assert(await()->origin==Origin::None && remoteCalls==0);
+  online.ConfigureOnline(true);assert(await()->origin==Origin::Online && remoteCalls==1);
+  online.View(false);online.View(true);assert(await()->origin==Origin::Online && remoteCalls==1);
+  online.ConfigureOnline(false);assert(await()->origin==Origin::None && remoteCalls==1);
+  online.ConfigureOnline(true);assert(await()->origin==Origin::Online && remoteCalls==2);
+  online.View(false);online.Stop();write("track.txt","First\nZweite Zeile");
+  std::puts("music integrated lyrics local priority, opt-in, hidden view and cache reset passed");
+#endif
   assert(unlink((root+"/track.txt").c_str())==0);
   assert(unlink((root+"/track.mp3").c_str())==0);
   assert(rmdir(root.c_str())==0);

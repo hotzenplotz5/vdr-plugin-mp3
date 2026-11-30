@@ -771,3 +771,15 @@ msgstr "Kanäle"
 
 msgid "Next track"
 msgstr "Nächster Titel"
+
+msgid "Setup.MP3$Online lyrics (LRCLIB)"
+msgstr "Online-Songtexte (LRCLIB)"
+
+msgid "Local lyrics"
+msgstr "Lokale Songtexte"
+
+msgid "Online lyrics unavailable"
+msgstr "Online-Songtexte nicht erreichbar"
+
+msgid "Online lyrics did not match"
+msgstr "Online-Songtext stimmt nicht überein"

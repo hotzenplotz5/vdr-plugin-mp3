@@ -173,6 +173,8 @@ jobs:
           python3 tests/lyrics-transport.py "$RUNNER_TEMP/music-lyrics-online-test" "$RUNNER_TEMP/online-tls-shim.so"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-lyrics-worker-test.c -o "$RUNNER_TEMP/music-lyrics-worker-test"
           "$RUNNER_TEMP/music-lyrics-worker-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread -DHAVE_MUSIC_ONLINE_METADATA music-lyrics-worker-test.c $(pkg-config --cflags --libs libcurl json-c) -o "$RUNNER_TEMP/music-lyrics-worker-online-test"
+          "$RUNNER_TEMP/music-lyrics-worker-online-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread -DHAVE_MUSIC_TAGLIB music-lyrics-worker-test.c $(pkg-config --cflags --libs taglib) -o "$RUNNER_TEMP/music-lyrics-worker-tags-test"
           "$RUNNER_TEMP/music-lyrics-worker-tags-test"
           ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i sine=frequency=431 -t 1 -c:a flac -metadata $'SYNCEDLYRICS=[00:01.00]First\n[00:02.30]Second' "$RUNNER_TEMP/lyrics-tagged.flac"

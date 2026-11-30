@@ -54,6 +54,9 @@ public:
   int CoverMode; // 0=SD, 1=HD, 2=Full HD
   int ModernReplay, AmbientReplay; // opt-in native catalog Now Playing
   int LyricsEnabled, PreferTimedLyrics;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  int OnlineLyrics; // independent explicit opt-in, LRCLIB
+#endif
   int DefaultReplayView, RememberReplayView, LastReplayView;
   int ReplayAudioInfo, ReplayNextTrack;
   int InitialReplayView(void) const;

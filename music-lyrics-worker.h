@@ -3,6 +3,9 @@
 #define VDR_MP3_MUSIC_LYRICS_WORKER_H
 #include "music-lyrics.h"
 #include "music-path.h"
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+#include "music-lyrics-online.h"
+#endif
 #include <atomic>
 #include <cerrno>
 #include <condition_variable>
@@ -28,10 +31,12 @@
 
 namespace mp3lyrics {
 using Cancelled=std::function<bool()>;
-enum class Origin { None, Lrc, Embedded, Txt };
+enum class Origin { None, Lrc, Embedded, Txt, Online };
+enum class OnlineOutcome { None, Missing, Unavailable, Mismatch };
 struct Result {
   Lyrics lyrics;
   Origin origin=Origin::None;
+  OnlineOutcome online=OnlineOutcome::None;
 };
 inline std::string Join(const std::string &root,const std::string &relative) {
   return root+(root=="/"?"":"/")+relative;
@@ -179,29 +184,63 @@ private:
     std::uint64_t id=0;
     std::string root,relative;
     bool preferTimed=true;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    Signature signature;
+    bool online=false;
+#endif
   };
   mutable std::mutex mutex;
   std::condition_variable changed;
   std::thread thread;
   Resolver resolver;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  LyricsFetch fetch;
+  bool resetCache=false;
+#endif
   std::atomic<std::uint64_t> latest{0};
   std::uint64_t next=0;
   bool stopping=false;
   Request pending;
   Snapshot snapshot;
   void Run() {
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    LyricsCache cache;
+#endif
     for(;;) {
       Request request;
       {
         std::unique_lock<std::mutex> lock(mutex);
-        changed.wait(lock,[&]{return stopping || pending.id!=0;});
+        changed.wait(lock,[&]{return stopping || pending.id!=0
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+          || resetCache
+#endif
+          ;});
         if(stopping) return;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+        // Only this thread ever touches the cache. No network under mutex.
+        if(resetCache){cache.Clear();resetCache=false;}
+        if(!pending.id)continue;
+#endif
         request=std::move(pending);pending=Request();
       }
       auto cancelled=[&]{return latest.load()!=request.id;};
       std::shared_ptr<const Result> value;
       try {
-        value=std::make_shared<const Result>(resolver(request.root,request.relative,request.preferTimed,cancelled));
+        auto local=resolver(request.root,request.relative,request.preferTimed,cancelled);
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+        // Every local source wins, even unsynchronized text. Never send
+        // a filename or path; only the four copied catalog signature fields.
+        if(request.online && !Available(local.lyrics) && !cancelled() &&
+           ValidSignature(request.signature) && Regular(Join(request.root,request.relative))) {
+          const auto remote=cache.Resolve(true,request.signature,request.preferTimed,fetch,cancelled);
+          if(remote.status==ProviderStatus::Found) {
+            local.lyrics=remote.lyrics;local.origin=Origin::Online;
+          } else if(remote.status==ProviderStatus::Missing) local.online=OnlineOutcome::Missing;
+          else if(remote.status==ProviderStatus::Mismatch) local.online=OnlineOutcome::Mismatch;
+          else if(remote.status!=ProviderStatus::Cancelled) local.online=OnlineOutcome::Unavailable;
+        }
+#endif
+        value=std::make_shared<const Result>(std::move(local));
       } catch(...) {}
       {
         std::lock_guard<std::mutex> lock(mutex);
@@ -211,11 +250,29 @@ private:
     }
   }
 public:
-  explicit Worker(Resolver resolve=ResolveLocal):resolver(std::move(resolve)){}
+  explicit Worker(Resolver resolve=ResolveLocal
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      ,LyricsFetch onlineFetch=LyricsHttps::Fetch
+#endif
+      ):resolver(std::move(resolve))
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      ,fetch(std::move(onlineFetch))
+#endif
+      {}
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  void ClearOnline() {
+    std::lock_guard<std::mutex> lock(mutex);
+    latest.store(0);pending=Request();snapshot=Snapshot();resetCache=true;changed.notify_all();
+  }
+#endif
   Worker(const Worker&)=delete;
   Worker& operator=(const Worker&)=delete;
   ~Worker(){Stop();}
-  std::uint64_t Submit(const std::string &root,const std::string &relative,bool preferTimed=true) {
+  std::uint64_t Submit(const std::string &root,const std::string &relative,bool preferTimed=true
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      ,const Signature &signature=Signature(),bool online=false
+#endif
+      ) {
     std::lock_guard<std::mutex> lock(mutex);
     if(stopping) return 0;
     if(!thread.joinable()) {
@@ -223,6 +280,9 @@ public:
     }
     if(++next==0)++next;
     pending.id=next;pending.root=root;pending.relative=relative;pending.preferTimed=preferTimed;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    pending.signature=signature;pending.online=online;
+#endif
     latest.store(next);snapshot.id=next;snapshot.pending=true;snapshot.result.reset();
     changed.notify_all();
     return next;
@@ -253,14 +313,45 @@ class Session {
   Worker worker;
   std::string root,relative;
   bool visible=false,preferTimed=true;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  Signature signature;
+  bool online=false;
+#endif
   void Submit() {
-    if(visible && !root.empty() && !relative.empty()) worker.Submit(root,relative,preferTimed);
+    if(visible && !root.empty() && !relative.empty()) worker.Submit(root,relative,preferTimed
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      ,signature,online
+#endif
+      );
   }
 public:
-  explicit Session(Worker::Resolver resolver=ResolveLocal):worker(std::move(resolver)){}
-  void Track(const std::string &base,const std::string &path) {
+  explicit Session(Worker::Resolver resolver=ResolveLocal
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      ,LyricsFetch fetch=LyricsHttps::Fetch
+#endif
+      ):worker(std::move(resolver)
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      ,std::move(fetch)
+#endif
+      ){}
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  void ConfigureOnline(bool enabled,bool reset=false) {
     std::lock_guard<std::mutex> lock(mutex);
-    worker.Cancel();root=base;relative=path;Submit();
+    if(online==enabled && !reset)return;
+    online=enabled;worker.ClearOnline();Submit();
+  }
+#endif
+  void Track(const std::string &base,const std::string &path
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+      ,const Signature &identity=Signature()
+#endif
+      ) {
+    std::lock_guard<std::mutex> lock(mutex);
+    worker.Cancel();root=base;relative=path;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    signature=identity;
+#endif
+    Submit();
   }
   void View(bool show,bool prefer=true) {
     std::lock_guard<std::mutex> lock(mutex);

@@ -49,6 +49,9 @@ cMP3Setup::cMP3Setup(void)
   AmbientReplay = 1;
   LyricsEnabled = 1;
   PreferTimedLyrics = 1;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  OnlineLyrics = 0;
+#endif
   DefaultReplayView = 0;
   RememberReplayView = 0;
   LastReplayView = -1;

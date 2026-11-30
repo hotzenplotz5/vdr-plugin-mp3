@@ -42,6 +42,9 @@
 #include "music-replay-view.h"
 static mp3library::ReplayArtworkWorker replayArtwork;
 static mp3lyrics::Session replayLyrics;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+void ConfigureReplayLyrics(bool enabled) {replayLyrics.ConfigureOnline(enabled);}
+#endif
 void StopReplayArtwork(void) { replayArtwork.Stop(); replayLyrics.Stop(); }
 #ifdef HAVE_MUSIC_ONLINE_COVERS
 void ConfigureReplayOnlineCache(const std::string &path) { replayArtwork.ConfigureOnlineCache(path); }
@@ -1605,6 +1608,9 @@ cMP3Player::cMP3Player()
 #ifdef HAVE_MUSIC_LIBRARY
   replayLyrics.View(false);
   replayLyrics.Track("","");
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  replayLyrics.ConfigureOnline(MP3Setup.LyricsEnabled && MP3Setup.OnlineLyrics,true);
+#endif
   artworkWake=std::make_shared<ArtworkWake>(); artworkWake->owner=this;
   modernRequested=MP3Setup.ModernReplay!=0;
   coverOnly=MP3Setup.InitialReplayView()==2;
@@ -1932,7 +1938,22 @@ void cMP3Player::Action(void)
 #ifdef HAVE_MUSIC_LIBRARY
                 catalogArtwork=playing->CatalogArtwork(artworkRoot,artworkRelative,&artworkSource);
                 if(catalogArtwork) {
-                  if(modernRequested) replayLyrics.Track(artworkRoot,artworkRelative);
+                  if(modernRequested) {
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+                    mp3lyrics::Signature identity;
+                    // Catalog metadata is immutable and already present;
+                    // duration comes from the active decoder. No DB/tag read.
+                    if(!isStream && si && si->Total>0 && si->Total<=3600) {
+                      identity.title=playing->CatalogTitle();
+                      identity.artist=playing->CatalogArtist();
+                      identity.album=playing->CatalogAlbum();
+                      identity.durationMs=si->Total*1000;
+                    }
+                    replayLyrics.Track(artworkRoot,artworkRelative,identity);
+#else
+                    replayLyrics.Track(artworkRoot,artworkRelative);
+#endif
+                  }
                   // Never leave a previous track's cover visible while its
                   // successor is being prepared. The worker replaces this
                   // static fallback only after successful conversion.
@@ -2143,6 +2164,9 @@ abort:
 #ifdef HAVE_MUSIC_LIBRARY
   replayArtwork.Cancel(artworkRequest);
   replayLyrics.View(false);replayLyrics.Track("","");
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  replayLyrics.ConfigureOnline(false,true);
+#endif
 #endif
   Lock();
   // All decoder and output teardown is owned by this thread.

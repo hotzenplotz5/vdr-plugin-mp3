@@ -155,6 +155,9 @@ cMenuSetupMP3::cMenuSetupMP3(
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Ambient Now Playing background"), &data.AmbientReplay));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Enable lyrics"), &data.LyricsEnabled));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Prefer synchronized lyrics"), &data.PreferTimedLyrics));
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  Add(new cMenuEditBoolItem(tr("Setup.MP3$Online lyrics (LRCLIB)"), &data.OnlineLyrics));
+#endif
   static const char *replayViews[]={tr("Now Playing"),tr("Lyrics"),tr("Cover only")};
   Add(new cMenuEditStraItem(tr("Setup.MP3$Default replay view"),&data.DefaultReplayView,3,replayViews));
   Add(new cMenuEditBoolItem(tr("Setup.MP3$Remember replay view"),&data.RememberReplayView));
@@ -240,6 +243,10 @@ void cMenuSetupMP3::Store(void)
   SetupStore("AmbientReplay", MP3Setup.AmbientReplay);
   SetupStore("LyricsEnabled", MP3Setup.LyricsEnabled);
   SetupStore("PreferTimedLyrics", MP3Setup.PreferTimedLyrics);
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  SetupStore("OnlineLyrics", MP3Setup.OnlineLyrics);
+  ConfigureReplayLyrics(MP3Setup.LyricsEnabled && MP3Setup.OnlineLyrics);
+#endif
   SetupStore("DefaultReplayView", MP3Setup.DefaultReplayView);
   SetupStore("RememberReplayView", MP3Setup.RememberReplayView);
   SetupStore("LastReplayView", MP3Setup.LastReplayView);
@@ -655,14 +662,19 @@ bool cMP3Control::DrawLyrics(bool changed)
   if(!changed && id==lastLyricsId && result==lastLyrics && pending==lastLyricsPending && cue==lastCue && lyricRow==lastLyricRow)
     return false;
   lastLyricsId=id;lastLyrics=result;lastLyricsPending=pending;lastCue=cue;lastLyricRow=lyricRow;
-  const int top=4*fh,bottom=bh-2*fh-fh/3-1;
+  const int top=5*fh,bottom=bh-2*fh-fh/3-1;
   const int lines=(bottom-top+1)/fh;
   if(lines<1)return false;
   const tColor bg=0xFF181C24,muted=0xFFB2B7C0;
-  osd->DrawRectangle(0,top,bw-1,bottom,bg);
+  osd->DrawRectangle(0,top-fh,bw-1,bottom,bg);
+  const char *source=result && result->origin==mp3lyrics::Origin::Online? "LRCLIB":
+    result && result->origin!=mp3lyrics::Origin::None?tr("Local lyrics"):tr("Lyrics");
+  osd->DrawText(fw,top-fh,source,muted,bg,font,bw-2*fw,fh);
   if(kind!=mp3lyrics::Kind::Timed && kind!=mp3lyrics::Kind::Plain) {
     const char *message=pending?tr("Loading lyrics..."):kind==mp3lyrics::Kind::Instrumental?
-      tr("Instrumental"):tr("No lyrics available");
+      tr("Instrumental"):result && result->online==mp3lyrics::OnlineOutcome::Unavailable?
+      tr("Online lyrics unavailable"):result && result->online==mp3lyrics::OnlineOutcome::Mismatch?
+      tr("Online lyrics did not match"):tr("No lyrics available");
     osd->DrawText(fw,top,message,muted,bg,font,bw-2*fw,fh);
     return true;
   }
@@ -3342,6 +3354,9 @@ bool cPluginMp3::SetupParse(const char *Name, const char *Value)
   else if (!strcasecmp(Name, "AmbientReplay")) MP3Setup.AmbientReplay=atoi(Value)!=0;
   else if (!strcasecmp(Name, "LyricsEnabled")) MP3Setup.LyricsEnabled=atoi(Value)!=0;
   else if (!strcasecmp(Name, "PreferTimedLyrics")) MP3Setup.PreferTimedLyrics=atoi(Value)!=0;
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+  else if (!strcasecmp(Name, "OnlineLyrics")) MP3Setup.OnlineLyrics=atoi(Value)!=0;
+#endif
   else if (!strcasecmp(Name, "DefaultReplayView")) MP3Setup.DefaultReplayView=std::max(0,std::min(2,atoi(Value)));
   else if (!strcasecmp(Name, "RememberReplayView")) MP3Setup.RememberReplayView=atoi(Value)!=0;
   else if (!strcasecmp(Name, "LastReplayView")) MP3Setup.LastReplayView=std::max(-1,std::min(2,atoi(Value)));
