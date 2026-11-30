@@ -108,6 +108,19 @@ class ReplayArtworkWorker {
 #endif
 #endif
   ReplayArtworkResult completed;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+  bool completedOnline=false;
+  // Caller holds mutex. Preserve completion delivery for the existing
+  // request, but never expose an invalidated online image to its consumer.
+  void InvalidateOnlineLocked(){
+    onlineRevision.fetch_add(1);
+    if(completedOnline){
+      completed.mpeg.clear();completed.png.clear();completed.previewPath.clear();
+      completed.cacheHit=false;completedOnline=false;
+    }
+    changed.notify_all();
+  }
+#endif
   // One worker-owned entry (at most 8 MiB input + 8 MiB output).
   // Exact picture bytes and rendering mode identify it, not filename.
   Artwork cachedArt;
@@ -132,20 +145,21 @@ class ReplayArtworkWorker {
     }
   };
   bool Current(std::uint64_t id) const { return latest.load()==id; }
-  bool Convert(const Artwork &art,std::uint64_t id,CoverMode mode,bool preview,std::vector<unsigned char> &out) {
+  template<class Valid>
+  bool Convert(const Artwork &art,CoverMode mode,bool preview,std::vector<unsigned char> &out,const Valid &valid) {
     Temp tmp;
-    if(!Current(id) || !tmp.Create(preview)) return false;
+    if(!valid() || !tmp.Create(preview)) return false;
     int fd=open(tmp.input.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
     if(fd<0) return false;
     std::size_t offset=0;
-    while(offset<art.bytes.size() && Current(id)) {
+    while(offset<art.bytes.size() && valid()) {
       const ssize_t n=write(fd,art.bytes.data()+offset,art.bytes.size()-offset);
       if(n>0) offset+=static_cast<std::size_t>(n);
       else if(n<0 && errno==EINTR) continue;
       else break;
     }
     close(fd);
-    if(offset!=art.bytes.size() || !Current(id)) return false;
+    if(offset!=art.bytes.size() || !valid()) return false;
     // Optional external converter; no shell, no user-derived options, no
     // network input. A private directory holds only this request's files.
     const char *format=art.mime=="image/png"?"png_pipe":art.mime=="image/jpeg"?"jpeg_pipe":"gif";
@@ -172,16 +186,16 @@ class ReplayArtworkWorker {
       const pid_t done=waitpid(pid,&status,WNOHANG);
       if(done==pid) break;
       if(done<0 && errno!=EINTR) return false;
-      if(!Current(id) || std::chrono::steady_clock::now()>=deadline) {
+      if(!valid() || std::chrono::steady_clock::now()>=deadline) {
         kill(pid,SIGKILL);
         while(waitpid(pid,&status,0)<0 && errno==EINTR) {}
         return false;
       }
       // Wait for cancellation or the bounded child-process exit check.
       std::unique_lock<std::mutex> lock(mutex);
-      changed.wait_for(lock,std::chrono::milliseconds(20),[&]{return !Current(id);});
+      changed.wait_for(lock,std::chrono::milliseconds(20),[&]{return !valid();});
     }
-    if(!WIFEXITED(status) || WEXITSTATUS(status)!=0 || !Current(id)) return false;
+    if(!WIFEXITED(status) || WEXITSTATUS(status)!=0 || !valid()) return false;
     fd=open(tmp.output.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
     if(fd<0) return false;
     struct stat st;
@@ -190,7 +204,7 @@ class ReplayArtworkWorker {
     try { if(ok) out.resize(static_cast<std::size_t>(st.st_size)); }
     catch(...) { close(fd); throw; }
     offset=0;
-    while(ok && offset<out.size() && Current(id)) {
+    while(ok && offset<out.size() && valid()) {
       const ssize_t n=read(fd,out.data()+offset,out.size()-offset);
       if(n>0) offset+=static_cast<std::size_t>(n);
       else if(n<0 && errno==EINTR) continue;
@@ -199,7 +213,7 @@ class ReplayArtworkWorker {
     close(fd);
     int width=0,height=0;
     const auto layout=Layout(mode);
-    ok=ok && offset==out.size() && Current(id) &&
+    ok=ok && offset==out.size() && valid() &&
       (preview?PreviewDimensions(out,width,height):
        StillDimensions(out,width,height) && width==layout.width && height==layout.height);
     if(!ok) out.clear();
@@ -289,16 +303,24 @@ class ReplayArtworkWorker {
         // recognized by signature but failed to decode. Keep every attempt
         // on this worker and never publish a superseded request.
         auto &output=request.preview?result.png:result.mpeg;
-        auto render=[&](Artwork &image) {
-          if(!Current(request.id)) return false;
+        auto render=[&](Artwork &image,bool online) {
+          const auto valid=[&]{
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+            return Current(request.id)&&(!online||onlineCurrent());
+#else
+            (void)online;
+            return Current(request.id);
+#endif
+          };
+          if(!valid()) return false;
           if(!cachedImage.empty() && request.preview==cachedPreview && request.mode==cachedMode &&
              image.mime==cachedArt.mime && image.bytes==cachedArt.bytes) {
             output=cachedImage;
             result.cacheHit=true;
             return true;
           }
-          if(Convert(image,request.id,request.mode,request.preview,output)) {
-            if(Current(request.id)) {
+          if(Convert(image,request.mode,request.preview,output,valid)) {
+            if(valid()) {
               cachedArt=std::move(image); cachedMode=request.mode;
               cachedPreview=request.preview; cachedImage=output;
             }
@@ -307,15 +329,17 @@ class ReplayArtworkWorker {
           output.clear();
           // Conversion failure only: StillPicture returns void, so no
           // reliable device-level auto-negotiation is possible.
-          if(!request.preview && request.mode!=CoverMode::SD && Current(request.id))
-            if(Convert(image,request.id,CoverMode::SD,false,output)) return true;
+          if(!request.preview && request.mode!=CoverMode::SD && valid())
+            if(Convert(image,CoverMode::SD,false,output,valid)) return true;
           output.clear();
           return false;
         };
 #ifdef HAVE_MUSIC_ONLINE_COVERS
         if(onlineFound&&!onlineCurrent())found=false;
+        bool rendered=found && render(art,onlineFound);
+#else
+        bool rendered=found && render(art,false);
 #endif
-        bool rendered=found && render(art);
 #ifdef HAVE_MUSIC_ONLINE_COVERS
         if(onlineFound&&!onlineCurrent()){output.clear();rendered=false;result.cacheHit=false;}
         renderedOnline=onlineFound&&rendered;
@@ -325,7 +349,7 @@ class ReplayArtworkWorker {
           if(realpath(request.fallback.c_str(),actual) &&
              ReadArtworkFile(actual,ArtworkOrigin::BackgroundFile,fallback) &&
              (!found || fallback.mime!=art.mime || fallback.bytes!=art.bytes))
-            render(fallback);
+            render(fallback,false);
         }
         if(request.publish && !result.png.empty()) PublishPreview(result.png,request.id,result.previewPath);
       } catch(...) { result.mpeg.clear(); result.png.clear(); result.previewPath.clear(); }
@@ -335,7 +359,9 @@ class ReplayArtworkWorker {
 #ifdef HAVE_MUSIC_ONLINE_COVERS
           if(renderedOnline&&request.onlineRevision!=onlineRevision.load()){
             result.mpeg.clear();result.png.clear();result.previewPath.clear();result.cacheHit=false;
+            renderedOnline=false;
           }
+          completedOnline=renderedOnline;
 #endif
           completed=std::move(result); ready.store(true);
         }
@@ -359,6 +385,9 @@ class ReplayArtworkWorker {
 #endif
     (void)source;
     latest=next; completed=ReplayArtworkResult(); ready=false;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    completedOnline=false;
+#endif
     changed.notify_all();
     return next;
   }
@@ -367,14 +396,14 @@ public:
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   void ConfigureOnlineCache(const std::string &path) {
     std::lock_guard<std::mutex> lock(mutex);
-    if(onlineCache!=path){onlineCache=path;onlineRevision.fetch_add(1);}
+    if(onlineCache!=path){onlineCache=path;InvalidateOnlineLocked();}
   }
 #endif
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   void ConfigureAssignments(const std::string &catalog,const std::string &assignments) {
     std::lock_guard<std::mutex> lock(mutex);
     if(catalogPath!=catalog||assignmentPath!=assignments){
-      catalogPath=catalog; assignmentPath=assignments;onlineRevision.fetch_add(1);
+      catalogPath=catalog; assignmentPath=assignments;InvalidateOnlineLocked();
     }
   }
 #endif
@@ -393,6 +422,9 @@ public:
     std::lock_guard<std::mutex> lock(mutex);
     if(id && Current(id)) {
       latest=0; pending=Request(); completed=ReplayArtworkResult(); ready=false;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+      completedOnline=false;
+#endif
       changed.notify_all();
     }
   }
@@ -401,6 +433,9 @@ public:
     std::lock_guard<std::mutex> lock(mutex);
     if(!id || completed.id!=id) return false;
     result=std::move(completed); completed=ReplayArtworkResult(); ready=false;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+    completedOnline=false;
+#endif
     return true;
   }
   bool Wait(std::uint64_t id,std::chrono::milliseconds timeout) {
@@ -412,6 +447,9 @@ public:
     {
       std::lock_guard<std::mutex> lock(mutex);
       stopping=true; latest=0; pending=Request(); completed=ReplayArtworkResult(); ready=false;
+#ifdef HAVE_MUSIC_ONLINE_COVERS
+      completedOnline=false;
+#endif
     }
     changed.notify_all();
     if(thread.joinable()) thread.join();
