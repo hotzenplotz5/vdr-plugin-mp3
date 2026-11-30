@@ -4,6 +4,11 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-11-30 — replay metadata and wrapped lyrics
+
+- [88c2a60](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/88c2a6014e0e472ebf3e1c5e4aacda02bc225cf8): modern replay adds catalog genre/disc/track, recognized file extension, decoder channels, and queue-derived known next track without database reads. Configurable audio and next-track details with German labels. New build/runtime validation pending.
+- [4937009](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/493700906a8f3292f0dfb67496511767729ee6c5): UTF-8 word wrapping, timed cue highlighting across visual rows and manual visual-row scrolling for plain lyrics. Tests added. Prior local-lyrics baseline and package CI completed successfully; physical acceptance pending.
+
 ### 2026-11-30 — experimental three-way replay view
 
 - [92c207c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/92c207c91384400188a691ff23999ee6a8fdd219), [940f559](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/940f55930ee8bb2bdd4a1ab628821581ee8c90b5): Info cycles Now Playing, local lyrics and centered cover; optional native default/remembered view, German labels, existing OK behavior. Worker completion wakes player via lifetime-safe callback; static artwork changes only on relevant presentation/track changes. View/callback regression tests added. Native active-view, pause and hardware verification pending. Previous local lyric worker tests passed.

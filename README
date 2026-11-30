@@ -766,8 +766,11 @@ MP3-13 experimental native Now Playing:
   is used. Disable Modern Now Playing and start a new session to restore
   the centered cover layout. Classic/non-catalog playback is unchanged.
   This is experimental and not yet hardware-validated. Three-way view
-  switching is implemented below; richer metadata and next track remain
-  pending.
+  switching is implemented below. Genre, disc and track are copied from
+  the catalog; audio info uses the recognized file extension and decoder
+  sample rate, bitrate and channels when available. ReplayAudioInfo and
+  ReplayNextTrack toggle these details and the known next queued title.
+  A future shuffle wrap is not predicted.
   Experimental local lyrics: enable Song lyrics (LyricsEnabled=1 by
   default) and press Info during modern catalog replay to cycle Now
   Playing, lyrics and centered cover. Disabled lyrics are skipped. Prefer synchronized lyrics (PreferTimedLyrics=1) is
@@ -776,7 +779,9 @@ MP3-13 experimental native Now Playing:
   synchronized ID3 frames are not yet supported. Channel +/- scrolls
   plain text; timed text follows the current player position. No online
   lookup, tag writes or background lyrics search while the view is
-  hidden. Long lines may be clipped. Default replay view (DefaultReplayView
+  hidden. Lyrics wrap to the available font width; channel keys scroll
+  plain-text visual rows. Very long timed cues can exceed the viewport.
+  Default replay view (DefaultReplayView
   0=Now Playing, 1=lyrics, 2=cover) and RememberReplayView (default off)
   select the initial view. A remembered selection (LastReplayView) is
   stored via VDR's ordinary setup save; OK can temporarily display replay
