@@ -23,6 +23,9 @@
 #include <getopt.h>
 #include <strings.h>
 #include <typeinfo>
+#include <functional>
+#include <vector>
+#include <algorithm>
 
 // TagLib templates use a member named d; include before legacy debug macros.
 #ifdef HAVE_MUSIC_TAGLIB
