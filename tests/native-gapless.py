@@ -729,7 +729,7 @@ if args.cached_enriched_cover:
     restart_log=work/"restart.log"
     with restart_log.open("w") as log:
         process=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
-                                 env={**os.environ,"LC_ALL":"C.UTF-8","LD_PRELOAD":str(args.io_stall_shim.resolve()),
+                                 env={**os.environ,**stall_env,"LC_ALL":"C.UTF-8",
                                       "MP3_TEST_NO_ONLINE_HTTP":"1",**restart_fixture.env})
         try:
             wait("VDR restart",ready,40)
@@ -881,6 +881,49 @@ if args.cached_enriched_cover:
             assert restart_fixture.requests==["search",ORIGINAL,ALTERNATIVE,"search"],restart_fixture.requests
             assert not restart_fixture.errors,restart_fixture.errors
             print("NATIVE_ONLINE_ALBUM_SWITCH_CANCEL=PASS",flush=True)
+
+            # Exercise all three native worker families concurrently. The
+            # scanner is held in the existing syscall fixture, the explicit
+            # tagged-release refresh in real local TLS, and PCM must advance.
+            for _ in range(5): ok("HITK Back",250)
+            wait("menu closed before concurrent operations",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
+            entered.unlink(missing_ok=True)
+            release_fd=os.open(fifo,os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC)
+            try:
+                arm.touch(exist_ok=False)
+                ok("PLUG mp3 LIBSCAN FULL")
+                wait("concurrent scanner entered",entered.exists)
+                assert ok("PLUG mp3 LIBSTATUS").startswith("running:")
+                restart_fixture.entered.clear()
+                restart_fixture.release.clear()
+                restart_fixture.hold.set()
+                ok(f"PLUG mp3 LIBIDENTREFRESH {other_id}")
+                wait("concurrent TLS lookup entered",restart_fixture.entered.is_set)
+                assert ok("PLUG mp3 LIBIDENTSTATUS").startswith("running:")
+                ok("PLUG mp3testoutput DELAY 20")
+                ok("PLUG mp3testoutput PCMCAPTURE 0")
+                async_request(f"MP3CATPLAY 1 {first} 0","MP3CATPLAYRESULT",1)
+                wait("PCM during scan and TLS",lambda:capture()[0]>10000)
+                assert ok("PLUG mp3 LIBSTATUS").startswith("running:")
+                assert ok("PLUG mp3 LIBIDENTSTATUS").startswith("running:")
+                assert query(1)[0][-1]==3
+                assert ok("PLUG mp3 LIBIDENTCANCEL")=="Cancellation requested"
+                assert ok("PLUG mp3 LIBCANCEL")=="Cancellation requested"
+                wait("concurrent refresh cancelled",lambda:ok("PLUG mp3 LIBIDENTSTATUS").startswith("cancelled:"))
+            finally:
+                restart_fixture.release.set()
+                arm.unlink(missing_ok=True)
+                os.write(release_fd,b"R")
+                os.close(release_fd)
+            wait("concurrent scan cancelled",lambda:ok("PLUG mp3 LIBSTATUS").startswith("cancelled:"))
+            wait("concurrent playback complete",lambda:command("PLUG mp3 CURR")[0]==550,40)
+            assert capture()[0]==output_counts[0]*4,capture()
+            assert restart_fixture.requests==["search",ORIGINAL,ALTERNATIVE,"search",ORIGINAL],restart_fixture.requests
+            assert not restart_fixture.errors,restart_fixture.errors
+            ok("PLUG mp3 LIBSCAN")
+            wait("concurrent scan recovery",lambda:ok("PLUG mp3 LIBSTATUS").startswith("complete:"))
+            assert query(1)[0][-1]==3
+            print("NATIVE_ONLINE_SCAN_PLAYBACK_CONCURRENT=PASS",flush=True)
         finally:
             restart_fixture.release.set()
             if process.poll() is None:
