@@ -4,6 +4,33 @@
 #include <string>
 #include <algorithm>
 namespace mp3library {
+// A stable two-row remote-control focus grid. Disabled cells are skipped.
+enum ReplayButton { Previous, SeekBack, PlayPause, Stop, SeekForward, Next,
+  ViewPlayer, ViewLyrics, ViewCover, Music, Repeat, Shuffle, ReplayButtonCount };
+inline bool ReplayButtonEnabled(int index,bool lyrics,bool stream) {
+  return index>=0 && index<ReplayButtonCount && (lyrics || index!=ViewLyrics) &&
+    (!stream || (index!=SeekBack && index!=SeekForward && index!=PlayPause));
+}
+inline int MoveReplayFocus(int focus,int dx,int dy,bool lyrics,bool stream) {
+  constexpr int columns=6;
+  if(!ReplayButtonEnabled(focus,lyrics,stream))focus=Stop;
+  const int row=focus/columns,col=focus%columns;
+  if(dy) {
+    const int target=std::max(0,std::min(1,row+dy))*columns;
+    for(int distance=0;distance<columns;++distance) {
+      if(col-distance>=0 && ReplayButtonEnabled(target+col-distance,lyrics,stream))
+        return target+col-distance;
+      if(distance && col+distance<columns && ReplayButtonEnabled(target+col+distance,lyrics,stream))
+        return target+col+distance;
+    }
+  } else if(dx) {
+    for(int distance=1;distance<columns;++distance) {
+      const int next=row*columns+(col+columns+dx*distance)%columns;
+      if(ReplayButtonEnabled(next,lyrics,stream))return next;
+    }
+  }
+  return focus;
+}
 struct ModernTypography {int body,title,gap,margin;};
 inline ModernTypography ModernType(int width,int height) {
   const int body=std::max(8,std::min(height/16,width/22));

@@ -462,8 +462,14 @@ private:
   bool UseSkin(void) const { return !modern && MP3Setup.ReplayDisplay; }
 #ifdef HAVE_MUSIC_LIBRARY
   bool lyricsView=false, lastLyricsPending=false;
-  cFont *modernActive=nullptr;
+  cFont *modernActive=nullptr,*controlFont=nullptr,*coverControlFont=nullptr;
   cOsd *coverHint=nullptr;
+  int controlRow=0,coverControlWidth=0,coverControlRow=0;
+  int controlFocus=mp3library::PlayPause;
+  bool controlsDirty=true,coverPlaying=false,coverLoop=false,coverShuffle=false;
+  void DrawControls(cOsd *target,int width,int y,int row,const cFont *face,bool play,bool loop,bool shuffle);
+  void DrawCoverControls(bool force=false);
+  bool ActivateControl(int action);
   cTimeMs coverHintTime;
   void ShowCoverHint(void);
   void HideCoverHint(void);
@@ -520,6 +526,7 @@ public:
 #ifdef HAVE_MUSIC_LIBRARY
   static bool ModernReplayActive();
   static bool ApplyReplayView(int view);
+  static bool ApplyReplayControl(int action);
 #endif
   };
 
@@ -651,6 +658,7 @@ void cMP3Control::Hide(void)
     delete modernBody; modernBody=nullptr;
 #ifdef HAVE_MUSIC_LIBRARY
     delete modernActive;modernActive=nullptr;
+    delete controlFont;controlFont=nullptr;
     if(lyricsView && player) player->LyricsVisible(false);
     lyricsView=false;lastLyrics.reset();lastLyricsId=0;lastCue=-2;lyricScroll=0;lyricRow=0;lastLyricRow=-1;
 #endif
@@ -740,8 +748,9 @@ bool cMP3Control::OpenModern(void)
   const int left=std::max(Setup.OSDLeft,width*g.infoLeft/g.width);
   const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*g.infoRight/g.width);
   const int y=std::max(Setup.OSDTop,height*15/100);
-  const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*85/100);
-  bw=(right-left)&~7; bh=bottom-y;
+  controlRow=std::max(24,height/19);
+  const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*94/100);
+  bw=(right-left)&~7; bh=std::min(height*85/100,bottom-2*controlRow)-y;
   if(bw<160 || bh<120)return false;
   // Fontconfig resolves the regular sans face locally. Keep VDR's classic
   // font unchanged; size the modern faces to this actual safe area.
@@ -763,7 +772,7 @@ bool cMP3Control::OpenModern(void)
   osd=cOsdProvider::NewOsd(left,y);
   bool accepted=false;
   if(osd)for(const int depth:{32,8,4}) {
-    tArea area={0,0,bw-1,bh-1,depth};
+    tArea area={0,0,bw-1,bh+2*controlRow-1,depth};
     if(osd->CanHandleAreas(&area,1)==oeOk && osd->SetAreas(&area,1)==oeOk) {
       accepted=true;break;
     }
@@ -779,33 +788,122 @@ bool cMP3Control::OpenModern(void)
   if(!modernActive || modernActive->Width("M")<=0 || modernActive->Height()>fh) {
     delete modernActive;modernActive=nullptr;
   }
-  osd->DrawRectangle(0,0,bw-1,bh-1,modernBg);
+  controlFont=cFont::CreateFont("Sans Serif:Regular",std::max(10,std::min(controlRow/2,bw/34)));
+  controlsDirty=true;
+  osd->DrawRectangle(0,0,bw-1,bh+2*controlRow-1,modernBg);
   return true;
+}
+
+// Render an actual focusable control grid into the replay OSD, not a VDR
+// menu. Only draw on changed focus, view or transport state.
+void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont *face,bool play,bool loop,bool shuffle)
+{
+  using namespace mp3library;
+  if(!target || !face || width<120 || row<16)return;
+  const bool stream=player->IsStream();
+  if(!ReplayButtonEnabled(controlFocus,MP3Setup.LyricsEnabled!=0,stream))
+    controlFocus=mp3library::Stop;
+  const tColor clear=target->IsTrueColor()?clrTransparent:clrBlack;
+  const tColor normal=target->IsTrueColor()?0xC01B252E:clrBlack;
+  const tColor selected=0xFF305C50,accent=0xFF75E6BD;
+  const char *labels[ReplayButtonCount]={
+    tr("Previous track"),tr("Rewind"),play?tr("Pause"):tr("Play"),tr("Stop"),
+    tr("Forward"),tr("Next track"),tr("Player"),tr("Lyrics"),tr("Cover"),
+    tr("Music"),tr("Repeat"),tr("Shuffle")
+  };
+  // Compact labels fit six TV-sized cells; the transport glyphs below
+  // are drawn as primitives, independent of symbol font availability.
+  labels[Previous]=tr("Previous");
+  labels[Next]=tr("Next");
+  const int gap=std::max(2,width/300);
+  const int pad=std::max(1,gap/2);
+  target->DrawRectangle(0,y,width-1,y+2*row-1,clear);
+  for(int i=0;i<ReplayButtonCount;++i) {
+    const int col=i%6,level=i/6;
+    const int left=width*col/6+gap,right=width*(col+1)/6-gap-1;
+    const int top=y+level*row+pad,bottom=y+(level+1)*row-pad-1;
+    if(right<=left || bottom<=top)continue;
+    const bool enabled=ReplayButtonEnabled(i,MP3Setup.LyricsEnabled!=0,stream);
+    const bool focus=i==controlFocus;
+    const bool active=(i==ViewPlayer && replayView==0)||(i==ViewLyrics && replayView==1)||
+      (i==ViewCover && replayView==2)||(i==Repeat && loop)||(i==Shuffle && shuffle);
+    const tColor fg=!enabled?0xFF777D82:focus?0xFF101B15:active?accent:clrWhite;
+    target->DrawRectangle(left,top,right,bottom,focus?accent:active?selected:normal);
+    const int cellWidth=right-left+1,cellHeight=bottom-top+1;
+    const int labelHeight=std::min(face->Height(),cellHeight);
+    const int iconHeight=cellHeight-labelHeight-2;
+    const bool transport=i<6 && iconHeight>=5;
+    if(transport) {
+      const int cy=top+iconHeight/2+1,cx=(left+right)/2;
+      const int size=std::max(2,std::min(iconHeight/2,cellWidth/9));
+      const int thick=std::max(1,size/3);
+      auto rect=[&](int a,int b,int c,int d){target->DrawRectangle(a,b,c,d,fg);};
+      auto triangle=[&](int x,bool forward) {
+        for(int n=0;n<2*size;++n) {
+          const int half=std::max(0,size-1-n/2);
+          const int px=forward?x+n:x-n;
+          rect(px,cy-half,px,cy+half);
+        }
+      };
+      if(i==PlayPause && play) {
+        rect(cx-size,cy-size,cx-size+thick,cy+size);
+        rect(cx+size-thick,cy-size,cx+size,cy+size);
+      } else if(i==mp3library::Stop)rect(cx-size,cy-size,cx+size,cy+size);
+      else if(i==PlayPause)triangle(cx-size,true);
+      else if(i==Previous || i==Next) {
+        const bool forward=i==Next;
+        triangle(forward?cx-size:cx+size,forward);
+        const int edge=forward?cx+size+1:cx-size-1;
+        rect(edge-thick/2,cy-size,edge+thick/2,cy+size);
+      } else {
+        const bool forward=i==SeekForward;
+        triangle(forward?cx-2*size:cx+2*size,forward);
+        triangle(cx,forward);
+      }
+    }
+    const auto fit=FitReplayText(labels[i],std::max(1,cellWidth-2*pad),
+      [&](const std::string &text){return face->Width(text.c_str());});
+    target->DrawText(left+pad,transport?bottom-labelHeight+1:top,fit.c_str(),fg,clrTransparent,
+                     face,cellWidth-2*pad,transport?labelHeight:cellHeight,taCenter);
+  }
+  controlsDirty=false;
 }
 
 void cMP3Control::HideCoverHint(void)
 {
-  if(coverHint){delete coverHint;coverHint=nullptr;}
+  if(coverHint){delete coverHint;coverHint=nullptr;if(!visible)SetNeedsFastResponse(false);}
+  delete coverControlFont;coverControlFont=nullptr;
+}
+
+void cMP3Control::DrawCoverControls(bool force)
+{
+  if(!coverHint || !coverControlFont)return;
+  bool play=false,forward=false;int speed=0;
+  GetReplayMode(play,forward,speed);
+  const bool loop=lastMode && lastMode->Loop,shuffle=lastMode && lastMode->Shuffle;
+  if(force || controlsDirty || play!=coverPlaying || loop!=coverLoop || shuffle!=coverShuffle) {
+    DrawControls(coverHint,coverControlWidth,0,coverControlRow,coverControlFont,play,loop,shuffle);
+    coverHint->Flush();
+    coverPlaying=play;coverLoop=loop;coverShuffle=shuffle;
+  }
 }
 
 void cMP3Control::ShowCoverHint(void)
 {
   HideCoverHint();
-  if(visible || Skins.IsOpen())return;
+  if(visible || Skins.IsOpen() || cOsd::IsOpen())return;
   int width=0,height=0;double aspect=1.0;
   cDevice::PrimaryDevice()->GetOsdSize(width,height,aspect);
   if(width<320 || height<240)return;
-  // A small, separate OSD below the centered cover; never burn the hint
-  // into the still picture or hold the playback/decoder thread.
   const int left=std::max(Setup.OSDLeft,width/10);
   const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*9/10);
   const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*97/100);
-  const int w=(right-left)&~7;
-  std::unique_ptr<cFont> face(cFont::CreateFont("Sans Serif:Regular",std::max(12,height/38)));
-  const int h=face?face->Height()+8:0;
-  if(w<160 || h<8 || bottom-h<height*86/100)return;
+  const int w=(right-left)&~7,row=std::max(24,height/19),h=2*row;
+  if(w<160 || bottom-h<Setup.OSDTop)return;
+  coverControlFont=cFont::CreateFont("Sans Serif:Regular",std::max(10,std::min(row/2,w/34)));
+  if(!coverControlFont)return;
   coverHint=cOsdProvider::NewOsd(left,bottom-h);
-  if(!coverHint)return;
+  if(!coverHint){HideCoverHint();return;}
   bool accepted=false;
   for(const int depth:{32,8,4}) {
     tArea area={0,0,w-1,h-1,depth};
@@ -814,12 +912,46 @@ void cMP3Control::ShowCoverHint(void)
     }
   }
   if(!accepted){HideCoverHint();return;}
-  const auto label=mp3library::FitReplayText(tr("OK: Views / Music"),w-16,
-    [&](const std::string &part){return face->Width(part.c_str());});
-  coverHint->DrawRectangle(0,0,w-1,h-1,coverHint->IsTrueColor()?clrTransparent:clrBlack);
-  coverHint->DrawText(8,0,label.c_str(),clrWhite,clrTransparent,face.get(),w-16,h,taCenter);
-  coverHint->Flush();
-  coverHintTime.Set(5000);
+  coverControlWidth=w;coverControlRow=row;
+  coverHintTime.Set(8000);
+  SetNeedsFastResponse(true);
+  DrawCoverControls(true);
+}
+
+bool cMP3Control::ActivateControl(int action)
+{
+  using namespace mp3library;
+  if(!ReplayButtonEnabled(action,MP3Setup.LyricsEnabled!=0,player->IsStream()))return false;
+  controlsDirty=true;
+  switch(action) {
+    case Previous:if(!player->PrevCheck())mgr->Prev();player->Play();break;
+    case SeekBack:player->SkipSeconds(-JUMPSIZE);break;
+    case PlayPause:player->Pause();break;
+    case mp3library::Stop:Hide();shown=true;player->StopAsync();break;
+    case SeekForward:player->SkipSeconds(JUMPSIZE);break;
+    case Next:mgr->Next();player->Play();break;
+    case ViewPlayer:SelectReplayView(0);break;
+    case ViewLyrics:SelectReplayView(1);break;
+    case ViewCover:SelectReplayView(2);break;
+    case Music:if(RequestReplayMenu(ReplayMenuRequest::Library))Hide();else return false;break;
+    case Repeat:mgr->ToggleLoop();break;
+    case Shuffle:mgr->ToggleShuffle();break;
+    default:return false;
+  }
+  if(coverHint)coverHintTime.Set(8000);
+  return true;
+}
+
+bool cMP3Control::ApplyReplayControl(int action)
+{
+#if APIVERSNUM > 20402
+  cMutexLock lock;
+  cControl *control=cControl::Control(lock);
+#else
+  cControl *control=cControl::Control();
+#endif
+  auto *mp3=dynamic_cast<cMP3Control*>(control);
+  return mp3 && mp3->Active() && mp3->player->ModernArtwork() && mp3->ActivateControl(action);
 }
 
 void cMP3Control::SelectReplayView(int view)
@@ -1005,18 +1137,8 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
   const bool flags=!lastMode || mode.Loop!=lastMode->Loop || mode.Shuffle!=lastMode->Shuffle || play!=lastPlaying;
   if(!statusActive && !jumpactive && !selecting && (changed || flags)) {
     osd->DrawRectangle(0,bh-2*fh,bw-1,bh-fh-1,bg);
-    const std::string hint=tr("OK: Views / Music");
-    const int hintWidth=body->Width(hint.c_str());
-    const int available=content-hintWidth-margin;
-    const std::string state=*cString::sprintf("%s   %d/%d%s%s",play?tr("Playing"):tr("Paused"),
-      mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":"");
-    if(available>=body->Width("00/00")) {
-      const auto fit=mp3library::FitReplayText(state,available,[&](const std::string &s){return body->Width(s.c_str());});
-      osd->DrawText(margin,bh-2*fh,fit.c_str(),muted,clrTransparent,body,available,fh);
-      osd->DrawText(bw-margin-hintWidth,bh-2*fh,hint.c_str(),muted,clrTransparent,body,hintWidth,fh);
-    } else {
-      text(bh-2*fh,hint,muted,body,fh,taRight);
-    }
+    text(bh-2*fh,*cString::sprintf("%s   %d/%d%s%s",play?tr("Playing"):tr("Paused"),
+      mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":""),muted,body,fh);
   }
   if(changed || index!=lastIndex || total!=lastTotal) {
     const int barY=bh-2*fh-fh/3,barH=std::max(2,fh/10);
@@ -1030,7 +1152,9 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
     text(bh-fh,*cString::sprintf("%02d:%02d",index/60,index%60),clrWhite,body,fh);
     if(total>0)text(bh-fh,*cString::sprintf("%02d:%02d",total/60,total%60),muted,body,fh,taRight);
   }
-  if(changed || lyricsChanged || flags || index!=lastIndex || total!=lastTotal) osd->Flush();
+  const bool redrawControls=changed || flags || controlsDirty;
+  if(redrawControls)DrawControls(osd,bw,bh,controlRow,controlFont?controlFont:body,play,mode.Loop,mode.Shuffle);
+  if(changed || lyricsChanged || flags || redrawControls || index!=lastIndex || total!=lastTotal) osd->Flush();
   lastPlaying=play;
 }
 #endif
@@ -1324,7 +1448,7 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
 
   if(timeoutShow && time(0)>timeoutShow) Hide();
 #ifdef HAVE_MUSIC_LIBRARY
-  if(coverHint && (coverHintTime.TimedOut() || !player->ModernArtwork() || Key!=kNone))
+  if(coverHint && (coverHintTime.TimedOut() || !player->ModernArtwork()))
     HideCoverHint();
   if(modern && !player->ModernArtwork()) Hide();
   if(!shown && player->ModernArtwork() && !visible && !Skins.IsOpen() && !cOsd::IsOpen()) {
@@ -1337,6 +1461,29 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
   ShowStatus(Key==kNone && !Skins.IsOpen());
 
   if(jumpactive && Key!=kNone) { JumpProcess(Key); return osContinue; }
+#ifdef HAVE_MUSIC_LIBRARY
+  DrawCoverControls();
+  if(player->ModernArtwork() && !selecting && !jumpactive && !bigwin) {
+    const int key=static_cast<int>(Key)&~k_Repeat;
+    const bool arrow=key==kLeft || key==kRight || key==kUp || key==kDown;
+    if(arrow || key==kOk) {
+      if(replayView==2 && !coverHint && !visible) {
+        ShowCoverHint();
+        if(coverHint)return osContinue; // reveal first, never accidentally stop
+      }
+      if(modern || coverHint) {
+        if(arrow) {
+          controlFocus=mp3library::MoveReplayFocus(controlFocus,key==kLeft?-1:key==kRight?1:0,
+            key==kUp?-1:key==kDown?1:0,MP3Setup.LyricsEnabled!=0,player->IsStream());
+          controlsDirty=true;
+        } else if(Key==kOk)ActivateControl(controlFocus);
+        if(coverHint){coverHintTime.Set(8000);DrawCoverControls();}
+        else if(modern && visible)ShowProgress();
+        return osContinue;
+      }
+    }
+  }
+#endif
 
   // VDR key events combine the eKeys value with repeat/release bits.
   // Dispatch the combined integer code without discarding either flag.
@@ -2715,7 +2862,7 @@ public:
       if(!worker.Take(request,album)) return;
       request=0; albumPlayback=false;
       if(album.ok && LibraryPlayTracks(album.tracks,-1,true)) {
-        if(MP3Setup.ModernReplay || !MP3Setup.KeepSelect)closeAfterPlayback=true;
+        if(MP3Setup.ModernReplay)closeAfterPlayback=true;
         else SetStatus(view.query.kind==Query::Kind::Playlists?tr("Playlist queued"):tr("Album queued"));
       }
       else SetStatus(album.error.empty()?tr("Catalog source unavailable"):album.error.c_str());
@@ -2940,11 +3087,15 @@ class cMenuReplayActions : public cOsdMenu {
   }
 public:
   cMenuReplayActions():cOsdMenu(tr("Playback menu")) {
-    Choice(tr("Now Playing"),0);
-    if(MP3Setup.LyricsEnabled)Choice(tr("Lyrics"),1);
-    Choice(tr("Cover only"),2);
-    Choice(tr("Choose music"),3);
-    Choice(tr("Return to playback"),4);
+    using namespace mp3library;
+    Choice(tr("Previous track"),Previous);Choice(tr("Rewind"),SeekBack);
+    Choice(tr("Play / Pause"),PlayPause);Choice(tr("Stop"),mp3library::Stop);
+    Choice(tr("Forward"),SeekForward);Choice(tr("Next track"),Next);
+    Choice(tr("Now Playing"),ViewPlayer);
+    if(MP3Setup.LyricsEnabled)Choice(tr("Lyrics"),ViewLyrics);
+    Choice(tr("Cover only"),ViewCover);Choice(tr("Choose music"),Music);
+    Choice(tr("Repeat"),Repeat);Choice(tr("Shuffle"),Shuffle);
+    Choice(tr("Return to playback"),-1);
   }
   eOSState ProcessKey(eKeys Key) override {
     const auto state=cOsdMenu::ProcessKey(Key);
@@ -2952,8 +3103,8 @@ public:
     const int row=Current();
     if(row<0 || static_cast<std::size_t>(row)>=actions.size())return osContinue;
     const int action=actions[row];
-    if(action==3)return RequestReplayMenu(ReplayMenuRequest::Library)?osEnd:osContinue;
-    cMP3Control::ApplyReplayView(action==4?-1:action);
+    if(action<0)cMP3Control::ApplyReplayView(-1);
+    else cMP3Control::ApplyReplayControl(action);
     return osEnd;
   }
 };

@@ -843,3 +843,39 @@ msgstr "Musik auswählen"
 
 msgid "Return to playback"
 msgstr "Zur Wiedergabe"
+
+msgid "Previous"
+msgstr "Zurück"
+
+msgid "Next"
+msgstr "Weiter"
+
+msgid "Rewind"
+msgstr "Spulen −"
+
+msgid "Forward"
+msgstr "Spulen +"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Stop"
+msgstr "Stopp"
+
+msgid "Player"
+msgstr "Player"
+
+msgid "Cover"
+msgstr "Cover"
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "Repeat"
+msgstr "Wdh."
+
+msgid "Shuffle"
+msgstr "Zufall"
+
+msgid "Play / Pause"
+msgstr "Start / Pause"
