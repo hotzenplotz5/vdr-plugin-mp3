@@ -3087,14 +3087,13 @@ class cMenuReplayActions : public cOsdMenu {
   }
 public:
   cMenuReplayActions():cOsdMenu(tr("Playback menu")) {
-    using namespace mp3library;
-    Choice(tr("Previous track"),Previous);Choice(tr("Rewind"),SeekBack);
-    Choice(tr("Play / Pause"),PlayPause);Choice(tr("Stop"),mp3library::Stop);
-    Choice(tr("Forward"),SeekForward);Choice(tr("Next track"),Next);
-    Choice(tr("Now Playing"),ViewPlayer);
-    if(MP3Setup.LyricsEnabled)Choice(tr("Lyrics"),ViewLyrics);
-    Choice(tr("Cover only"),ViewCover);Choice(tr("Choose music"),Music);
-    Choice(tr("Repeat"),Repeat);Choice(tr("Shuffle"),Shuffle);
+    Choice(tr("Previous track"),mp3library::Previous);Choice(tr("Rewind"),mp3library::SeekBack);
+    Choice(tr("Play / Pause"),mp3library::PlayPause);Choice(tr("Stop"),mp3library::Stop);
+    Choice(tr("Forward"),mp3library::SeekForward);Choice(tr("Next track"),mp3library::Next);
+    Choice(tr("Now Playing"),mp3library::ViewPlayer);
+    if(MP3Setup.LyricsEnabled)Choice(tr("Lyrics"),mp3library::ViewLyrics);
+    Choice(tr("Cover only"),mp3library::ViewCover);Choice(tr("Choose music"),mp3library::Music);
+    Choice(tr("Repeat"),mp3library::Repeat);Choice(tr("Shuffle"),mp3library::Shuffle);
     Choice(tr("Return to playback"),-1);
   }
   eOSState ProcessKey(eKeys Key) override {
