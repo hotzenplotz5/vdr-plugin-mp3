@@ -436,7 +436,7 @@ public:
   // Albums are grouped by source and effective album artist to avoid
   // merging unrelated albums with the same name. Compilation tags win.
   bool Groups(GroupKind kind, const std::string &source, int limit, int offset,
-              std::vector<Group> &out) {
+              std::vector<Group> &out,const std::string &artist="") {
     error.clear(); out.clear();
     if(!db) return Fail("catalog not open");
     if(limit<1 || limit>512 || offset<0) return Fail("invalid page");
@@ -452,7 +452,8 @@ public:
           "GROUP BY genre ORDER BY genre COLLATE NOCASE,genre LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Album:
         sql="SELECT album,COALESCE(NULLIF(album_artist,''),artist),source,count(*),min(path) FROM tracks "
-          "WHERE album<>'' "+sourceFilter+"GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "
+          "WHERE album<>'' "+sourceFilter+"GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "+
+          (artist.empty()?"":"HAVING MAX(CASE WHEN artist=?4 OR COALESCE(NULLIF(album_artist,''),artist)=?4 THEN 1 ELSE 0 END)=1 ")+
           "ORDER BY album COLLATE NOCASE,album,COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,COALESCE(NULLIF(album_artist,''),artist),source LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Playlist:
         sql="SELECT name,'','',count(playlist_tracks.track_id),playlists.id FROM playlists "
@@ -464,6 +465,7 @@ public:
     if(sqlite3_prepare_v2(db,sql.c_str(),-1,&s,nullptr)!=SQLITE_OK) return Fail(sqlite3_errmsg(db));
     bool ok=sqlite3_bind_text(s,1,source.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK
       && sqlite3_bind_int(s,2,limit)==SQLITE_OK && sqlite3_bind_int(s,3,offset)==SQLITE_OK;
+    if(ok && kind==GroupKind::Album && !artist.empty())ok=sqlite3_bind_text(s,4,artist.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     int rc=SQLITE_ERROR;
     if(ok) while((rc=sqlite3_step(s))==SQLITE_ROW) {
       Group g;

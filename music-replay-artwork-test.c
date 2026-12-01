@@ -181,6 +181,25 @@ int main(int argc,char **argv) {
   assert(!result.mpeg.empty() && result.png.empty());
   assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
   assert(result.png==firstPreview && result.mpeg.empty());
+  // Native cover browser uses independent bounded BGRA data, not a PNG
+  // decoded on the OSD thread. It must not alias the PNG cache.
+  id=previews.SubmitPixels(root,"song.mp3");
+  assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
+  assert(result.pixels.size()==512u*512u*4u && result.png.empty() && result.mpeg.empty() && !result.cacheHit);
+  const auto nativePixels=result.pixels;
+  bool opaque=false;
+  for(std::size_t n=3;n<nativePixels.size();n+=4) if(nativePixels[n]==255){opaque=true;break;}
+  assert(opaque);
+  id=previews.SubmitPixels(root,"song.mp3");
+  assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
+  assert(result.cacheHit && result.pixels==nativePixels);
+  id=previews.SubmitPixels(root,"missing.mp3");
+  assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
+  assert(result.pixels.empty());
+  id=previews.SubmitPreview(root,"song.mp3");
+  assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
+  assert(result.pixels.empty() && result.png==firstPreview);
+  std::puts("native cover browser BGRA conversion, cache isolation and missing cover passed");
   // Published previews use unique paths, bounded retention and private modes.
   std::vector<std::string> published;
   for(int i=0;i<3;++i) {

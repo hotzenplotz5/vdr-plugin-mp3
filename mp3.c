@@ -1016,8 +1016,8 @@ bool cMP3Control::ActivateControl(int action)
     case SeekBack:player->SkipSeconds(-JUMPSIZE);break;
     case PlayPause:player->Pause();break;
     case mp3library::Stop:
+      if(!RequestReplayMenu(ReplayMenuRequest::StopLibrary))return false;
       Hide();shown=true;player->StopAsync();
-      RequestReplayMenu(ReplayMenuRequest::StopLibrary);
       break;
     case SeekForward:player->SkipSeconds(JUMPSIZE);break;
     case Next:mgr->Next();player->Play();break;
@@ -3122,7 +3122,7 @@ public:
     if(traceTiming && Key!=kNone) lastKeyNs=mp3library::QueryMonotonicNs();
     if(HasSubMenu()) {
       const eOSState state=cOsdMenu::ProcessKey(Key);
-      if(state==osEnd && MP3Setup.ModernReplay && cMP3Control::ModernReplayActive())RememberPlaybackContext();
+      if(state==osEnd && MP3Setup.ModernReplay)RememberPlaybackContext();
       if(state==osUser3 || state==osUser4) {
         CloseSubMenu();
         playlistAction=state==osUser3?mp3library::PlaylistEdit::Create:mp3library::PlaylistEdit::Rename;

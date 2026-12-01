@@ -106,7 +106,7 @@ class QueryWorker {
         result.ok=catalog.Groups(GroupKind::Artist,q.source,q.limit,q.offset,result.groups);
         break;
       case Query::Kind::Albums:
-        result.ok=catalog.Groups(GroupKind::Album,q.source,q.limit,q.offset,result.groups);
+        result.ok=catalog.Groups(GroupKind::Album,q.source,q.limit,q.offset,result.groups,q.artist);
         break;
       case Query::Kind::Genres:
         result.ok=catalog.Groups(GroupKind::Genre,q.source,q.limit,q.offset,result.groups);
