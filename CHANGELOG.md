@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-12-01 — native replay resolution acceptance
+
+- [b4f5189](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/b4f5189a6f107d7ce1acfc58010eec90c215678c), [775501e](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/775501e983b5c143c27939dc5817af3f41965995), [dec9767](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/dec976704a2ce815cf9d01690d868e1ba6e2a65e), [d71767f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d71767fb0657555d789224e22996a67e203da601): add independent native SD, HD and Full HD layout checks, assert progress below cover, panel inside output bounds, actual painted/transparent framebuffer pixels, disabled Lyrics cell skipped by cursor, and decoder track handover after Next. Retain the complete modern interaction regression and publish per-resolution previews in its existing CI job. New runtime results pending.
+
 ### 2026-12-01 — MP3-13.10 measured replay font fitting
 
 - [f59a446](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f59a446af23936dd911c0eba50f66e18a33c3504): fit actual FreeType line metrics to the metadata and cover-safe progress budget; shrink font when nominal size does not fit, rather than immediately selecting the classic fallback. Debug messages identify geometry, font or TrueColor rejection and successful panel creation. Previous CI confirms setup navigation PASS; modern OSD remains red until new run verifies the fix. No test assertion removed or timeout increased.
