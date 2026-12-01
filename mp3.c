@@ -3373,6 +3373,8 @@ class cAlbumCoverBrowser : public cOsdObject {
     if(const auto *album=Selected()) {
       Text(margin,top+coverSize+margin,coverSize,lineHeight,album->name,clrWhite,body.get());
       Text(margin,top+coverSize+margin+lineHeight,coverSize,lineHeight,album->artist,muted,body.get());
+      Text(margin,top+coverSize+margin+2*lineHeight,coverSize,lineHeight,
+           std::string(tr("Tracks"))+": "+std::to_string(album->count),muted,body.get());
     }
     const int visible=std::max(1,(height-top-3*lineHeight-margin)/lineHeight);
     const int first=std::max(0,std::min(context.view.cursor-visible/2,std::max(0,Count()-visible)));
@@ -3438,7 +3440,7 @@ public:
     title.reset(cFont::CreateFont("DejaVu Sans:Bold",std::max(16,height/19)));
     if(!body || !title)return false;
     lineHeight=std::max(body->Height()+margin/2,16);
-    coverSize=std::min({512,width*2/5,height-title->Height()-4*margin-4*lineHeight});
+    coverSize=std::min({512,width*2/5,height-title->Height()-4*margin-5*lineHeight});
     if(coverSize<100 || width-coverSize-4*margin<100)return false;
     osd.reset(cOsdProvider::NewOsd(left,top));
     tArea area={0,0,width-1,height-1,32};

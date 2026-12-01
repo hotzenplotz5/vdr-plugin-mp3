@@ -279,6 +279,7 @@ with log_path.open("w") as log:
             ok("HITK Ok",250)
             wait("album selected",lambda:osd("Albums","Continuous"))
             wait("native album cover pixels rendered",lambda:ok("PLUG mp3testoutput LIBRARYCOVER")=="1")
+            assert ok("PLUG mp3testoutput LIBRARYTRACKCOUNT")=="Tracks: 2"
             assert ok("PLUG mp3testoutput LIBRARYDUMP")=="Rendered album frame"
             assert (work/"library.bgra").stat().st_size==modern_width*modern_height*4
             subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
@@ -392,6 +393,7 @@ with log_path.open("w") as log:
                 wait("layout fixture stopped",lambda:command("PLUG mp3 CURR")[0]==550)
                 wait("layout Stop restores album browsing",lambda:osd("Albums","Continuous"))
                 wait("layout Stop restores album cover",lambda:ok("PLUG mp3testoutput LIBRARYCOVER")=="1")
+                assert ok("PLUG mp3testoutput LIBRARYTRACKCOUNT")=="Tracks: 2"
                 print(f"native {modern_width}x{modern_height} geometry and disabled lyric focus PASS {geometry}",flush=True)
             else:
                 ok("HITK Ok",250)
@@ -533,6 +535,7 @@ with log_path.open("w") as log:
                 ok("HITK Down",250)
                 wait("second album focus",lambda:osd("Albums","Second album"))
                 wait("second blue cover",lambda:ok("PLUG mp3testoutput LIBRARYCOVER")=="2")
+                assert ok("PLUG mp3testoutput LIBRARYTRACKCOUNT")=="Tracks: 1"
                 ok("HITK Ok",250)
                 wait("second album tracks",lambda:osd("Second album","Second song"))
                 ok("HITK Back",250)
@@ -550,6 +553,7 @@ with log_path.open("w") as log:
                 ok("HITK Stop",250)
                 wait("dedicated Stop stops playback",lambda:command("PLUG mp3 CURR")[0]==550)
                 wait("dedicated Stop restores artist album focus and cover",lambda:osd("CI","Second album") and ok("PLUG mp3testoutput LIBRARYCOVER")=="2")
+                assert ok("PLUG mp3testoutput LIBRARYTRACKCOUNT")=="Tracks: 1"
                 print("native artist album browsing, distinct cover pixels, track-list Back and dedicated Stop context PASS",flush=True)
         elif args.mode=="mixed-soak":
             # Use two real lossless files. Large synthetic catalog paging is

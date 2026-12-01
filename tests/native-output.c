@@ -47,6 +47,7 @@ static bool replayHintVisible=false;
 static std::string replayFocus;
 static int replayOsdDepth=0;
 static int nativeAlbumCoverPainted=0;
+static std::string nativeAlbumTrackCount;
 static int albumWidth=0,albumHeight=0;
 static std::vector<std::uint32_t> albumPixels;
 static bool replayOsdTransparent=false;
@@ -68,7 +69,7 @@ public:
     std::lock_guard<std::mutex> guard(replayOsdMutex);
     if(panel){replayOsdDepth=0;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();replayFocus.clear();}
     if(hint){replayHintVisible=false;replayFocus.clear();}
-    if(albumBrowser){nativeAlbumCoverPainted=0;albumPixels.clear();}
+    if(albumBrowser){nativeAlbumCoverPainted=0;albumPixels.clear();nativeAlbumTrackCount.clear();}
   }
   eOsdError SetAreas(const tArea *areas,int n) override {
     const auto result=cOsd::SetAreas(areas,n);
@@ -94,7 +95,7 @@ public:
         ReplayTestSize(albumWidth,albumHeight);
         albumPixels.assign(static_cast<std::size_t>(albumWidth)*albumHeight,0);
       }
-      albumBrowser=true;nativeAlbumCoverPainted=0;
+      albumBrowser=true;nativeAlbumCoverPainted=0;nativeAlbumTrackCount.clear();
     }
     if(panel) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
@@ -111,6 +112,7 @@ public:
     cOsd::DrawText(x,y,s,fg,bg,font,width,height,align);
     if(s) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
+      if(albumBrowser && !strncmp(s,"Tracks: ",8))nativeAlbumTrackCount=s;
       if(panel) {
         // DrawText may draw left and right aligned strings into the same
         // rectangle (elapsed and total time). Track their actual horizontal
@@ -594,6 +596,10 @@ public:
         result+=std::to_string(e.kind)+","+std::to_string(e.state.mode)+","+std::to_string(e.state.trackId)+","+std::to_string(e.state.positionMs)+","+std::to_string(e.state.scan);
       }
       return cString::sprintf("%d %d %d|%s",eventThreadOk,sequenceOk,reentrantOk,result.c_str());
+    }
+    if(!strcasecmp(command,"LIBRARYTRACKCOUNT")) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      return cString(nativeAlbumTrackCount.empty()?"none":nativeAlbumTrackCount.c_str());
     }
     if(!strcasecmp(command,"LIBRARYCOVER")) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
