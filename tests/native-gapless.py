@@ -250,9 +250,13 @@ with log_path.open("w") as log:
             wait("restore draft",lambda:ok("PLUG mp3testoutput OSD").split("|",1)[1]==original)
             ok("HITK Ok",250)
             wait("restore original config",lambda:config_value("mp3.InitShuffleMode")=="0")
-            for _ in range(3):
+            wait("categories after restore",lambda:"Playback ..." in ok("PLUG mp3testoutput OSD"))
+            # HITK Setup opens cMenuMain(osSetup), not a standalone setup.
+            # Verify each level, including the main menu, before closing it.
+            for title in ("Setup - Plugins","Setup - VDR","VDR|"):
                 ok("HITK Back",250)
-                time.sleep(0.15)
+                wait("Back to "+title,lambda:ok("PLUG mp3testoutput OSD").startswith(title))
+            ok("HITK Back",250)
             wait("setup fully closed",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
             print("native categorized setup navigation, cancel, save and reopen PASS",flush=True)
             # Start from the actual album menu, not a service call: the
