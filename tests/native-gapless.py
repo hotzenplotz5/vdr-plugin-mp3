@@ -278,6 +278,7 @@ with log_path.open("w") as log:
             wait("album category",lambda:osd("Music library","Albums"))
             ok("HITK Ok",250)
             wait("album selected",lambda:osd("Albums","Continuous"))
+            wait("native album cover pixels rendered",lambda:ok("PLUG mp3testoutput LIBRARYCOVER")=="1")
             ok("HITK Blue",250)
             wait("album selection closes menu",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
             wait("catalog playback",lambda:capture()[0]>10000)
@@ -384,6 +385,7 @@ with log_path.open("w") as log:
                 ok("HITK Ok",250)
                 wait("layout fixture stopped",lambda:command("PLUG mp3 CURR")[0]==550)
                 wait("layout Stop restores album browsing",lambda:osd("Albums","Continuous"))
+                wait("layout Stop restores album cover",lambda:ok("PLUG mp3testoutput LIBRARYCOVER")=="1")
                 print(f"native {modern_width}x{modern_height} geometry and disabled lyric focus PASS {geometry}",flush=True)
             else:
                 ok("HITK Ok",250)
@@ -505,6 +507,7 @@ with log_path.open("w") as log:
                 ok("HITK Ok",250)
                 wait("graphical stopped",lambda:command("PLUG mp3 CURR")[0]==550)
                 wait("graphical Stop restores album browsing",lambda:osd("Albums","Continuous"))
+                wait("graphical Stop restores album cover",lambda:ok("PLUG mp3testoutput LIBRARYCOVER")=="1")
                 print("native graphical cursor controls all twelve actions, stable focus, timed lyrics and library return PASS",flush=True)
         elif args.mode=="mixed-soak":
             # Use two real lossless files. Large synthetic catalog paging is

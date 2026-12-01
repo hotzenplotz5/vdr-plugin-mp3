@@ -46,6 +46,7 @@ static std::map<std::pair<int,int>,std::string> replayOsdText,replayActiveText;
 static bool replayHintVisible=false;
 static std::string replayFocus;
 static int replayOsdDepth=0;
+static bool nativeAlbumCoverPainted=false;
 static bool replayOsdTransparent=false;
 static std::vector<std::uint32_t> replayPixels;
 static std::vector<unsigned char> replayStill;
@@ -58,13 +59,14 @@ static void ReplayTestSize(int &w,int &h) {
   else {w=1920;h=1080;}
 }
 class cTestReplayOsd : public cOsd {
-  bool panel=false,hint=false;
+  bool panel=false,hint=false,albumBrowser=false;
 public:
   cTestReplayOsd(int x,int y,uint level):cOsd(x,y,level){}
   ~cTestReplayOsd() override {
     std::lock_guard<std::mutex> guard(replayOsdMutex);
     if(panel){replayOsdDepth=0;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();replayFocus.clear();}
     if(hint){replayHintVisible=false;replayFocus.clear();}
+    if(albumBrowser)nativeAlbumCoverPainted=false;
   }
   eOsdError SetAreas(const tArea *areas,int n) override {
     const auto result=cOsd::SetAreas(areas,n);
@@ -84,6 +86,7 @@ public:
   }
   void DrawRectangle(int x1,int y1,int x2,int y2,tColor color) override {
     cOsd::DrawRectangle(x1,y1,x2,y2,color);
+    if(color==0xFF13232C && x1==0 && y1==0){albumBrowser=true;std::lock_guard<std::mutex> guard(replayOsdMutex);nativeAlbumCoverPainted=false;}
     if(panel) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       if(x1==0 && x2>=Width()-1 && y1==0 && y2>=Height()-1)replayOsdTransparent=color==clrTransparent;
@@ -119,6 +122,19 @@ public:
     if(IsTrueColor()){
       LOCK_PIXMAPS;
       while(cPixmap *pix=RenderPixmaps()) {
+        // Verify the fixture's red cover is really in rendered VDR pixels.
+        if(albumBrowser) {
+          if(auto *memory=dynamic_cast<cPixmapMemory*>(pix)) {
+            const auto &v=pix->ViewPort();
+            const auto *data=reinterpret_cast<const std::uint32_t*>(memory->Data());
+            unsigned red=0;
+            for(int i=0;i<v.Width()*v.Height();++i) {
+              const auto c=data[i];
+              if((c>>24)==255 && ((c>>16)&255)>180 && ((c>>8)&255)<60 && (c&255)<60)++red;
+            }
+            if(red>100){std::lock_guard<std::mutex> guard(replayOsdMutex);nativeAlbumCoverPainted=true;}
+          }
+        }
         // Test-only framebuffer assembled from VDR's actual dirty pixmaps.
         if(panel) {
           const auto &v=pix->ViewPort();
@@ -556,6 +572,10 @@ public:
         result+=std::to_string(e.kind)+","+std::to_string(e.state.mode)+","+std::to_string(e.state.trackId)+","+std::to_string(e.state.positionMs)+","+std::to_string(e.state.scan);
       }
       return cString::sprintf("%d %d %d|%s",eventThreadOk,sequenceOk,reentrantOk,result.c_str());
+    }
+    if(!strcasecmp(command,"LIBRARYCOVER")) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      code=900;return nativeAlbumCoverPainted?"1":"0";
     }
     if(!strcasecmp(command,"REPLAYGEOMETRY")) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);

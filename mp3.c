@@ -435,7 +435,7 @@ static cString TitleArtist(const char *title, const char *artist)
 
 #ifdef HAVE_MUSIC_LIBRARY
 // Only VDR's main thread accesses this deferred native menu request.
-enum class ReplayMenuRequest { Normal, Actions, Library, StopLibrary };
+enum class ReplayMenuRequest { Normal, Actions, Library, StopLibrary, Browse };
 static ReplayMenuRequest replayMenuRequest=ReplayMenuRequest::Normal;
 static bool RequestReplayMenu(ReplayMenuRequest target)
 {
@@ -2819,13 +2819,14 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
   typedef mp3library::Query Query;
   typedef mp3library::QueryResult Result;
   typedef mp3library::Worker ScanWorker;
+public:
   enum { PageSize=100 };
   struct View {
     Query query; std::string title;
     int cursor=0;
     sqlite3_int64 trackId=0;
     mp3library::Group group;
-    bool groupSelected=false;
+    bool groupSelected=false,cover=false;
   };
   struct ReturnContext {
     std::string db;
@@ -2837,6 +2838,16 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
     static ReturnContext context;
     return context;
   }
+  static ReturnContext &BrowseContext() {
+    static ReturnContext context;
+    return context;
+  }
+  static bool RequestBrowse(const ReturnContext &context) {
+    if(!RequestReplayMenu(ReplayMenuRequest::Browse))return false;
+    BrowseContext()=context;
+    return true;
+  }
+private:
   const std::string db;
   mp3library::QueryWorker &worker;
   cMenuMusicLibrary *&active;
@@ -2871,11 +2882,23 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
       view.group=rows.groups[index];view.groupSelected=true;
     }
   }
+  ReturnContext Context() const {
+    ReturnContext context;
+    context.db=db;context.view=view;context.history=history;context.valid=!home;
+    return context;
+  }
+  bool RequestCoverView(View next,std::vector<View> previous) {
+    if(!MP3Setup.ModernReplay || !cOsdProvider::SupportsTrueColor())return false;
+    next.cover=true;
+    ReturnContext context;
+    context.db=db;context.view=std::move(next);context.history=std::move(previous);context.valid=true;
+    return RequestBrowse(context);
+  }
   void RememberPlaybackContext() {
     if(home)return;
     RememberSelection();
     auto &context=PlaybackContext();
-    context.db=db;context.view=view;context.history=history;context.valid=true;
+    context=Context();
   }
   void CancelQuery() {
     worker.Cancel(request);
@@ -2971,16 +2994,15 @@ public:
 #ifdef HAVE_MUSIC_ONLINE_METADATA
                     ,const MusicOnlineActions &onlineActions
 #endif
-                    ,bool restorePlayback=false
+                    ,const ReturnContext *restore=nullptr
                     )
     :cMusicArtworkMenu(tr("Music library")),db(path),worker(reader),active(menu),startScan(scan),scanWorker(scanner),favoriteWorker(favorites) {
     active=this;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     online=onlineActions;
 #endif
-    const auto &context=PlaybackContext();
-    if(restorePlayback && context.valid && context.db==db) {
-      view=context.view;history=context.history;Load(false);
+    if(restore && restore->valid && restore->db==db) {
+      view=restore->view;view.cover=false;history=restore->history;Load(false);
     } else Home(false);
   }
   virtual ~cMenuMusicLibrary() {
@@ -3164,7 +3186,12 @@ public:
     }
     if(Key==kBack && !home) {
       if(history.empty()) Home();
-      else { view=history.back(); history.pop_back(); Load(); }
+      else {
+        const auto previous=history.back();
+        auto parents=history;parents.pop_back();
+        if(previous.cover && RequestCoverView(previous,parents))return osEnd;
+        view=previous;view.cover=false;history=std::move(parents);Load();
+      }
       return osContinue;
     }
     const int previous=Current();
@@ -3176,7 +3203,11 @@ public:
         case kOk:
           switch(Current()) {
             case 0: Open(Query::Kind::Artists,tr("Artists")); break;
-            case 1: Open(Query::Kind::Albums,tr("Albums")); break;
+            case 1: {
+              View albums;albums.query.kind=Query::Kind::Albums;albums.title=tr("Albums");
+              if(RequestCoverView(albums,{}))return osEnd;
+              Open(Query::Kind::Albums,tr("Albums")); break;
+            }
             case 2: Open(Query::Kind::Genres,tr("Genres")); break;
             case 3: Open(Query::Kind::Tracks,tr("All tracks")); break;
             case 4: return AddSubMenu(new cMenuMusicSearch(searchTerm));
@@ -3198,6 +3229,10 @@ public:
     }
     switch(Key) {
       case k0:
+        if(rows.ok && view.query.kind==Query::Kind::Albums) {
+          RememberSelection();
+          if(RequestCoverView(view,history))return osEnd;
+        }
         if(rows.ok && rows.supportsPlaylists && view.query.kind==Query::Kind::Playlists) {
           cOsdMenu *options=new cOsdMenu(tr("Playlist options"));
           options->Add(new cOsdItem(tr("New playlist"),osUser3));
@@ -3251,12 +3286,244 @@ public:
 #endif
               ));
           }
-          if(view.query.kind!=Query::Kind::Tracks && i<rows.groups.size())
+          if(view.query.kind!=Query::Kind::Tracks && i<rows.groups.size()) {
+            if(view.query.kind==Query::Kind::Artists) {
+              View albums;albums.query.kind=Query::Kind::Albums;albums.query.artist=rows.groups[i].name;
+              albums.title=rows.groups[i].name;
+              RememberSelection();
+              auto parents=history;parents.push_back(view);
+              if(RequestCoverView(albums,std::move(parents)))return osEnd;
+            }
             OpenGroup(rows.groups[i]);
+          }
         }
         return osContinue;
       default: return state;
     }
+  }
+};
+
+// The native cover browser owns the OSD only as a top-level VDR object.
+// The ordinary cOsdMenu is closed first by the deferred plugin request.
+// Reuse the same library query and focused artwork workers; no additional
+// database connection, image dependency, background thread or periodic polling.
+class cAlbumCoverBrowser : public cOsdObject {
+  using View=cMenuMusicLibrary::View;
+  using Context=cMenuMusicLibrary::ReturnContext;
+  using Query=mp3library::Query;
+  using Result=mp3library::QueryResult;
+  Context context;
+  mp3library::QueryWorker &worker;
+  cAlbumCoverBrowser *&active;
+  Result rows;
+  std::uint64_t queryId=0,artId=0;
+  bool preparing=false,closeAfterPlayback=false,hasNext=false;
+  int width=0,height=0,margin=0,lineHeight=0,coverSize=0;
+  std::unique_ptr<cOsd> osd;
+  std::unique_ptr<cFont> body,title;
+  std::unique_ptr<cImage> cover;
+  std::string message;
+  int Count() const { return std::min(int(rows.groups.size()),int(cMenuMusicLibrary::PageSize)); }
+  const mp3library::Group *Selected() const {
+    return context.view.cursor>=0 && context.view.cursor<Count()?&rows.groups[context.view.cursor]:nullptr;
+  }
+  void Remember() {
+    if(const auto *album=Selected()) {
+      context.view.group=*album;context.view.groupSelected=true;
+    }
+  }
+  void CancelArtwork() {
+    libraryPreview.Cancel(artId);artId=0;cover.reset();
+  }
+  void RequestArtwork() {
+    CancelArtwork();
+    if(const auto *album=Selected()) {
+      for(cFileSource *src=MP3Sources.First();src;src=MP3Sources.Next(src)) {
+        if(!src->NeedsMount() && album->source==src->BaseDir()) {
+          artId=libraryPreview.SubmitPixels(src->RealBaseDir(),album->artworkTrack,album->source);
+          break;
+        }
+      }
+    }
+  }
+  void Load() {
+    worker.Cancel(queryId);CancelArtwork();
+    rows=Result();preparing=false;hasNext=false;
+    context.view.query.limit=cMenuMusicLibrary::PageSize+1;
+    queryId=worker.Submit(context.db,context.view.query);
+    message=queryId?tr("Loading music library..."):tr("Cannot start library query");
+    Draw();
+  }
+  void Text(int x,int y,int w,int h,const std::string &value,tColor color,const cFont *font,int align=taLeft) {
+    if(w<=0 || h<=0)return;
+    const auto fit=mp3library::FitReplayText(value,w,[&](const std::string &s){return font->Width(s.c_str());});
+    osd->DrawText(x,y,fit.c_str(),color,clrTransparent,font,w,h,align);
+  }
+  void Draw() {
+    if(!osd)return;
+    const tColor bg=0xFF13232C,accent=0xFF80F5EF,muted=0xFFC1C8CE;
+    osd->DrawRectangle(0,0,width-1,height-1,bg);
+    const int top=margin+title->Height()+margin;
+    Text(margin,margin,width-2*margin,title->Height(),context.view.title,clrWhite,title.get());
+    const int x=margin+coverSize+margin*2,available=width-x-margin;
+    osd->DrawRectangle(margin,top,margin+coverSize-1,top+coverSize-1,0xFF233B45);
+    if(cover)osd->DrawScaledImage(cPoint(margin,top),*cover,coverSize/512.0,coverSize/512.0,true);
+    else Text(margin,top+coverSize/2-lineHeight/2,coverSize,lineHeight,
+      artId?tr("Loading music library..."):tr("Cover"),muted,body.get(),taCenter);
+    if(const auto *album=Selected()) {
+      Text(margin,top+coverSize+margin,coverSize,lineHeight,album->name,clrWhite,body.get());
+      Text(margin,top+coverSize+margin+lineHeight,coverSize,lineHeight,album->artist,muted,body.get());
+    }
+    const int visible=std::max(1,(height-top-3*lineHeight-margin)/lineHeight);
+    const int first=std::max(0,std::min(context.view.cursor-visible/2,std::max(0,Count()-visible)));
+    cStatus::MsgOsdClear();cStatus::MsgOsdTitle(context.view.title.c_str());
+    for(int i=first;i<Count() && i<first+visible;++i) {
+      const auto &album=rows.groups[i];
+      std::string label=album.name;
+      if(!album.artist.empty())label+=" - "+album.artist;
+      const int y=top+(i-first)*lineHeight;
+      const bool selected=i==context.view.cursor;
+      if(selected) {
+        osd->DrawRectangle(x,y,width-margin-1,y+lineHeight-2,0xFF174741);
+        osd->DrawRectangle(x,y,x+std::max(2,margin/5),y+lineHeight-2,accent);
+      }
+      Text(x+margin/2,y,available-margin/2,lineHeight,label,selected?accent:clrWhite,body.get());
+      cStatus::MsgOsdItem(label.c_str(),i-first,true);
+      if(selected)cStatus::MsgOsdCurrentItem(label.c_str(),i-first);
+    }
+    if(!message.empty())Text(x,top+visible*lineHeight,available,lineHeight,message,muted,body.get());
+    const std::string footer=std::string("OK: ")+tr("Tracks")+"   /   "+tr("Blue")+": "+tr("Play album")+"   /   0: "+
+      (context.view.query.artist.empty()?tr("Albums"):tr("All tracks"));
+    Text(margin,height-2*lineHeight-margin,width-2*margin,lineHeight,footer,muted,body.get());
+    std::string pages=std::string(tr("Previous page"))+"  /  "+tr("Next page")+"  /  "+tr("Refresh");
+    Text(margin,height-lineHeight-margin,width-2*margin,lineHeight,pages,muted,body.get());
+    cStatus::MsgOsdHelpKeys(context.view.query.offset>0?tr("Previous page"):nullptr,hasNext?tr("Next page"):nullptr,tr("Refresh"),tr("Play album"));
+    osd->Flush();
+  }
+  bool OpenList(bool tracks) {
+    Context next=context;
+    if(tracks) {
+      Remember();next=context;
+      if(const auto *album=Selected()) {
+        next.history.push_back(context.view);
+        next.view=View();
+        next.view.query.source=album->source;next.view.query.album=album->name;
+        next.view.query.albumArtist=album->artist;next.view.query.exactAlbumArtist=true;
+        next.view.title=album->name;
+      } else return false;
+    } else {
+      Remember();next=context;next.view.cover=false;
+      if(!next.view.query.artist.empty()) {
+        next.view.query.kind=Query::Kind::Tracks;
+        next.view.query.offset=0;next.view.cursor=0;next.view.groupSelected=false;
+      }
+    }
+    return cMenuMusicLibrary::RequestBrowse(next);
+  }
+public:
+  cAlbumCoverBrowser(const Context &saved,mp3library::QueryWorker &reader,cAlbumCoverBrowser *&owner)
+    :context(saved),worker(reader),active(owner) {}
+  ~cAlbumCoverBrowser() override {
+    worker.Cancel(queryId);CancelArtwork();
+    if(active==this){active=nullptr;cStatus::MsgOsdClear();}
+  }
+  bool Open() {
+    int w=0,h=0;double aspect=1;
+    cDevice::PrimaryDevice()->GetOsdSize(w,h,aspect);
+    const int left=std::max(0,Setup.OSDLeft),top=std::max(0,Setup.OSDTop);
+    width=std::min(Setup.OSDWidth,w-left)&~7;height=std::min(Setup.OSDHeight,h-top);
+    if(width<320 || height<240)return false;
+    margin=std::max(8,height/32);
+    body.reset(cFont::CreateFont("DejaVu Sans:Book",std::max(12,height/29)));
+    title.reset(cFont::CreateFont("DejaVu Sans:Bold",std::max(16,height/19)));
+    if(!body || !title)return false;
+    lineHeight=std::max(body->Height()+margin/2,16);
+    coverSize=std::min({512,width*2/5,height-title->Height()-4*margin-4*lineHeight});
+    if(coverSize<100 || width-coverSize-4*margin<100)return false;
+    osd.reset(cOsdProvider::NewOsd(left,top));
+    tArea area={0,0,width-1,height-1,32};
+    if(!osd || osd->CanHandleAreas(&area,1)!=oeOk || osd->SetAreas(&area,1)!=oeOk || !osd->IsTrueColor()){
+      osd.reset();return false;
+    }
+    active=this;
+    return true;
+  }
+  void Show() override { Load(); }
+  bool NeedsFastResponse() override { return closeAfterPlayback || queryId!=0 || artId!=0; }
+  void Deliver() {
+    if(!queryId)return;
+    Result result;
+    if(!worker.Take(queryId,result))return;
+    queryId=0;
+    if(preparing) {
+      preparing=false;
+      if(result.ok && LibraryPlayTracks(result.tracks,-1,true)) {
+        Remember();cMenuMusicLibrary::PlaybackContext()=context;
+        closeAfterPlayback=true;return;
+      }
+      message=result.error.empty()?tr("Catalog source unavailable"):result.error;Draw();return;
+    }
+    rows=std::move(result);
+    hasNext=rows.ok && rows.groups.size()>cMenuMusicLibrary::PageSize;
+    context.view.cursor=std::max(0,std::min(context.view.cursor,Count()-1));
+    if(context.view.groupSelected) {
+      const auto &saved=context.view.group;
+      for(int i=0;i<Count();++i) {
+        const auto &g=rows.groups[i];
+        if(g.name==saved.name && g.artist==saved.artist && g.source==saved.source){context.view.cursor=i;break;}
+      }
+    }
+    message=rows.ok?(Count()?"":tr("No entries")):tr("Music library unavailable; scan first");
+    RequestArtwork();Draw();
+  }
+  void DeliverArtwork() {
+    if(!artId)return;
+    mp3library::ReplayArtworkResult result;
+    if(!libraryPreview.Take(artId,result))return;
+    artId=0;cover.reset();
+    if(result.pixels.size()==512u*512u*4u) {
+      std::vector<tColor> pixels(512u*512u);
+      for(std::size_t i=0;i<pixels.size();++i) {
+        const auto *p=&result.pixels[i*4];
+        pixels[i]=(tColor(p[3])<<24)|(tColor(p[2])<<16)|(tColor(p[1])<<8)|tColor(p[0]);
+      }
+      cover.reset(new cImage(cSize(512,512),pixels.data()));
+    }
+    Draw();
+  }
+  eOSState ProcessKey(eKeys Key) override {
+    if(closeAfterPlayback)return osEnd;
+    const int raw=static_cast<int>(Key),key=raw&~(k_Repeat|k_Release);
+    if(raw&k_Release)return osContinue;
+    if(key==kNone)return osContinue;
+    if(key==kBack) {
+      Context next=context;
+      if(next.history.empty())next.valid=false;
+      else {next.view=next.history.back();next.history.pop_back();}
+      return cMenuMusicLibrary::RequestBrowse(next)?osEnd:osContinue;
+    }
+    if(queryId)return osContinue;
+    if(key==k0 && !(raw&k_Repeat))return OpenList(false)?osEnd:osContinue;
+    if(key==kOk && !(raw&k_Repeat))return OpenList(true)?osEnd:osContinue;
+    if(key==kUp || key==kDown || key==kLeft || key==kRight) {
+      const int next=context.view.cursor+(key==kUp||key==kLeft?-1:1);
+      if(next>=0 && next<Count()){context.view.cursor=next;Remember();RequestArtwork();Draw();}
+      return osContinue;
+    }
+    if(key==kRed && context.view.query.offset>0) {
+      context.view.query.offset-=cMenuMusicLibrary::PageSize;context.view.cursor=0;context.view.groupSelected=false;Load();
+    } else if(key==kGreen && hasNext && context.view.query.offset<=INT_MAX-cMenuMusicLibrary::PageSize) {
+      context.view.query.offset+=cMenuMusicLibrary::PageSize;context.view.cursor=0;context.view.groupSelected=false;Load();
+    } else if(key==kYellow) {Remember();Load();}
+    else if(key==kBlue && !(raw&k_Repeat)) {
+      if(const auto *album=Selected()) {
+        Query play;play.kind=Query::Kind::AlbumPlayback;
+        play.source=album->source;play.album=album->name;play.albumArtist=album->artist;play.exactAlbumArtist=true;
+        queryId=worker.Submit(context.db,play);preparing=queryId!=0;
+        message=preparing?tr("Preparing album..."):tr("Cannot start library query");Draw();
+      }
+    }
+    return osContinue;
   }
 };
 
@@ -3367,6 +3634,7 @@ private:
   void CatalogEdit(MP3CatalogEditV1 &data);
   mp3library::FavoriteWorker libraryFavorites;
   cMenuMusicLibrary *libraryMenu=nullptr; // owner-thread only
+  cAlbumCoverBrowser *coverBrowser=nullptr; // same owner thread and workers
   bool StartLibraryScan(bool force);
 #endif
   bool ExternalPlay(const char *path, bool test);
@@ -3896,8 +4164,14 @@ void cPluginMp3::MainThreadHook(void)
       }
     }
   }
-  if(libraryMenu && libraryQuery.HasCompletion()) libraryMenu->Deliver();
-  if(libraryMenu && libraryPreview.HasCompletion()) libraryMenu->DeliverArtwork();
+  if(libraryQuery.HasCompletion()) {
+    if(coverBrowser)coverBrowser->Deliver();
+    else if(libraryMenu)libraryMenu->Deliver();
+  }
+  if(libraryPreview.HasCompletion()) {
+    if(coverBrowser)coverBrowser->DeliverArtwork();
+    else if(libraryMenu)libraryMenu->DeliverArtwork();
+  }
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   if(libraryMenu) libraryMenu->DeliverIdentification();
 #endif
@@ -3975,13 +4249,20 @@ cOsdObject *cPluginMp3::MainMenuAction(void)
       online.remove=[this](sqlite3_int64 id,std::uint64_t revision){return StartAlbumIdentification(id,false,"",revision,false,true);};
     }
 #endif
-    if(target==ReplayMenuRequest::Library || target==ReplayMenuRequest::StopLibrary)
+    const auto *restore=target==ReplayMenuRequest::StopLibrary?&cMenuMusicLibrary::PlaybackContext():
+      target==ReplayMenuRequest::Browse?&cMenuMusicLibrary::BrowseContext():nullptr;
+    if(restore && restore->valid && restore->db==libraryDb && restore->view.cover &&
+       MP3Setup.ModernReplay && cOsdProvider::SupportsTrueColor()) {
+      std::unique_ptr<cAlbumCoverBrowser> browser(new cAlbumCoverBrowser(*restore,libraryQuery,coverBrowser));
+      if(browser->Open())return browser.release();
+    }
+    if(target==ReplayMenuRequest::Library || target==ReplayMenuRequest::StopLibrary || target==ReplayMenuRequest::Browse)
       return new cMenuMusicLibrary(libraryDb,libraryQuery,libraryMenu,
         [this](bool force){return StartLibraryScan(force);},libraryWorker,libraryFavorites
 #ifdef HAVE_MUSIC_ONLINE_METADATA
         ,online
 #endif
-        ,target==ReplayMenuRequest::StopLibrary
+        ,restore
         );
     return new cMenuMP3Root(libraryDb,libraryQuery,libraryMenu,
       [this](bool force){return StartLibraryScan(force);},libraryWorker,libraryFavorites
