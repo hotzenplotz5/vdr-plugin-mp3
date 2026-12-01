@@ -299,10 +299,17 @@ jobs:
           set -euo pipefail
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-controls" --mode controls
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-modern-info" --mode modern-info
+          for size in sd hd fhd; do
+            python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-modern-$size" --mode modern-info --modern-layout-only --modern-size "$size"
+          done
       - name: Publish native VDR Now Playing preview
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: native-now-playing-preview
-          path: ${{ runner.temp }}/native-modern-info/now-playing.png
+          path: |
+            ${{ runner.temp }}/native-modern-info/now-playing.png
+            ${{ runner.temp }}/native-modern-sd/now-playing.png
+            ${{ runner.temp }}/native-modern-hd/now-playing.png
+            ${{ runner.temp }}/native-modern-fhd/now-playing.png
           if-no-files-found: ignore
