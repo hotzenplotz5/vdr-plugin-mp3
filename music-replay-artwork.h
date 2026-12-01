@@ -34,9 +34,9 @@ struct NowPlayingLayout {
 };
 inline NowPlayingLayout NowPlayingGeometry(CoverMode mode) {
   switch(mode) {
-    case CoverMode::HD: return {1280,720,64,108,504,632,1216};
-    case CoverMode::FullHD: return {1920,1080,96,162,756,948,1824};
-    default: return {720,576,36,108,300,372,684};
+    case CoverMode::HD: return {1280,720,64,80,400,530,1216};
+    case CoverMode::FullHD: return {1920,1080,96,120,600,796,1824};
+    default: return {720,576,36,64,264,340,684};
   }
 }
 
