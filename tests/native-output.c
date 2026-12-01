@@ -100,8 +100,15 @@ public:
     if(s) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       if(panel) {
-        replayOsdText[{y,x}]=s;
-        if(fg==0xFF75E6BD)replayActiveText[{y,x}]=s;
+        // DrawText may draw left and right aligned strings into the same
+        // rectangle (elapsed and total time). Track their actual horizontal
+        // text origins, matching VDR's memory pixmap alignment.
+        int textX=x;
+        const int textWidth=font->Width(s);
+        if(width>textWidth && !(align&taLeft))
+          textX+=(align&taRight)?width-textWidth:(width-textWidth)/2;
+        replayOsdText[{y,textX}]=s;
+        if(fg==0xFF75E6BD)replayActiveText[{y,textX}]=s;
       } else if(Top()>replayHeight*2/3 && Height()<=replayHeight/5 && Width()>=replayWidth*3/5 && fg==0xFF15232D) {
         hint=true;replayHintVisible=true;
       }

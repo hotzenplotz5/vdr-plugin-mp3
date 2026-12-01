@@ -304,11 +304,15 @@ with log_path.open("w") as log:
                 # MP3STATE carries the position at the last state/track/seek
                 # event, not a continuously updated playhead. Read the actual
                 # rendered elapsed clock (first of the two mm:ss labels).
+                clocks=[]
                 for label in panel().split("|"):
                     minutes,sep,seconds=label.partition(":")
                     if sep and minutes.isdigit() and len(seconds)==2 and seconds.isdigit():
-                        return int(minutes)*60+int(seconds)
-                return -1
+                        clocks.append(int(minutes)*60+int(seconds))
+                # Both rendered clock labels must be independently observed.
+                if len(clocks)!=2 or not 0<=clocks[0]<=clocks[1]:
+                    return -1
+                return clocks[0]
             expect_panel("truecolor transparent Now Playing",lambda p:p.startswith("32 1|") and "Part " in p and "Continuous" in p and "Music" in p and "Stop" in p)
             wait("initial transport focus",lambda:focus()=="Pause")
             # Compose the actual VDR pixmap pixels and device-bound MPEG
@@ -401,21 +405,30 @@ with log_path.open("w") as log:
                 ok("HITK Ok",250)
                 expect_panel("graphical Now Playing",lambda p:p.startswith("32 1|") and "Continuous" in p)
                 move("Up","Previous")
-                wait("previous restart position",lambda:elapsed()>=3)
+                wait("previous restart position",lambda:3<=elapsed()<=25)
+                restart_at=elapsed()
+                old_id=fields()[1]
                 before=int(ok("PLUG mp3testoutput CLEARS"))
+                print(f"native previous before: elapsed={restart_at}, track={old_id}, clears={before}",flush=True)
                 ok("HITK Ok",250)
                 wait("graphical previous/restart",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
+                wait("same track clock restarted",lambda:0<=elapsed()<restart_at and fields()[1]==old_id)
                 move("Right","Rewind")
-                wait("rewind position",lambda:elapsed()>=4)
+                wait("rewind position",lambda:4<=elapsed()<=25)
+                rewind_at=elapsed()
                 before=int(ok("PLUG mp3testoutput CLEARS"))
                 ok("HITK Ok",250)
                 wait("graphical rewind",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
+                wait("rewind clock moved back",lambda:0<=elapsed()<rewind_at)
                 move("Right","Pause")
                 move("Right","Stop")
                 move("Right","Forward")
+                forward_at=elapsed()
+                assert forward_at>=0
                 before=int(ok("PLUG mp3testoutput CLEARS"))
                 ok("HITK Ok",250)
                 wait("graphical forward",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
+                wait("forward clock moved ahead",lambda:elapsed()>=forward_at+2)
                 pos=elapsed()
                 wait("progress update",lambda:elapsed()>pos)
                 assert focus()=="Forward"
