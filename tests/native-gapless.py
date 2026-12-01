@@ -412,13 +412,15 @@ with log_path.open("w") as log:
                 assert focus()=="Forward"
                 move("Right","Next")
                 track=fields()[2]
+                old_id=fields()[1]
                 ok("HITK Ok",250)
                 wait("graphical next track",lambda:fields()[2]!=track)
+                wait("next track decoder ready",lambda:fields()[0]==2 and fields()[1]>0 and fields()[1]!=old_id)
                 wait("focus preserved across next",lambda:focus()=="Next")
                 def plain_track():
                     return ok("PLUG mp3testoutput MP3STATE").split("|",1)[1].endswith("part2.flac")
-                # Ensure the plain-lyrics fixture is the actual decoder track.
-                wait("next track decoder ready",lambda:fields()[0]==2 and fields()[1]>0)
+                # Ensure the plain-lyrics fixture is the actual decoder track,
+                # not just the queue row that changes before decoder handover.
                 if not plain_track():
                     ok("HITK Ok",250)
                 wait("plain fixture selected",plain_track)
