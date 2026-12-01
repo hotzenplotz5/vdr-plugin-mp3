@@ -464,7 +464,7 @@ private:
   bool lyricsView=false, lastLyricsPending=false;
   cFont *modernActive=nullptr,*controlFont=nullptr,*coverControlFont=nullptr;
   cOsd *coverHint=nullptr;
-  int controlRow=0,coverControlWidth=0,coverControlRow=0;
+  int controlRow=0,coverControlWidth=0,coverControlRow=0,modernInfoLeft=0;
   int controlFocus=mp3library::PlayPause;
   bool controlsDirty=true,coverPlaying=false,coverLoop=false,coverShuffle=false;
   void DrawControls(cOsd *target,int width,int y,int row,const cFont *face,bool play,bool loop,bool shuffle);
@@ -745,16 +745,18 @@ bool cMP3Control::OpenModern(void)
   cDevice::PrimaryDevice()->GetOsdSize(width,height,aspect);
   if(width<=0 || height<=0) return false;
   const auto g=mp3library::NowPlayingGeometry(static_cast<mp3library::CoverMode>(player->ReplayCoverMode()));
-  const int left=std::max(Setup.OSDLeft,width*g.infoLeft/g.width);
+  const int left=std::max(Setup.OSDLeft,width*g.left/g.width);
   const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*g.infoRight/g.width);
-  const int y=std::max(Setup.OSDTop,height*15/100);
-  controlRow=std::max(24,height/19);
-  const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*94/100);
-  bw=(right-left)&~7; bh=std::min(height*85/100,bottom-2*controlRow)-y;
-  if(bw<160 || bh<120)return false;
+  const int y=std::max(Setup.OSDTop,height*g.top/g.height);
+  controlRow=std::max(28,height/12);
+  const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*95/100);
+  bw=(right-left)&~7; bh=bottom-2*controlRow-y;
+  modernInfoLeft=std::max(0,width*g.infoLeft/g.width-left);
+  const int infoWidth=bw-modernInfoLeft;
+  if(infoWidth<160 || bh<120)return false;
   // Fontconfig resolves the regular sans face locally. Keep VDR's classic
   // font unchanged; size the modern faces to this actual safe area.
-  const auto type=mp3library::ModernType(bw,bh);
+  const auto type=mp3library::ModernType(infoWidth,bh);
   modernBody=cFont::CreateFont("Sans Serif:Regular",type.body);
   modernTitle=cFont::CreateFont("Sans Serif:Regular",type.title);
   if(!modernBody || !modernTitle || modernBody->Width("M")<=0 || modernTitle->Width("M")<=0) {
@@ -764,14 +766,14 @@ bool cMP3Control::OpenModern(void)
   fw=std::max(1,modernBody->Width(' ')*2);
   fh=std::max(modernBody->Height()+type.gap,(modernTitle->Height()+1)/2+type.gap);
   modernMargin=type.margin;
-  if(bw<=2*modernMargin || bh<11*fh) {
+  if(infoWidth<=2*modernMargin || bh<11*fh) {
     delete modernBody;modernBody=nullptr;delete modernTitle;modernTitle=nullptr;
     return false;
   }
   bwc=bw/fw+1; rows=0;
   osd=cOsdProvider::NewOsd(left,y);
   bool accepted=false;
-  if(osd)for(const int depth:{32,8,4}) {
+  if(osd)for(const int depth:{32}) {
     tArea area={0,0,bw-1,bh+2*controlRow-1,depth};
     if(osd->CanHandleAreas(&area,1)==oeOk && osd->SetAreas(&area,1)==oeOk) {
       accepted=true;break;
@@ -788,7 +790,7 @@ bool cMP3Control::OpenModern(void)
   if(!modernActive || modernActive->Width("M")<=0 || modernActive->Height()>fh) {
     delete modernActive;modernActive=nullptr;
   }
-  controlFont=cFont::CreateFont("Sans Serif:Regular",std::max(10,std::min(controlRow/2,bw/34)));
+  controlFont=cFont::CreateFont("Sans Serif:Regular",std::max(10,std::min(controlRow/3,bw/45)));
   controlsDirty=true;
   osd->DrawRectangle(0,0,bw-1,bh+2*controlRow-1,modernBg);
   return true;
@@ -804,8 +806,8 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
   if(!ReplayButtonEnabled(controlFocus,MP3Setup.LyricsEnabled!=0,stream))
     controlFocus=mp3library::Stop;
   const tColor clear=target->IsTrueColor()?clrTransparent:clrBlack;
-  const tColor normal=target->IsTrueColor()?0xC01B252E:clrBlack;
-  const tColor selected=0xFF305C50,accent=0xFF75E6BD;
+  const tColor normal=target->IsTrueColor()?0x90212C36:clrBlack;
+  const tColor selected=0xC0304B49,accent=0xFF75E6BD;
   const char *labels[ReplayButtonCount]={
     tr("Previous track"),tr("Rewind"),play?tr("Pause"):tr("Play"),tr("Stop"),
     tr("Forward"),tr("Next track"),tr("Player"),tr("Lyrics"),tr("Cover"),
@@ -815,7 +817,7 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
   // are drawn as primitives, independent of symbol font availability.
   labels[Previous]=tr("Previous");
   labels[Next]=tr("Next");
-  const int gap=std::max(2,width/300);
+  const int gap=std::max(4,width/145);
   const int pad=std::max(1,gap/2);
   target->DrawRectangle(0,y,width-1,y+2*row-1,clear);
   for(int i=0;i<ReplayButtonCount;++i) {
@@ -827,8 +829,9 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
     const bool focus=i==controlFocus;
     const bool active=(i==ViewPlayer && replayView==0)||(i==ViewLyrics && replayView==1)||
       (i==ViewCover && replayView==2)||(i==Repeat && loop)||(i==Shuffle && shuffle);
-    const tColor fg=!enabled?0xFF777D82:focus?0xFF101B15:active?accent:clrWhite;
-    target->DrawRectangle(left,top,right,bottom,focus?accent:active?selected:normal);
+    const tColor fg=!enabled?0xFF777D82:focus?0xFF15232D:active?accent:clrWhite;
+    target->DrawRectangle(left,top,right,bottom,focus?0xFFE0EAF0:active?selected:normal);
+    if(active)target->DrawRectangle(left+pad,bottom-2,right-pad,bottom,accent);
     const int cellWidth=right-left+1,cellHeight=bottom-top+1;
     const int labelHeight=std::min(face->Height(),cellHeight);
     const int iconHeight=cellHeight-labelHeight-2;
@@ -895,12 +898,12 @@ void cMP3Control::ShowCoverHint(void)
   int width=0,height=0;double aspect=1.0;
   cDevice::PrimaryDevice()->GetOsdSize(width,height,aspect);
   if(width<320 || height<240)return;
-  const int left=std::max(Setup.OSDLeft,width/10);
-  const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*9/10);
+  const int left=std::max(Setup.OSDLeft,width/20);
+  const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*19/20);
   const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*97/100);
-  const int w=(right-left)&~7,row=std::max(24,height/19),h=2*row;
+  const int w=(right-left)&~7,row=std::max(28,height/12),h=2*row;
   if(w<160 || bottom-h<Setup.OSDTop)return;
-  coverControlFont=cFont::CreateFont("Sans Serif:Regular",std::max(10,std::min(row/2,w/34)));
+  coverControlFont=cFont::CreateFont("Sans Serif:Regular",std::max(10,std::min(row/3,w/45)));
   if(!coverControlFont)return;
   coverHint=cOsdProvider::NewOsd(left,bottom-h);
   if(!coverHint){HideCoverHint();return;}
@@ -1001,7 +1004,7 @@ bool cMP3Control::ApplyReplayView(int view)
 
 std::vector<std::string> cMP3Control::WrappedLyrics(const std::string &line) const
 {
-  return mp3lyrics::Wrap(line,bw-2*modernMargin,[&](const std::string &part){
+  return mp3lyrics::Wrap(line,bw-modernInfoLeft-2*modernMargin,[&](const std::string &part){
     const int normal=modernBody->Width(part.c_str());
     return modernActive?std::max(normal,modernActive->Width(part.c_str())):normal;
   });
@@ -1038,31 +1041,31 @@ bool cMP3Control::DrawLyrics(bool changed)
   const int lines=(bottom-top+1)/fh;
   if(lines<1)return false;
   const tColor bg=modernBg,muted=0xFFB2B7BE,accent=0xFF75E6BD;
-  osd->DrawRectangle(0,top-fh,bw-1,bottom,bg);
+  osd->DrawRectangle(modernInfoLeft,top-fh,bw-1,bottom,bg);
   const char *source=result && result->origin==mp3lyrics::Origin::Online? "LRCLIB":
     result && result->origin!=mp3lyrics::Origin::None?tr("Local lyrics"):tr("Lyrics");
   std::string label=source;
   if(kind==mp3lyrics::Kind::Timed)label+="  /  "+std::string(tr("Synchronized"));
   if(kind==mp3lyrics::Kind::Plain)label+="  /  "+std::string(tr("Unsynchronized"));
-  const auto fitted=mp3library::FitReplayText(label,bw-2*modernMargin,
+  const auto fitted=mp3library::FitReplayText(label,bw-modernInfoLeft-2*modernMargin,
     [&](const std::string &part){return modernBody->Width(part.c_str());});
-  osd->DrawText(modernMargin,top-fh,fitted.c_str(),muted,clrTransparent,modernBody,bw-2*modernMargin,fh);
+  osd->DrawText(modernInfoLeft+modernMargin,top-fh,fitted.c_str(),muted,clrTransparent,modernBody,bw-modernInfoLeft-2*modernMargin,fh);
   if(kind!=mp3lyrics::Kind::Timed && kind!=mp3lyrics::Kind::Plain) {
     const char *message=pending?tr("Loading lyrics..."):kind==mp3lyrics::Kind::Instrumental?
       tr("Instrumental"):result && result->online==mp3lyrics::OnlineOutcome::Unavailable?
       tr("Online lyrics unavailable"):result && result->online==mp3lyrics::OnlineOutcome::Mismatch?
       tr("Online lyrics did not match"):tr("No lyrics available");
-    osd->DrawText(modernMargin,top,message,muted,clrTransparent,modernBody,bw-2*modernMargin,fh);
+    osd->DrawText(modernInfoLeft+modernMargin,top,message,muted,clrTransparent,modernBody,bw-modernInfoLeft-2*modernMargin,fh);
     return true;
   }
   const int count=static_cast<int>(result->lyrics.lines.size());
   int row=0;
   auto draw=[&](const std::string &text,bool active) {
     const int y=top+row*fh;
-    if(active)osd->DrawRectangle(0,y+fh/5,std::max(2,modernMargin/4),y+4*fh/5,accent);
+    if(active)osd->DrawRectangle(modernInfoLeft,y+fh/5,modernInfoLeft+std::max(2,modernMargin/4),y+4*fh/5,accent);
     const cFont *face=active && modernActive?modernActive:modernBody;
     const tColor color=active?accent:kind==mp3lyrics::Kind::Timed?0xFF858D96:clrWhite;
-    osd->DrawText(modernMargin,y,text.c_str(),color,clrTransparent,face,bw-2*modernMargin,fh);
+    osd->DrawText(modernInfoLeft+modernMargin,y,text.c_str(),color,clrTransparent,face,bw-modernInfoLeft-2*modernMargin,fh);
     ++row;
   };
   const bool timed=kind==mp3lyrics::Kind::Timed;
@@ -1091,17 +1094,19 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
   const cFont *titleFont=modernTitle;
   const cFont *body=modernBody;
   const int margin=modernMargin,content=bw-2*margin;
+  const int infoWidth=content-modernInfoLeft;
   const tColor bg=modernBg,muted=0xFFC1C8CE,accent=0xFF75E6BD;
-  const auto text=[&](int y,const std::string &s,tColor color,const cFont *face,int height,int align=taLeft) {
-    const auto fit=mp3library::FitReplayText(s,content,[&](const std::string &part){return face->Width(part.c_str());});
-    osd->DrawText(margin,y,fit.c_str(),color,clrTransparent,face,content,height,align);
+  const auto text=[&](int y,const std::string &s,tColor color,const cFont *face,int height,int align=taLeft,bool full=false) {
+    const int w=full?content:infoWidth;
+    const auto fit=mp3library::FitReplayText(s,w,[&](const std::string &part){return face->Width(part.c_str());});
+    osd->DrawText(margin+(full?0:modernInfoLeft),y,fit.c_str(),color,clrTransparent,face,w,height,align);
   };
   bool play=false,forward=false; int speed=0;
   GetReplayMode(play,forward,speed);
   if(changed) {
-    osd->DrawRectangle(0,0,bw-1,bh-2*fh-1,bg);
+    osd->DrawRectangle(modernInfoLeft,0,bw-1,bh-2*fh-fh/3-1,bg);
     text(0,mode.Artist,muted,body,fh);
-    const auto title=mp3lyrics::Wrap(mode.Title,content,[&](const std::string &part){return titleFont->Width(part.c_str());});
+    const auto title=mp3lyrics::Wrap(mode.Title,infoWidth,[&](const std::string &part){return titleFont->Width(part.c_str());});
     const int titleHeight=titleFont->Height();
     if(!title.empty())text(fh,title[0],clrWhite,titleFont,titleHeight);
     if(title.size()>1)text(fh+titleHeight,title[1]+(title.size()>2?"\xE2\x80\xA6":""),clrWhite,titleFont,titleHeight);
@@ -1138,7 +1143,7 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
   if(!statusActive && !jumpactive && !selecting && (changed || flags)) {
     osd->DrawRectangle(0,bh-2*fh,bw-1,bh-fh-1,bg);
     text(bh-2*fh,*cString::sprintf("%s   %d/%d%s%s",play?tr("Playing"):tr("Paused"),
-      mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":""),muted,body,fh);
+      mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":""),muted,body,fh,taCenter,true);
   }
   if(changed || index!=lastIndex || total!=lastTotal) {
     const int barY=bh-2*fh-fh/3,barH=std::max(2,fh/10);
@@ -1149,8 +1154,8 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
       if(filled>0)osd->DrawRectangle(margin,barY,margin+filled-1,barY+barH-1,accent);
     }
     osd->DrawRectangle(0,bh-fh,bw-1,bh-1,bg);
-    text(bh-fh,*cString::sprintf("%02d:%02d",index/60,index%60),clrWhite,body,fh);
-    if(total>0)text(bh-fh,*cString::sprintf("%02d:%02d",total/60,total%60),muted,body,fh,taRight);
+    text(bh-fh,*cString::sprintf("%02d:%02d",index/60,index%60),clrWhite,body,fh,taLeft,true);
+    if(total>0)text(bh-fh,*cString::sprintf("%02d:%02d",total/60,total%60),muted,body,fh,taRight,true);
   }
   const bool redrawControls=changed || flags || controlsDirty;
   if(redrawControls)DrawControls(osd,bw,bh,controlRow,controlFont?controlFont:body,play,mode.Loop,mode.Shuffle);
