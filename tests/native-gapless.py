@@ -23,7 +23,14 @@ parser.add_argument("--io-stall-shim",type=Path,help="test-only preload for one 
 parser.add_argument("--decoder-stall-shim",type=Path,help="test-only preload for controlled libsndfile stalls")
 parser.add_argument("--osd-baseline",action="store_true",help="retain original VDR input wait for the A/B latency diagnostic")
 parser.add_argument("--soak-cycles",type=int,default=6,help="combined native workload cycles (mixed-soak only)")
+parser.add_argument("--modern-layout-only",action="store_true",help="additional native geometry and disabled-lyrics focus acceptance")
+parser.add_argument("--modern-size",choices=("sd","hd","fhd"),default="fhd")
 args=parser.parse_args()
+assert not args.modern_layout_only or args.mode=="modern-info"
+assert args.modern_size=="fhd" or args.modern_layout_only
+modern_width,modern_height,modern_cover_mode,modern_cover_bottom={
+    "sd":(720,576,0,328),"hd":(1280,720,1,480),"fhd":(1920,1080,2,720)
+}[args.modern_size]
 assert 2<=args.soak_cycles<=120
 assert not args.osd_baseline or args.mode=="large-osd"
 assert (args.decoder_stall_shim is not None)==(args.mode=="decoder-stall")
@@ -41,6 +48,7 @@ for name in ("sources.conf", "channels.conf"):
 (config / "setup.conf").write_text(
     "PrimaryDVB = 1\nmp3.BgrScan = 0\n"
     + ("mp3.BackgrMode = 2\nmp3.ModernReplay = 1\nmp3.AmbientReplay = 0\nmp3.DefaultReplayView = 0\nmp3.LyricsEnabled = 1\nmp3.OnlineLyrics = 0\n" if args.mode=="modern-info" else "mp3.BackgrMode = 0\n") +
+    (f"mp3.CoverMode = {modern_cover_mode}\nmp3.LyricsEnabled = 0\n" if args.modern_layout_only else "") +
     "mp3.TargetLevel = 0\nmp3.AudioMode = 0\n"
     f"mp3.ReplayGainMode = {1 if args.mode=='clip' else 3}\n"
     "mp3.Only48kHz = 1\n"
@@ -119,7 +127,7 @@ if args.cached_online_cover:
         with sqlite3.connect(cover_cache) as db:
             db.execute("INSERT INTO caa_front500_v1 VALUES(?,?,?,?)",
                        (ALTERNATIVE,alternate_cover.read_bytes(),int(time.time())+86400,int(time.time())))
-stall_env={"MP3_TEST_REPLAY_OSD":"1","MP3_TEST_REPLAY_DUMP":str(work.resolve())} if args.mode=="modern-info" else {}
+stall_env={"MP3_TEST_REPLAY_OSD":"1","MP3_TEST_REPLAY_SIZE":args.modern_size,"MP3_TEST_REPLAY_DUMP":str(work.resolve())} if args.mode=="modern-info" else {}
 if args.io_stall_shim:
     arm, fifo, entered=(work.resolve()/name for name in ("io-arm","io-fifo","io-entered"))
     os.mkfifo(fifo,0o600)
@@ -275,7 +283,7 @@ with log_path.open("w") as log:
             wait("catalog playback",lambda:capture()[0]>10000)
             def still():
                 return tuple(map(int,ok("PLUG mp3testoutput STILL").split()))
-            wait("left cover delivered",lambda:still()[0]>=1 and still()[2:]==(1920,1080)
+            wait("left cover delivered",lambda:still()[0]>=1 and still()[2:]==(modern_width,modern_height)
                  and ok("PLUG mp3testoutput STILLPES")=="1")
             left=still()
             def panel():
@@ -297,122 +305,142 @@ with log_path.open("w") as log:
             # Compose the actual VDR pixmap pixels and device-bound MPEG
             # still, not a separately drawn mockup.
             assert ok("PLUG mp3testoutput REPLAYDUMP")=="Rendered replay frame"
-            assert (work/"osd.bgra").stat().st_size==1920*1080*4
+            geometry=list(map(int,ok("PLUG mp3testoutput REPLAYGEOMETRY").split()))
+            gw,gh,gx,gy,pw,ph,progress_y=geometry
+            assert (gw,gh)==(modern_width,modern_height),geometry
+            assert gx>=0 and gy>=0 and gx+pw<=gw and gy+ph<=gh,geometry
+            assert pw>=gw*3//5 and progress_y>=modern_cover_bottom,geometry
+            assert (work/"osd.bgra").stat().st_size==modern_width*modern_height*4
+            # Verify rendered alpha pixels, not just draw-call metadata.
+            pixels=(work/"osd.bgra").read_bytes()
+            assert any(pixels[3::4]) and not all(pixels[3::4]),"missing transparent/painted framebuffer pixels"
             subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
                 "-i",str(work/"still.m2v"),"-f","rawvideo","-pixel_format","bgra",
-                "-video_size","1920x1080","-i",str(work/"osd.bgra"),
+                "-video_size",f"{modern_width}x{modern_height}","-i",str(work/"osd.bgra"),
                 "-filter_complex_threads","1","-filter_complex","[0:v][1:v]overlay=format=rgb",
                 "-frames:v","1","-threads","1",str(work/"now-playing.png")],check=True)
             assert (work/"now-playing.png").read_bytes()[:8]==b"\x89PNG\r\n\x1a\n"
             print("native actual Now Playing framebuffer PNG exported",flush=True)
-            ok("HITK Ok",250)
-            wait("graphical pause",lambda:fields()[0]==3 and focus()=="Play")
-            paused=capture()[0]
-            time.sleep(0.3)
-            assert capture()[0]==paused
-            ok("HITK Ok",250)
-            wait("graphical resume",lambda:fields()[0]==2 and focus()=="Pause")
-            wait("resumed PCM",lambda:capture()[0]>paused)
-            move("Down","Cover")
-            move("Left","Lyrics")
-            ok("HITK Ok",250)
-            expect_panel("lyrics rendered in real OSD",lambda p:p.startswith("32 1|") and "Synchronized" in p and "fixture" in p and "Music" in p)
-            wait("active timed cue highlighted",lambda:"fixture" in ok("PLUG mp3testoutput REPLAYACTIVE"))
-            previous=ok("PLUG mp3testoutput REPLAYACTIVE")
-            wait("active timed cue advances",lambda:"fixture" in ok("PLUG mp3testoutput REPLAYACTIVE")
-                 and ok("PLUG mp3testoutput REPLAYACTIVE")!=previous,35)
-            move("Right","Cover")
-            ok("HITK Ok",250)
-            wait("centered cover",lambda:still()[0]>left[0] and still()[1]!=left[1])
-            centered=still()
-            wait("cover view closes panel",lambda:panel()=="0 0")
-            wait("cover controls visible",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="1")
-            wait("cover controls expire",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="0",15)
-            ok("HITK Ok",250)
-            wait("OK reveals controls without executing",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="1" and focus()=="Cover")
-            move("Right","Music")
-            before=capture()[0]
-            ok("HITK Ok",250)
-            wait("direct library from cover",lambda:osd("Music library","Artists"))
-            wait("music continues in library",lambda:capture()[0]>before)
-            select("Return to playback")
-            ok("HITK Ok",250)
-            wait("return closes library",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
-            ok("HITK Info",250)
-            wait("Info restored left cover",lambda:still()[0]>centered[0] and still()[1]==left[1])
-            expect_panel("Now Playing panel restored",lambda p:p.startswith("32 1|") and "Continuous" in p and "fixture" not in p)
-            before=capture()[0]
-            ok("HITK Back",250)
-            wait("Back opens library",lambda:osd("Music library","Artists"))
-            wait("Back preserves active playback",lambda:capture()[0]>before)
-            ok("HITK Back",250)
-            expect_panel("Back from library restores playback",lambda p:p.startswith("32 1|") and "Continuous" in p)
-            # Exercise each view and mode action via actual cursor events.
-            move("Right","Repeat")
-            loop=fields()[4]
-            ok("HITK Ok",250)
-            wait("graphical repeat",lambda:fields()[4]!=loop)
-            ok("HITK Ok",250)
-            wait("repeat restored",lambda:fields()[4]==loop)
-            move("Right","Shuffle")
-            shuffle=fields()[5]
-            ok("HITK Ok",250)
-            wait("graphical shuffle",lambda:fields()[5]!=shuffle)
-            ok("HITK Ok",250)
-            wait("shuffle restored",lambda:fields()[5]==shuffle)
-            move("Right","Player")
-            ok("HITK Ok",250)
-            expect_panel("graphical Now Playing",lambda p:p.startswith("32 1|") and "Continuous" in p)
-            move("Up","Previous")
-            wait("previous restart position",lambda:fields()[8]>=2500)
-            before=int(ok("PLUG mp3testoutput CLEARS"))
-            ok("HITK Ok",250)
-            wait("graphical previous/restart",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
-            move("Right","Rewind")
-            wait("rewind position",lambda:fields()[8]>=3500)
-            before=int(ok("PLUG mp3testoutput CLEARS"))
-            ok("HITK Ok",250)
-            wait("graphical rewind",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
-            move("Right","Pause")
-            move("Right","Stop")
-            move("Right","Forward")
-            before=int(ok("PLUG mp3testoutput CLEARS"))
-            ok("HITK Ok",250)
-            wait("graphical forward",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
-            pos=fields()[8]
-            wait("progress update",lambda:fields()[8]!=pos)
-            assert focus()=="Forward"
-            move("Right","Next")
-            track=fields()[2]
-            ok("HITK Ok",250)
-            wait("graphical next track",lambda:fields()[2]!=track)
-            wait("focus preserved across next",lambda:focus()=="Next")
-            def plain_track():
-                return ok("PLUG mp3testoutput MP3STATE").split("|",1)[1].endswith("part2.flac")
-            # Ensure the plain-lyrics fixture is the actual decoder track.
-            wait("next track decoder ready",lambda:fields()[0]==2 and fields()[1]>0)
-            if not plain_track():
+            if args.modern_layout_only:
+                # The disabled Lyrics cell must be skipped on the actual OSD.
+                move("Down","Cover")
+                move("Left","Player")
+                move("Up","Previous")
+                move("Right","Rewind")
+                move("Right","Pause")
+                move("Right","Stop")
                 ok("HITK Ok",250)
-            wait("plain fixture selected",plain_track)
-            move("Down","Shuffle")
-            move("Left","Repeat")
-            move("Left","Music")
-            move("Left","Cover")
-            move("Left","Lyrics")
-            ok("HITK Ok",250)
-            expect_panel("plain lyrics",lambda p:"Unsynchronized" in p and "Plain fixture line 01" in p)
-            move("Up","Rewind")
-            ok("HITK Up",250)
-            wait("lyrics scroll focus",lambda:"Unsynchronized" in focus())
-            ok("HITK Down",250)
-            expect_panel("manual scroll with cursor",lambda p:"Plain fixture line 02" in p and "Plain fixture line 01" not in p)
-            ok("HITK Ok",250)
-            wait("return focus to transport",lambda:focus()=="Rewind")
-            move("Right","Pause")
-            move("Right","Stop")
-            ok("HITK Ok",250)
-            wait("graphical stopped",lambda:command("PLUG mp3 CURR")[0]==550)
-            print("native graphical cursor controls all twelve actions, stable focus, timed lyrics and library return PASS",flush=True)
+                wait("layout fixture stopped",lambda:command("PLUG mp3 CURR")[0]==550)
+                print(f"native {modern_width}x{modern_height} geometry and disabled lyric focus PASS {geometry}",flush=True)
+            else:
+                ok("HITK Ok",250)
+                wait("graphical pause",lambda:fields()[0]==3 and focus()=="Play")
+                paused=capture()[0]
+                time.sleep(0.3)
+                assert capture()[0]==paused
+                ok("HITK Ok",250)
+                wait("graphical resume",lambda:fields()[0]==2 and focus()=="Pause")
+                wait("resumed PCM",lambda:capture()[0]>paused)
+                move("Down","Cover")
+                move("Left","Lyrics")
+                ok("HITK Ok",250)
+                expect_panel("lyrics rendered in real OSD",lambda p:p.startswith("32 1|") and "Synchronized" in p and "fixture" in p and "Music" in p)
+                wait("active timed cue highlighted",lambda:"fixture" in ok("PLUG mp3testoutput REPLAYACTIVE"))
+                previous=ok("PLUG mp3testoutput REPLAYACTIVE")
+                wait("active timed cue advances",lambda:"fixture" in ok("PLUG mp3testoutput REPLAYACTIVE")
+                     and ok("PLUG mp3testoutput REPLAYACTIVE")!=previous,35)
+                move("Right","Cover")
+                ok("HITK Ok",250)
+                wait("centered cover",lambda:still()[0]>left[0] and still()[1]!=left[1])
+                centered=still()
+                wait("cover view closes panel",lambda:panel()=="0 0")
+                wait("cover controls visible",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="1")
+                wait("cover controls expire",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="0",15)
+                ok("HITK Ok",250)
+                wait("OK reveals controls without executing",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="1" and focus()=="Cover")
+                move("Right","Music")
+                before=capture()[0]
+                ok("HITK Ok",250)
+                wait("direct library from cover",lambda:osd("Music library","Artists"))
+                wait("music continues in library",lambda:capture()[0]>before)
+                select("Return to playback")
+                ok("HITK Ok",250)
+                wait("return closes library",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
+                ok("HITK Info",250)
+                wait("Info restored left cover",lambda:still()[0]>centered[0] and still()[1]==left[1])
+                expect_panel("Now Playing panel restored",lambda p:p.startswith("32 1|") and "Continuous" in p and "fixture" not in p)
+                before=capture()[0]
+                ok("HITK Back",250)
+                wait("Back opens library",lambda:osd("Music library","Artists"))
+                wait("Back preserves active playback",lambda:capture()[0]>before)
+                ok("HITK Back",250)
+                expect_panel("Back from library restores playback",lambda p:p.startswith("32 1|") and "Continuous" in p)
+                # Exercise each view and mode action via actual cursor events.
+                move("Right","Repeat")
+                loop=fields()[4]
+                ok("HITK Ok",250)
+                wait("graphical repeat",lambda:fields()[4]!=loop)
+                ok("HITK Ok",250)
+                wait("repeat restored",lambda:fields()[4]==loop)
+                move("Right","Shuffle")
+                shuffle=fields()[5]
+                ok("HITK Ok",250)
+                wait("graphical shuffle",lambda:fields()[5]!=shuffle)
+                ok("HITK Ok",250)
+                wait("shuffle restored",lambda:fields()[5]==shuffle)
+                move("Right","Player")
+                ok("HITK Ok",250)
+                expect_panel("graphical Now Playing",lambda p:p.startswith("32 1|") and "Continuous" in p)
+                move("Up","Previous")
+                wait("previous restart position",lambda:fields()[8]>=2500)
+                before=int(ok("PLUG mp3testoutput CLEARS"))
+                ok("HITK Ok",250)
+                wait("graphical previous/restart",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
+                move("Right","Rewind")
+                wait("rewind position",lambda:fields()[8]>=3500)
+                before=int(ok("PLUG mp3testoutput CLEARS"))
+                ok("HITK Ok",250)
+                wait("graphical rewind",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
+                move("Right","Pause")
+                move("Right","Stop")
+                move("Right","Forward")
+                before=int(ok("PLUG mp3testoutput CLEARS"))
+                ok("HITK Ok",250)
+                wait("graphical forward",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
+                pos=fields()[8]
+                wait("progress update",lambda:fields()[8]!=pos)
+                assert focus()=="Forward"
+                move("Right","Next")
+                track=fields()[2]
+                ok("HITK Ok",250)
+                wait("graphical next track",lambda:fields()[2]!=track)
+                wait("focus preserved across next",lambda:focus()=="Next")
+                def plain_track():
+                    return ok("PLUG mp3testoutput MP3STATE").split("|",1)[1].endswith("part2.flac")
+                # Ensure the plain-lyrics fixture is the actual decoder track.
+                wait("next track decoder ready",lambda:fields()[0]==2 and fields()[1]>0)
+                if not plain_track():
+                    ok("HITK Ok",250)
+                wait("plain fixture selected",plain_track)
+                move("Down","Shuffle")
+                move("Left","Repeat")
+                move("Left","Music")
+                move("Left","Cover")
+                move("Left","Lyrics")
+                ok("HITK Ok",250)
+                expect_panel("plain lyrics",lambda p:"Unsynchronized" in p and "Plain fixture line 01" in p)
+                move("Up","Rewind")
+                ok("HITK Up",250)
+                wait("lyrics scroll focus",lambda:"Unsynchronized" in focus())
+                ok("HITK Down",250)
+                expect_panel("manual scroll with cursor",lambda p:"Plain fixture line 02" in p and "Plain fixture line 01" not in p)
+                ok("HITK Ok",250)
+                wait("return focus to transport",lambda:focus()=="Rewind")
+                move("Right","Pause")
+                move("Right","Stop")
+                ok("HITK Ok",250)
+                wait("graphical stopped",lambda:command("PLUG mp3 CURR")[0]==550)
+                print("native graphical cursor controls all twelve actions, stable focus, timed lyrics and library return PASS",flush=True)
         elif args.mode=="mixed-soak":
             # Use two real lossless files. Large synthetic catalog paging is
             # covered independently by large-osd; never play fake paths.
