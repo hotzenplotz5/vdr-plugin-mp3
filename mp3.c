@@ -748,8 +748,13 @@ bool cMP3Control::OpenModern(void)
   const int left=std::max(Setup.OSDLeft,width*g.left/g.width);
   const int right=std::min(Setup.OSDLeft+Setup.OSDWidth,width*g.infoRight/g.width);
   const int y=std::max(Setup.OSDTop,height*g.top/g.height);
-  controlRow=std::max(28,height/12);
   const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*95/100);
+  const int coverBottom=height*(g.top+g.coverSize)/g.height;
+  // Budget both rows and the progress strip below the actual still image,
+  // even when VDR's safe area is narrower than the video canvas.
+  const int lowerSpace=bottom-coverBottom;
+  if(lowerSpace<84)return false;
+  controlRow=std::max(24,std::min(height/12,lowerSpace*3/10));
   bw=(right-left)&~7; bh=bottom-2*controlRow-y;
   modernInfoLeft=std::max(0,width*g.infoLeft/g.width-left);
   const int infoWidth=bw-modernInfoLeft;
@@ -757,16 +762,18 @@ bool cMP3Control::OpenModern(void)
   // Fontconfig resolves the regular sans face locally. Keep VDR's classic
   // font unchanged; size the modern faces to this actual safe area.
   const auto type=mp3library::ModernType(infoWidth,bh);
-  modernBody=cFont::CreateFont("Sans Serif:Regular",type.body);
-  modernTitle=cFont::CreateFont("Sans Serif:Regular",type.title);
+  const int bodySize=std::max(8,std::min(type.body,(lowerSpace-2*controlRow)/3));
+  modernBody=cFont::CreateFont("Sans Serif:Regular",bodySize);
+  modernTitle=cFont::CreateFont("Sans Serif:Regular",std::min(type.title,bodySize*3/2));
   if(!modernBody || !modernTitle || modernBody->Width("M")<=0 || modernTitle->Width("M")<=0) {
     delete modernBody;modernBody=nullptr;delete modernTitle;modernTitle=nullptr;
     return false;
   }
   fw=std::max(1,modernBody->Width(' ')*2);
-  fh=std::max(modernBody->Height()+type.gap,(modernTitle->Height()+1)/2+type.gap);
+  const int textGap=std::max(1,bodySize/8);
+  fh=std::max(modernBody->Height()+textGap,(modernTitle->Height()+1)/2+textGap);
   modernMargin=type.margin;
-  if(infoWidth<=2*modernMargin || bh<11*fh) {
+  if(infoWidth<=2*modernMargin || bh<11*fh || y+bh-2*fh-fh/3<coverBottom) {
     delete modernBody;modernBody=nullptr;delete modernTitle;modernTitle=nullptr;
     return false;
   }
@@ -779,14 +786,15 @@ bool cMP3Control::OpenModern(void)
       accepted=true;break;
     }
   }
-  if(!accepted) {
+  if(!accepted || !osd->IsTrueColor()) {
     delete osd;osd=nullptr;delete modernTitle;modernTitle=nullptr;
     delete modernBody;modernBody=nullptr;return false;
   }
-  // With true color the dimmed video itself is the background, no solid
-  // panel obscures it. On indexed devices use a stable neutral palette.
+  // A full-width OSD requires transparency: indexed/opaque output falls
+  // back to the existing native replay and action menu instead of hiding
+  // the cover behind a black rectangle.
   modernBg=osd->IsTrueColor()?clrTransparent:clrBlack;
-  modernActive=cFont::CreateFont("Sans Serif:Bold",type.body);
+  modernActive=cFont::CreateFont("Sans Serif:Bold",bodySize);
   if(!modernActive || modernActive->Width("M")<=0 || modernActive->Height()>fh) {
     delete modernActive;modernActive=nullptr;
   }
