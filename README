@@ -785,10 +785,9 @@ MP3-13 experimental native Now Playing:
   control grid: previous, rewind, play/pause, stop, forward, next; player,
   lyrics, cover, music library, repeat and shuffle. Move focus with the
   four cursor keys (left/right wrap within the row) and activate with OK.
-  MP3-13.11 draws free-standing transport icons, a circular primary
-  play/pause button, a cyan focus ring, rounded secondary pills with
-  pictograms when space permits, and distinct mint active-mode styling.
-  Transport captions are retained for remote-control discoverability.
+  Both control rows use the same rounded pills, dimensions, icons with
+  captions where space permits, cyan focus ring and distinct mint
+  active-mode styling. Play/Pause has no separate shape or size.
   Progress has a circular position marker and explicit clearance from
   artwork. Indexed cover hints retain the high-contrast fallback.
   Repeat/Release flags cannot trigger additional OK actions.
@@ -798,9 +797,28 @@ MP3-13 experimental native Now Playing:
   reveals them without activating an action. If the graphical area cannot
   be opened, OK retains a native VDR menu fallback with the same actions.
   Back opens the music library without stopping audio; its home menu
-  offers Return to playback, and Back from its home closes it. Selecting
-  a track, album or playlist resumes the selected modern player view.
+  offers Return to playback, and Back from its home closes it. Stop in
+  the modern controls (or the dedicated Stop key) ends audio and returns
+  to the library selection that started playback, preserving query,
+  page, album or track identity and parent navigation in memory. If no
+  catalog context is available, the library home remains the fallback.
+  Selecting a track, album or playlist resumes the selected modern player view.
   Dedicated transport/color keys and Info remain optional shortcuts.
+
+  With Modern Now Playing enabled and a TrueColor OSD, selecting Albums
+  or an artist opens the native cover browser: a large focused album
+  image and selectable list of releases, including artist and title.
+  All four cursor keys move the album focus; OK opens the native track
+  list, Blue plays the whole album, Red/Green page and Yellow refreshes.
+  0 switches to the text album list (or all tracks of the selected artist).
+  Back returns through the existing library history. Stop after playing
+  from the cover browser restores that browser and its selected album.
+  If artwork is unavailable, browsing and playback remain possible.
+  The existing library workers handle queries and bounded BGRA cover
+  conversion; only the focused cover is requested, not a full cover grid.
+  No Skin Designer dependency, and the original text list remains the
+  fallback if TrueColor is unsupported. Classic mode is unchanged.
+  This native browser and contextual Stop are under runtime/TV validation.
   Cursor keys navigate controls in modern mode instead of directly seeking
   or changing tracks. Classic controls remain unchanged. Cue transitions use existing playback-position
   updates; smooth animated interpolation and the updated appearance still
