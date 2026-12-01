@@ -886,7 +886,7 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
           target->DrawEllipse(cx-r,cy-r,cx+r,cy+r,rim);
           target->DrawEllipse(cx-r+stroke,cy-r+stroke,cx+r-stroke,cy+r-stroke,0xE014262D);
         }
-        const int size=std::max(2,r*(i==PlayPause?5:4)/9);
+        const int size=std::max(2,r*(i==PlayPause?6:5)/9);
         const int thick=std::max(1,size/3);
         auto rect=[&](int a,int b,int c,int d){target->DrawRectangle(a,b,c,d,fg);};
         auto triangle=[&](int x,bool forward) {
@@ -918,11 +918,51 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
       const int py=top+(cellHeight-pillHeight)/2,by=py+pillHeight-1;
       const int stroke=std::max(1,row/40);
       pill(left,py,right,by,focus?focusColor:active?accent:0xA04B6068);
-      pill(left+stroke,py+stroke,right-stroke,by-stroke,active?0xDF183B39:0xC014262D);
-      // A filled marker distinguishes active mode from the navigational ring.
-      if(active && cellWidth>labelHeight*3)
-        target->DrawEllipse(left+pillHeight/4,py+pillHeight/2-stroke,left+pillHeight/4+2*stroke,py+pillHeight/2+stroke,accent);
-      target->DrawText(left+pad,py,fit.c_str(),fg,clrTransparent,face,cellWidth-2*pad,pillHeight,taCenter);
+      pill(left+stroke,py+stroke,right-stroke,by-stroke,active?0xFF174741:0xC014262D);
+      // Small scalable pictograms are drawn without symbol-font or asset
+      // dependencies. Only add an icon if the complete label still fits.
+      const int icon=std::max(8,std::min(labelHeight,pillHeight/2));
+      const int space=std::max(3,icon/3);
+      const int textWidth=face->Width(fit.c_str());
+      if(textWidth+icon+space+pillHeight/2<=cellWidth) {
+        const int x=cx-(textWidth+icon+space)/2,cy=py+pillHeight/2;
+        const int u=std::max(1,icon/9),s=std::max(1,icon/3);
+        auto line=[&](int x1,int y1,int x2,int y2) {
+          const int dx=abs(x2-x1),dy=-abs(y2-y1),sx=x1<x2?1:-1,sy=y1<y2?1:-1;
+          int error=dx+dy;
+          for(;;) {
+            target->DrawRectangle(x1,y1,x1+u-1,y1+u-1,fg);
+            if(x1==x2 && y1==y2)break;
+            const int e=2*error;
+            if(e>=dy){error+=dy;x1+=sx;}
+            if(e<=dx){error+=dx;y1+=sy;}
+          }
+        };
+        const int l=x+u,r=x+icon-u-1,m=(l+r)/2,t=cy-s,b=cy+s;
+        if(i==ViewPlayer || i==ViewCover) {
+          line(l,t,r,t);line(l,b,r,b);line(l,t,l,b);line(r,t,r,b);
+          if(i==ViewPlayer){line(m,b,m,b+u);line(m-s/2,b+u,m+s/2,b+u);}
+          else {line(l+u,b-u,m,t+s/2);line(m,t+s/2,r-u,b-u);}
+        } else if(i==ViewLyrics) {
+          line(l,t,r,t);line(l,cy,r-s/2,cy);line(l,b,m,b);
+        } else if(i==Music) {
+          target->DrawEllipse(l,cy,l+2*s,b+u,fg);
+          line(l+2*s,cy+u,l+2*s,t);
+          line(l+2*s,t,r,t+u);
+        } else if(i==Repeat) {
+          line(l,t,r,t);line(r,t,r,cy-u);
+          line(r,t,r-s/2,t-s/2);line(r,t,r-s/2,t+s/2);
+          line(r,b,l,b);line(l,b,l,cy+u);
+          line(l,b,l+s/2,b-s/2);line(l,b,l+s/2,b+s/2);
+        } else if(i==Shuffle) {
+          line(l,t,m,cy);line(m,cy,r,b);line(l,b,r,t);
+          line(r,t,r-s/2,t-s/2);line(r,t,r-s/2,t+s/2);
+          line(r,b,r-s/2,b-s/2);line(r,b,r-s/2,b+s/2);
+        }
+        target->DrawText(x+icon+space,py,fit.c_str(),fg,clrTransparent,face,textWidth,pillHeight,taLeft);
+      } else {
+        target->DrawText(left+pad,py,fit.c_str(),fg,clrTransparent,face,cellWidth-2*pad,pillHeight,taCenter);
+      }
     }
   }
   controlsDirty=false;
