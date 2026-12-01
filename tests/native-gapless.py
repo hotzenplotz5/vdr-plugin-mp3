@@ -50,7 +50,7 @@ for name in ("sources.conf", "channels.conf"):
 )
 
 # A non-period-aligned split with nonzero samples on both sides.
-split, frames=(480037,960173) if args.mode in ("controls","mixed-soak","modern-info") else (96037,192173)
+split, frames=(1440037,2880173) if args.mode=="modern-info" else (480037,960173) if args.mode in ("controls","mixed-soak") else (96037,192173)
 rates=(44100,32000) if args.mode=="mixed" else (48000,48000)
 counts=(split,frames-split)
 parts=[]
@@ -336,17 +336,51 @@ with log_path.open("w") as log:
             wait("Back preserves active playback",lambda:capture()[0]>before)
             ok("HITK Back",250)
             expect_panel("Back from library restores playback",lambda p:p.startswith("32 1|") and "Continuous" in p)
-            move("Up","Stop")
+            # Exercise each view and mode action via actual cursor events.
+            move("Right","Repeat")
+            loop=fields()[4]
+            ok("HITK Ok",250)
+            wait("graphical repeat",lambda:fields()[4]!=loop)
+            ok("HITK Ok",250)
+            wait("repeat restored",lambda:fields()[4]==loop)
+            move("Right","Shuffle")
+            shuffle=fields()[5]
+            ok("HITK Ok",250)
+            wait("graphical shuffle",lambda:fields()[5]!=shuffle)
+            ok("HITK Ok",250)
+            wait("shuffle restored",lambda:fields()[5]==shuffle)
+            move("Right","Player")
+            ok("HITK Ok",250)
+            expect_panel("graphical Now Playing",lambda p:p.startswith("32 1|") and "Continuous" in p)
+            move("Up","Previous")
+            wait("previous restart position",lambda:fields()[8]>=2500)
+            before=int(ok("PLUG mp3testoutput CLEARS"))
+            ok("HITK Ok",250)
+            wait("graphical previous/restart",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
+            move("Right","Rewind")
+            wait("rewind position",lambda:fields()[8]>=3500)
+            before=int(ok("PLUG mp3testoutput CLEARS"))
+            ok("HITK Ok",250)
+            wait("graphical rewind",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
+            move("Right","Pause")
+            move("Right","Stop")
             move("Right","Forward")
+            before=int(ok("PLUG mp3testoutput CLEARS"))
+            ok("HITK Ok",250)
+            wait("graphical forward",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
+            pos=fields()[8]
+            wait("progress update",lambda:fields()[8]!=pos)
+            assert focus()=="Forward"
             move("Right","Next")
             track=fields()[2]
             ok("HITK Ok",250)
             wait("graphical next track",lambda:fields()[2]!=track)
+            wait("focus preserved across next",lambda:focus()=="Next")
             move("Left","Forward")
             move("Left","Stop")
             ok("HITK Ok",250)
             wait("graphical stopped",lambda:command("PLUG mp3 CURR")[0]==550)
-            print("native graphical cursor controls pause/resume, next/stop, views, timed lyrics and library return PASS",flush=True)
+            print("native graphical cursor controls all twelve actions, stable focus, timed lyrics and library return PASS",flush=True)
         elif args.mode=="mixed-soak":
             # Use two real lossless files. Large synthetic catalog paging is
             # covered independently by large-osd; never play fake paths.
