@@ -281,28 +281,41 @@ with log_path.open("w") as log:
                     wait(desc,lambda:predicate(panel()),seconds)
                 except AssertionError as exc:
                     raise AssertionError(f"{desc}: panel={panel()!r}, menu={ok('PLUG mp3testoutput OSD')!r}, still={still()}") from exc
-            expect_panel("truecolor transparent Now Playing",lambda p:p.startswith("32 1|") and "Part " in p and "Continuous" in p and "OK: Views / Music" in p)
+            def focus():
+                return ok("PLUG mp3testoutput REPLAYFOCUS")
+            def fields():
+                return list(map(int,ok("PLUG mp3testoutput MP3STATE").split("|",1)[0].split()))
+            def move(key,label):
+                ok("HITK "+key,250)
+                wait("focus "+label,lambda:focus()==label)
+            expect_panel("truecolor transparent Now Playing",lambda p:p.startswith("32 1|") and "Part " in p and "Continuous" in p and "Music" in p and "Stop" in p)
+            wait("initial transport focus",lambda:focus()=="Pause")
             ok("HITK Ok",250)
-            wait("cursor playback menu",lambda:osd("Playback menu","Now Playing"))
-            for entry in ("Now Playing","Lyrics","Cover only","Choose music","Return to playback"):
-                assert entry in ok("PLUG mp3testoutput OSDROWS"),entry
-            ok("HITK Down",250)
-            wait("cursor lyrics choice",lambda:osd("Playback menu","Lyrics"))
+            wait("graphical pause",lambda:fields()[0]==3 and focus()=="Play")
+            paused=capture()[0]
+            time.sleep(0.3)
+            assert capture()[0]==paused
             ok("HITK Ok",250)
-            expect_panel("lyrics rendered in real OSD",lambda p:p.startswith("32 1|") and "Synchronized" in p and "fixture" in p and "OK: Views / Music" in p)
+            wait("graphical resume",lambda:fields()[0]==2 and focus()=="Pause")
+            wait("resumed PCM",lambda:capture()[0]>paused)
+            move("Down","Cover")
+            move("Left","Lyrics")
+            ok("HITK Ok",250)
+            expect_panel("lyrics rendered in real OSD",lambda p:p.startswith("32 1|") and "Synchronized" in p and "fixture" in p and "Music" in p)
             wait("active timed cue highlighted",lambda:"fixture" in ok("PLUG mp3testoutput REPLAYACTIVE"))
             previous=ok("PLUG mp3testoutput REPLAYACTIVE")
             wait("active timed cue advances",lambda:"fixture" in ok("PLUG mp3testoutput REPLAYACTIVE")
                  and ok("PLUG mp3testoutput REPLAYACTIVE")!=previous,35)
-            ok("HITK Info",250)  # lyrics -> centered cover; shortcut preserved
-            wait("Info centered cover",lambda:still()[0]>left[0] and still()[1]!=left[1])
+            move("Right","Cover")
+            ok("HITK Ok",250)
+            wait("centered cover",lambda:still()[0]>left[0] and still()[1]!=left[1])
             centered=still()
             wait("cover view closes panel",lambda:panel()=="0 0")
-            wait("cover hint visible",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="1")
-            wait("cover hint expires",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="0",10)
+            wait("cover controls visible",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="1")
+            wait("cover controls expire",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="0",15)
             ok("HITK Ok",250)
-            wait("cover opens action menu",lambda:osd("Playback menu","Now Playing"))
-            select("Choose music")
+            wait("OK reveals controls without executing",lambda:ok("PLUG mp3testoutput REPLAYHINT")=="1" and focus()=="Cover")
+            move("Right","Music")
             before=capture()[0]
             ok("HITK Ok",250)
             wait("direct library from cover",lambda:osd("Music library","Artists"))
@@ -310,7 +323,7 @@ with log_path.open("w") as log:
             select("Return to playback")
             ok("HITK Ok",250)
             wait("return closes library",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
-            ok("HITK Info",250)  # centered -> Now Playing
+            ok("HITK Info",250)
             wait("Info restored left cover",lambda:still()[0]>centered[0] and still()[1]==left[1])
             expect_panel("Now Playing panel restored",lambda p:p.startswith("32 1|") and "Continuous" in p and "fixture" not in p)
             before=capture()[0]
@@ -319,9 +332,17 @@ with log_path.open("w") as log:
             wait("Back preserves active playback",lambda:capture()[0]>before)
             ok("HITK Back",250)
             expect_panel("Back from library restores playback",lambda p:p.startswith("32 1|") and "Continuous" in p)
-            ok("PLUG mp3testoutput MP3CMD 3 0")
-            wait("stopped",lambda:command("PLUG mp3 CURR")[0]==550)
-            print("native album auto-close, cursor view menu, direct library return, timed lyrics and Info shortcuts PASS",flush=True)
+            move("Up","Stop")
+            move("Right","Forward")
+            move("Right","Next")
+            track=fields()[2]
+            ok("HITK Ok",250)
+            wait("graphical next track",lambda:fields()[2]!=track)
+            move("Left","Forward")
+            move("Left","Stop")
+            ok("HITK Ok",250)
+            wait("graphical stopped",lambda:command("PLUG mp3 CURR")[0]==550)
+            print("native graphical cursor controls pause/resume, next/stop, views, timed lyrics and library return PASS",flush=True)
         elif args.mode=="mixed-soak":
             # Use two real lossless files. Large synthetic catalog paging is
             # covered independently by large-osd; never play fake paths.

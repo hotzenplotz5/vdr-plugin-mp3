@@ -105,6 +105,19 @@ int main(int argc,char **argv) {
   id=worker.Submit(root,"song.mp3");
   assert(worker.Wait(id,std::chrono::seconds(12)) && worker.Take(id,result));
   assert(!result.cacheHit && result.mpeg==firstMpeg);
+  assert(MoveReplayFocus(PlayPause,1,0,true,false)==Stop);
+  assert(MoveReplayFocus(PlayPause,0,1,true,false)==ViewCover);
+  assert(MoveReplayFocus(ViewPlayer,1,0,false,false)==ViewCover);
+  assert(MoveReplayFocus(Previous,-1,0,true,false)==Next);
+  assert(MoveReplayFocus(Previous,1,0,true,true)==Stop);
+  assert(!ReplayButtonEnabled(ViewLyrics,false,false));
+  assert(!ReplayButtonEnabled(SeekForward,true,true));
+  assert(MoveReplayFocus(ViewCover,0,-1,true,true)==Previous ||
+         MoveReplayFocus(ViewCover,0,-1,true,true)==Stop);
+  for(int i=0;i<ReplayButtonCount;++i)for(int dx=-1;dx<=1;++dx)
+    for(int dy=-1;dy<=1;++dy)
+      assert(ReplayButtonEnabled(MoveReplayFocus(i,dx,dy,false,true),false,true));
+  std::puts("music replay control focus grid and disabled actions passed");
   const auto typeHD=ModernType(560,500),typeSD=ModernType(300,300);
   assert(typeHD.body>typeSD.body && typeHD.title>typeHD.body && typeHD.margin>typeSD.margin);
   const auto measure=[](const std::string &s){return static_cast<int>(s.size());};

@@ -42,6 +42,7 @@ static std::chrono::steady_clock::time_point lastPacket;
 static std::mutex replayOsdMutex;
 static std::map<std::pair<int,int>,std::string> replayOsdText,replayActiveText;
 static bool replayHintVisible=false;
+static std::string replayFocus;
 static int replayOsdDepth=0;
 static bool replayOsdTransparent=false;
 class cTestReplayOsd : public cOsd {
@@ -50,8 +51,8 @@ public:
   cTestReplayOsd(int x,int y,uint level):cOsd(x,y,level){}
   ~cTestReplayOsd() override {
     std::lock_guard<std::mutex> guard(replayOsdMutex);
-    if(panel){replayOsdDepth=0;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();}
-    if(hint)replayHintVisible=false;
+    if(panel){replayOsdDepth=0;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();replayFocus.clear();}
+    if(hint){replayHintVisible=false;replayFocus.clear();}
   }
   eOsdError SetAreas(const tArea *areas,int n) override {
     const auto result=cOsd::SetAreas(areas,n);
@@ -80,9 +81,10 @@ public:
       if(panel) {
         replayOsdText[{y,x}]=s;
         if(fg==0xFF75E6BD)replayActiveText[{y,x}]=s;
-      } else if(Top()>850 && Height()<120 && !strcmp(s,"OK: Views / Music")) {
+      } else if(Top()>750 && Height()<160 && Width()>800 && fg==0xFF101B15) {
         hint=true;replayHintVisible=true;
       }
+      if((panel||hint) && fg==0xFF101B15)replayFocus=s;
     }
   }
   void Flush() override {
@@ -508,6 +510,10 @@ public:
         result+=std::to_string(e.kind)+","+std::to_string(e.state.mode)+","+std::to_string(e.state.trackId)+","+std::to_string(e.state.positionMs)+","+std::to_string(e.state.scan);
       }
       return cString::sprintf("%d %d %d|%s",eventThreadOk,sequenceOk,reentrantOk,result.c_str());
+    }
+    if(!strcasecmp(command,"REPLAYFOCUS")) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      return cString(replayFocus.empty()?"none":replayFocus.c_str());
     }
     if(!strcasecmp(command,"REPLAYACTIVE")) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
