@@ -831,3 +831,15 @@ msgstr "Synchronisiert"
 
 msgid "Unsynchronized"
 msgstr "Nicht synchronisiert"
+
+msgid "OK: Views / Music"
+msgstr "OK: Ansichten / Musik"
+
+msgid "Playback menu"
+msgstr "Wiedergabemenü"
+
+msgid "Choose music"
+msgstr "Musik auswählen"
+
+msgid "Return to playback"
+msgstr "Zur Wiedergabe"

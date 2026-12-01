@@ -433,6 +433,18 @@ static cString TitleArtist(const char *title, const char *artist)
 
 #define MAXROWS 120
 
+#ifdef HAVE_MUSIC_LIBRARY
+// Only VDR's main thread accesses this deferred native menu request.
+enum class ReplayMenuRequest { Normal, Actions, Library };
+static ReplayMenuRequest replayMenuRequest=ReplayMenuRequest::Normal;
+static bool RequestReplayMenu(ReplayMenuRequest target)
+{
+  if(!cRemote::CallPlugin(plugin_name))return false;
+  replayMenuRequest=target;
+  return true;
+}
+#endif
+
 class cMP3Control : public cControl {
 private:
   cOsd *osd;
@@ -461,6 +473,7 @@ private:
   std::shared_ptr<const mp3lyrics::Result> lastLyrics;
   bool OpenModern(void);
   void CycleReplayView(void);
+  void SelectReplayView(int view);
   bool DrawLyrics(bool changed);
   std::vector<std::string> WrappedLyrics(const std::string &line) const;
   void ScrollLyrics(int direction);
@@ -504,6 +517,10 @@ public:
   bool Active(void) const { return player && player->Active(); }
   unsigned ControlRequest(unsigned action,int seconds);
   static bool SetPlayList(cPlayList *plist,int enqueue=-1);
+#ifdef HAVE_MUSIC_LIBRARY
+  static bool ModernReplayActive();
+  static bool ApplyReplayView(int view);
+#endif
   };
 
 cMP3Control::cMP3Control(void)
@@ -622,6 +639,8 @@ void cMP3Control::Hide(void)
 {
 #ifdef HAVE_MUSIC_LIBRARY
   HideCoverHint();
+  // Closing any native menu returns to the selected modern replay view.
+  if(player && player->ModernArtwork())shown=false;
 #endif
   HideStatus();
   timeoutShow=0;
@@ -795,7 +814,7 @@ void cMP3Control::ShowCoverHint(void)
     }
   }
   if(!accepted){HideCoverHint();return;}
-  const auto label=mp3library::FitReplayText(tr("INFO: Change view"),w-16,
+  const auto label=mp3library::FitReplayText(tr("OK: Views / Music"),w-16,
     [&](const std::string &part){return face->Width(part.c_str());});
   coverHint->DrawRectangle(0,0,w-1,h-1,coverHint->IsTrueColor()?clrTransparent:clrBlack);
   coverHint->DrawText(8,0,label.c_str(),clrWhite,clrTransparent,face.get(),w-16,h,taCenter);
@@ -803,26 +822,49 @@ void cMP3Control::ShowCoverHint(void)
   coverHintTime.Set(5000);
 }
 
-void cMP3Control::CycleReplayView(void)
+void cMP3Control::SelectReplayView(int view)
 {
-  const int previous=replayView;
-  replayView=mp3library::NextReplayView(replayView,MP3Setup.LyricsEnabled!=0);
+  replayView=mp3library::InitialReplayView(view,false,-1,MP3Setup.LyricsEnabled!=0);
   if(MP3Setup.RememberReplayView) {
     MP3Setup.LastReplayView=replayView;
-    // VDR stores in memory here and writes on its normal setup save.
-    if(auto *plugin=cPluginManager::GetPlugin(plugin_name)) plugin->SetupStore("LastReplayView",replayView);
+    if(auto *plugin=cPluginManager::GetPlugin(plugin_name))plugin->SetupStore("LastReplayView",replayView);
   }
+  Hide();
   player->CoverOnly(replayView==2);
-  if(replayView==2 || previous==2 || !modern) {
-    Hide();
-    if(replayView!=2) ShowTimed();
-    else ShowCoverHint();
-  } else {
-    lyricsView=replayView==1;lyricScroll=0;lyricRow=0;lastLyricRow=-1;lastCue=-2;lastLyrics.reset();lastLyricsId=0;
-    player->LyricsVisible(lyricsView,MP3Setup.PreferTimedLyrics!=0);
-    if(lastMode) lastMode->Hash=-1;
-    ShowProgress();
-  }
+  // Reopen only after VDR has destroyed the menu that owns the OSD.
+  shown=false;
+}
+
+void cMP3Control::CycleReplayView(void)
+{
+  SelectReplayView(mp3library::NextReplayView(replayView,MP3Setup.LyricsEnabled!=0));
+}
+
+bool cMP3Control::ModernReplayActive()
+{
+#if APIVERSNUM > 20402
+  cMutexLock lock;
+  cControl *control=cControl::Control(lock);
+#else
+  cControl *control=cControl::Control();
+#endif
+  auto *mp3=dynamic_cast<cMP3Control*>(control);
+  return mp3 && mp3->Active() && mp3->player->ModernArtwork();
+}
+
+bool cMP3Control::ApplyReplayView(int view)
+{
+#if APIVERSNUM > 20402
+  cMutexLock lock;
+  cControl *control=cControl::Control(lock);
+#else
+  cControl *control=cControl::Control();
+#endif
+  auto *mp3=dynamic_cast<cMP3Control*>(control);
+  if(!mp3 || !mp3->Active() || !mp3->player->ModernArtwork())return false;
+  if(view<0){mp3->Hide();mp3->shown=false;}
+  else mp3->SelectReplayView(view);
+  return true;
 }
 
 std::vector<std::string> cMP3Control::WrappedLyrics(const std::string &line) const
@@ -963,7 +1005,7 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
   const bool flags=!lastMode || mode.Loop!=lastMode->Loop || mode.Shuffle!=lastMode->Shuffle || play!=lastPlaying;
   if(!statusActive && !jumpactive && !selecting && (changed || flags)) {
     osd->DrawRectangle(0,bh-2*fh,bw-1,bh-fh-1,bg);
-    const std::string hint=tr("INFO: Change view");
+    const std::string hint=tr("OK: Views / Music");
     const int hintWidth=body->Width(hint.c_str());
     const int available=content-hintWidth-margin;
     const std::string state=*cString::sprintf("%s   %d/%d%s%s",play?tr("Playing"):tr("Paused"),
@@ -1285,7 +1327,7 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
   if(coverHint && (coverHintTime.TimedOut() || !player->ModernArtwork() || Key!=kNone))
     HideCoverHint();
   if(modern && !player->ModernArtwork()) Hide();
-  if(!shown && player->ModernArtwork() && !visible && !Skins.IsOpen()) {
+  if(!shown && player->ModernArtwork() && !visible && !Skins.IsOpen() && !cOsd::IsOpen()) {
     if(replayView!=2) ShowTimed();
     else ShowCoverHint();
     shown=replayView==2 || visible;
@@ -1364,6 +1406,13 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
       Stop();
       return osEnd;
     case kBack:
+#ifdef HAVE_MUSIC_LIBRARY
+      if(player->ModernArtwork()) {
+        if(RequestReplayMenu(ReplayMenuRequest::Library))Hide();
+        // osBack here would cause VDR to destroy the active control.
+        return osContinue;
+      }
+#endif
       Hide();
       cRemote::CallPlugin(plugin_name);
       return osBack;
@@ -1410,6 +1459,12 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
       ShowProgress();break;
 #endif
     case kOk:
+#ifdef HAVE_MUSIC_LIBRARY
+      if(player->ModernArtwork() && !selecting && !jumpactive) {
+        if(RequestReplayMenu(ReplayMenuRequest::Actions))Hide();
+        return osContinue;
+      }
+#endif
       if(time(0)>oktime || UseSkin()) {
         visible ? Hide() : ShowTimed();
         }
@@ -2046,7 +2101,7 @@ void PropagateImage(const char *image)
 #ifdef HAVE_MUSIC_LIBRARY
 // Native catalog preview. All database reads are submitted to the plugin-owned
 // worker. Only VDR's main thread creates or changes OSD objects.
-static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks,int enqueue=-1)
+static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks,int enqueue=-1,bool fromMenu=false)
 {
   // Only path construction and in-memory queue operations on the OSD thread.
   // Filesystem and decoder validation is deferred to the player/scan workers.
@@ -2068,6 +2123,11 @@ static bool LibraryPlayTracks(const std::vector<mp3library::Track> &tracks,int e
   }
   if(!playlist || !playlist->Count()) return false;
   cMP3Control::SetPlayList(playlist.release(),enqueue);
+  if(fromMenu && MP3Setup.ModernReplay) {
+    // Existing control may have been hidden by VDR while browsing.
+    // Resume its selected view rather than replacing the audio control.
+    cMP3Control::ApplyReplayView(-1);
+  }
   return true;
 }
 
@@ -2458,8 +2518,8 @@ public:
       return osContinue;
     }
     if(Key==kBlue || Key==kOk) {
-      if(LibraryPlayTracks({track})) {
-        if(!MP3Setup.KeepSelect) return osEnd;
+      if(LibraryPlayTracks({track},-1,true)) {
+        if(MP3Setup.ModernReplay || !MP3Setup.KeepSelect) return osEnd;
         SetStatus(tr("Playback queued"));
       } else SetStatus(tr("Catalog source unavailable"));
       return osContinue;
@@ -2505,7 +2565,7 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
   const bool traceTiming=timingMode && (!strcmp(timingMode,"baseline") || !strcmp(timingMode,"fast"));
   const bool baselineTiming=traceTiming && !strcmp(timingMode,"baseline");
   std::int64_t lastKeyNs=0,queryKeyNs=0,submitNs=0;
-  bool home=true,hasNext=false,albumPlayback=false;
+  bool home=true,hasNext=false,albumPlayback=false,closeAfterPlayback=false;
   char searchTerm[256]={0},playlistName[256]={0};
   sqlite3_int64 editPlaylistId=0,restoreTrackId=0;
   mp3library::PlaylistEdit playlistAction=mp3library::PlaylistEdit::Create;
@@ -2525,6 +2585,7 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
     Add(new cOsdItem(tr("Search music")));
     Add(new cOsdItem(tr("Favorites")));
     Add(new cOsdItem(tr("Music playlists")));
+    if(cMP3Control::ModernReplayActive())Add(new cOsdItem(tr("Return to playback")));
     SetHelp(tr("Scan"),tr("Full scan"),tr("Cancel scan"),tr("Scan status"));
     if(display) Display();
   }
@@ -2623,7 +2684,7 @@ public:
       if(auto *detail=dynamic_cast<cMenuMusicTrack*>(SubMenu()))
         if(detail->IdentificationFastResponse())return true;
 #endif
-    return cMusicArtworkMenu::NeedsFastResponse() || (!baselineTiming && request!=0 && !HasSubMenu());
+    return closeAfterPlayback || cMusicArtworkMenu::NeedsFastResponse() || (!baselineTiming && request!=0 && !HasSubMenu());
   }
   void FavoriteChanged(const mp3library::FavoriteResult &result) {
     if(result.playlist) {
@@ -2653,7 +2714,10 @@ public:
       Result album;
       if(!worker.Take(request,album)) return;
       request=0; albumPlayback=false;
-      if(album.ok && LibraryPlayTracks(album.tracks)) SetStatus(view.query.kind==Query::Kind::Playlists?tr("Playlist queued"):tr("Album queued"));
+      if(album.ok && LibraryPlayTracks(album.tracks,-1,true)) {
+        if(MP3Setup.ModernReplay || !MP3Setup.KeepSelect)closeAfterPlayback=true;
+        else SetStatus(view.query.kind==Query::Kind::Playlists?tr("Playlist queued"):tr("Album queued"));
+      }
       else SetStatus(album.error.empty()?tr("Catalog source unavailable"):album.error.c_str());
       return;
     }
@@ -2725,6 +2789,9 @@ public:
     } else DeliverPreview();
   }
   virtual eOSState ProcessKey(eKeys Key) {
+    // Worker completion cannot delete VDR's current menu. Propagate
+    // osEnd through its parent at the next ordinary VDR dispatch.
+    if(closeAfterPlayback)return osEnd;
     if(traceTiming && Key!=kNone) lastKeyNs=mp3library::QueryMonotonicNs();
     if(HasSubMenu()) {
       const eOSState state=cOsdMenu::ProcessKey(Key);
@@ -2787,6 +2854,7 @@ public:
             case 4: return AddSubMenu(new cMenuMusicSearch(searchTerm));
             case 5: view=View(); view.query.favoritesOnly=true; view.title=tr("Favorites"); Load(); break;
             case 6: Open(Query::Kind::Playlists,tr("Music playlists")); break;
+            case 7: cMP3Control::ApplyReplayView(-1);return osEnd;
             default: break;
           }
           return osContinue;
@@ -2831,8 +2899,8 @@ public:
         if(rows.ok && Current()>=0 && Current()<PageSize) {
           const std::size_t i=static_cast<std::size_t>(Current());
           if(view.query.kind==Query::Kind::Tracks && i<rows.tracks.size()) {
-            if(LibraryPlayTracks({rows.tracks[i]})) {
-              if(!MP3Setup.KeepSelect) return osEnd;
+            if(LibraryPlayTracks({rows.tracks[i]},-1,true)) {
+              if(MP3Setup.ModernReplay || !MP3Setup.KeepSelect) return osEnd;
               SetStatus(tr("Playback queued"));
             } else SetStatus(tr("Catalog source unavailable"));
           } else if((view.query.kind==Query::Kind::Albums || view.query.kind==Query::Kind::Playlists) && i<rows.groups.size())
@@ -2860,6 +2928,33 @@ public:
         return osContinue;
       default: return state;
     }
+  }
+};
+
+// A real native cursor/OK menu, rather than a key hint pretending to be
+// navigation. No replay control is destroyed when a menu closes.
+class cMenuReplayActions : public cOsdMenu {
+  std::vector<int> actions;
+  void Choice(const char *label,int action) {
+    actions.push_back(action);Add(new cOsdItem(label));
+  }
+public:
+  cMenuReplayActions():cOsdMenu(tr("Playback menu")) {
+    Choice(tr("Now Playing"),0);
+    if(MP3Setup.LyricsEnabled)Choice(tr("Lyrics"),1);
+    Choice(tr("Cover only"),2);
+    Choice(tr("Choose music"),3);
+    Choice(tr("Return to playback"),4);
+  }
+  eOSState ProcessKey(eKeys Key) override {
+    const auto state=cOsdMenu::ProcessKey(Key);
+    if(state!=osUnknown || Key!=kOk)return state;
+    const int row=Current();
+    if(row<0 || static_cast<std::size_t>(row)>=actions.size())return osContinue;
+    const int action=actions[row];
+    if(action==3)return RequestReplayMenu(ReplayMenuRequest::Library)?osEnd:osContinue;
+    cMP3Control::ApplyReplayView(action==4?-1:action);
+    return osEnd;
   }
 };
 
@@ -3535,7 +3630,11 @@ const char *cPluginMp3::MainMenuEntry(void)
 cOsdObject *cPluginMp3::MainMenuAction(void)
 {
 #ifdef HAVE_MUSIC_LIBRARY
+  const auto target=replayMenuRequest;
+  replayMenuRequest=ReplayMenuRequest::Normal;
   if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()){
+    if(target==ReplayMenuRequest::Actions && cMP3Control::ModernReplayActive())
+      return new cMenuReplayActions;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     MusicOnlineActions online;
     if(MP3Setup.OnlineEnabled&&!enrichmentDb.empty()&&enrichmentDb!=libraryDb&&enrichmentDb!=onlineCoverCache){
@@ -3544,6 +3643,13 @@ cOsdObject *cPluginMp3::MainMenuAction(void)
       online.remove=[this](sqlite3_int64 id,std::uint64_t revision){return StartAlbumIdentification(id,false,"",revision,false,true);};
     }
 #endif
+    if(target==ReplayMenuRequest::Library)
+      return new cMenuMusicLibrary(libraryDb,libraryQuery,libraryMenu,
+        [this](bool force){return StartLibraryScan(force);},libraryWorker,libraryFavorites
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+        ,online
+#endif
+        );
     return new cMenuMP3Root(libraryDb,libraryQuery,libraryMenu,
       [this](bool force){return StartLibraryScan(force);},libraryWorker,libraryFavorites
 #ifdef HAVE_MUSIC_ONLINE_METADATA
