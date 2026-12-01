@@ -46,7 +46,9 @@ static std::map<std::pair<int,int>,std::string> replayOsdText,replayActiveText;
 static bool replayHintVisible=false;
 static std::string replayFocus;
 static int replayOsdDepth=0;
-static bool nativeAlbumCoverPainted=false;
+static int nativeAlbumCoverPainted=0;
+static int albumWidth=0,albumHeight=0;
+static std::vector<std::uint32_t> albumPixels;
 static bool replayOsdTransparent=false;
 static std::vector<std::uint32_t> replayPixels;
 static std::vector<unsigned char> replayStill;
@@ -66,7 +68,7 @@ public:
     std::lock_guard<std::mutex> guard(replayOsdMutex);
     if(panel){replayOsdDepth=0;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();replayFocus.clear();}
     if(hint){replayHintVisible=false;replayFocus.clear();}
-    if(albumBrowser)nativeAlbumCoverPainted=false;
+    if(albumBrowser){nativeAlbumCoverPainted=0;albumPixels.clear();}
   }
   eOsdError SetAreas(const tArea *areas,int n) override {
     const auto result=cOsd::SetAreas(areas,n);
@@ -86,7 +88,14 @@ public:
   }
   void DrawRectangle(int x1,int y1,int x2,int y2,tColor color) override {
     cOsd::DrawRectangle(x1,y1,x2,y2,color);
-    if(color==0xFF13232C && x1==0 && y1==0){albumBrowser=true;std::lock_guard<std::mutex> guard(replayOsdMutex);nativeAlbumCoverPainted=false;}
+    if(color==0xFF13232C && x1==0 && y1==0) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      if(!albumBrowser) {
+        ReplayTestSize(albumWidth,albumHeight);
+        albumPixels.assign(static_cast<std::size_t>(albumWidth)*albumHeight,0);
+      }
+      albumBrowser=true;nativeAlbumCoverPainted=0;
+    }
     if(panel) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       if(x1==0 && x2>=Width()-1 && y1==0 && y2>=Height()-1)replayOsdTransparent=color==clrTransparent;
@@ -122,17 +131,30 @@ public:
     if(IsTrueColor()){
       LOCK_PIXMAPS;
       while(cPixmap *pix=RenderPixmaps()) {
-        // Verify the fixture's red cover is really in rendered VDR pixels.
+        // Verify the selected fixture cover in actual rendered VDR pixels,
+        // and preserve a separate native album-browser framebuffer.
         if(albumBrowser) {
           if(auto *memory=dynamic_cast<cPixmapMemory*>(pix)) {
             const auto &v=pix->ViewPort();
+            const int x=Left()+v.Left(),y=Top()+v.Top();
             const auto *data=reinterpret_cast<const std::uint32_t*>(memory->Data());
-            unsigned red=0;
+            unsigned red=0,blue=0;
             for(int i=0;i<v.Width()*v.Height();++i) {
               const auto c=data[i];
-              if((c>>24)==255 && ((c>>16)&255)>180 && ((c>>8)&255)<60 && (c&255)<60)++red;
+              if((c>>24)==255 && ((c>>8)&255)<60) {
+                if(((c>>16)&255)>180 && (c&255)<60)++red;
+                if((c&255)>180 && ((c>>16)&255)<60)++blue;
+              }
             }
-            if(red>100){std::lock_guard<std::mutex> guard(replayOsdMutex);nativeAlbumCoverPainted=true;}
+            std::lock_guard<std::mutex> guard(replayOsdMutex);
+            if(red>100)nativeAlbumCoverPainted=1;
+            if(blue>100)nativeAlbumCoverPainted=2;
+            if(x>=0 && y>=0 && v.Width()>0 && v.Height()>0 &&
+               x+v.Width()<=albumWidth && y+v.Height()<=albumHeight &&
+               albumPixels.size()==static_cast<std::size_t>(albumWidth)*albumHeight)
+              for(int row=0;row<v.Height();++row)
+                std::memcpy(albumPixels.data()+(y+row)*albumWidth+x,
+                  data+row*v.Width(),v.Width()*sizeof(std::uint32_t));
           }
         }
         // Test-only framebuffer assembled from VDR's actual dirty pixmaps.
@@ -575,7 +597,19 @@ public:
     }
     if(!strcasecmp(command,"LIBRARYCOVER")) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
-      code=900;return nativeAlbumCoverPainted?"1":"0";
+      code=900;return cString::sprintf("%d",nativeAlbumCoverPainted);
+    }
+    if(!strcasecmp(command,"LIBRARYDUMP")) {
+      const char *dir=getenv("MP3_TEST_REPLAY_DUMP");
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      if(!dir || !nativeAlbumCoverPainted || albumPixels.empty()) {
+        code=550;return "No rendered album cover";
+      }
+      std::ofstream overlay(std::string(dir)+"/library.bgra",std::ios::binary|std::ios::trunc);
+      overlay.write(reinterpret_cast<const char*>(albumPixels.data()),albumPixels.size()*sizeof(std::uint32_t));
+      overlay.close();
+      if(!overlay){code=550;return "Album frame write failed";}
+      return "Rendered album frame";
     }
     if(!strcasecmp(command,"REPLAYGEOMETRY")) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);

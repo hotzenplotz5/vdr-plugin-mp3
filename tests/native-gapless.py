@@ -279,6 +279,12 @@ with log_path.open("w") as log:
             ok("HITK Ok",250)
             wait("album selected",lambda:osd("Albums","Continuous"))
             wait("native album cover pixels rendered",lambda:ok("PLUG mp3testoutput LIBRARYCOVER")=="1")
+            assert ok("PLUG mp3testoutput LIBRARYDUMP")=="Rendered album frame"
+            assert (work/"library.bgra").stat().st_size==modern_width*modern_height*4
+            subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
+                "-f","rawvideo","-pixel_format","bgra","-video_size",f"{modern_width}x{modern_height}",
+                "-i",str(work/"library.bgra"),"-frames:v","1","-threads","1",str(work/"album-browser.png")],check=True)
+            assert (work/"album-browser.png").read_bytes()[:8]==b"\x89PNG\r\n\x1a\n"
             ok("HITK Blue",250)
             wait("album selection closes menu",lambda:ok("PLUG mp3testoutput OSD").startswith("|"))
             wait("catalog playback",lambda:capture()[0]>10000)
@@ -509,6 +515,42 @@ with log_path.open("w") as log:
                 wait("graphical Stop restores album browsing",lambda:osd("Albums","Continuous"))
                 wait("graphical Stop restores album cover",lambda:ok("PLUG mp3testoutput LIBRARYCOVER")=="1")
                 print("native graphical cursor controls all twelve actions, stable focus, timed lyrics and library return PASS",flush=True)
+                # Add a second real album only after all existing two-track
+                # playback assertions. Distinct cover colors prove selection
+                # changes and contextual return, not just label callbacks.
+                second=audio/"second"
+                second.mkdir()
+                subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+                    "-f","lavfi","-i","sine=frequency=617:sample_rate=48000","-t","10","-ac","2","-c:a","flac",
+                    "-metadata","title=Second song","-metadata","artist=CI","-metadata","album=Second album",
+                    str(second/"song.flac")],check=True)
+                subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
+                    "-f","lavfi","-i","color=c=blue:s=96x96","-frames:v","1","-threads","1",str(second/"cover.png")],check=True)
+                ok("PLUG mp3 LIBSCAN FULL")
+                wait("second album scanned",lambda:"3 indexed" in ok("PLUG mp3 LIBSTATUS"))
+                ok("HITK Yellow",250)
+                wait("refreshed album selection",lambda:osd("Albums","Continuous") and "Second album" in ok("PLUG mp3testoutput OSDROWS"))
+                ok("HITK Down",250)
+                wait("second album focus",lambda:osd("Albums","Second album"))
+                wait("second blue cover",lambda:ok("PLUG mp3testoutput LIBRARYCOVER")=="2")
+                ok("HITK Ok",250)
+                wait("second album tracks",lambda:osd("Second album","Second song"))
+                ok("HITK Back",250)
+                wait("Back restores second album focus and cover",lambda:osd("Albums","Second album") and ok("PLUG mp3testoutput LIBRARYCOVER")=="2")
+                ok("HITK Back",250)
+                wait("album browser Back to library home",lambda:osd("Music library","Artists"))
+                ok("HITK Ok",250)
+                wait("artist selected",lambda:osd("Artists","CI"))
+                ok("HITK Ok",250)
+                wait("artist album cover list",lambda:osd("CI","Continuous") and ok("PLUG mp3testoutput LIBRARYCOVER")=="1")
+                ok("HITK Down",250)
+                wait("artist second album and cover",lambda:osd("CI","Second album") and ok("PLUG mp3testoutput LIBRARYCOVER")=="2")
+                ok("HITK Blue",250)
+                expect_panel("second album replay",lambda p:p.startswith("32 1|") and "Second song" in p)
+                ok("HITK Stop",250)
+                wait("dedicated Stop stops playback",lambda:command("PLUG mp3 CURR")[0]==550)
+                wait("dedicated Stop restores artist album focus and cover",lambda:osd("CI","Second album") and ok("PLUG mp3testoutput LIBRARYCOVER")=="2")
+                print("native artist album browsing, distinct cover pixels, track-list Back and dedicated Stop context PASS",flush=True)
         elif args.mode=="mixed-soak":
             # Use two real lossless files. Large synthetic catalog paging is
             # covered independently by large-osd; never play fake paths.

@@ -312,4 +312,8 @@ jobs:
             ${{ runner.temp }}/native-modern-sd/now-playing.png
             ${{ runner.temp }}/native-modern-hd/now-playing.png
             ${{ runner.temp }}/native-modern-fhd/now-playing.png
+            ${{ runner.temp }}/native-modern-info/album-browser.png
+            ${{ runner.temp }}/native-modern-sd/album-browser.png
+            ${{ runner.temp }}/native-modern-hd/album-browser.png
+            ${{ runner.temp }}/native-modern-fhd/album-browser.png
           if-no-files-found: ignore
