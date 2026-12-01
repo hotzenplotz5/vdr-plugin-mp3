@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <cstring>
+#include <fstream>
 #include <vdr/osd.h>
 #include <sstream>
 #include <functional>
@@ -45,6 +47,8 @@ static bool replayHintVisible=false;
 static std::string replayFocus;
 static int replayOsdDepth=0;
 static bool replayOsdTransparent=false;
+static std::vector<std::uint32_t> replayPixels;
+static std::vector<unsigned char> replayStill;
 class cTestReplayOsd : public cOsd {
   bool panel=false,hint=false;
 public:
@@ -60,6 +64,7 @@ public:
       panel=true;
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       replayOsdDepth=areas[0].bpp;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();
+      replayPixels.assign(1920*1080,0);
     }
     return result;
   }
@@ -90,7 +95,21 @@ public:
   void Flush() override {
     if(IsTrueColor()){
       LOCK_PIXMAPS;
-      while(cPixmap *pix=RenderPixmaps())DestroyPixmap(pix);
+      while(cPixmap *pix=RenderPixmaps()) {
+        // Test-only framebuffer assembled from VDR's actual dirty pixmaps.
+        if(panel) {
+          const auto &v=pix->ViewPort();
+          auto *memory=dynamic_cast<cPixmapMemory*>(pix);
+          const int x=Left()+v.Left(),y=Top()+v.Top();
+          std::lock_guard<std::mutex> guard(replayOsdMutex);
+          if(memory && x>=0 && y>=0 && v.Width()>0 && v.Height()>0 &&
+             x+v.Width()<=1920 && y+v.Height()<=1080 && replayPixels.size()==1920*1080)
+            for(int row=0;row<v.Height();++row)
+              std::memcpy(replayPixels.data()+(y+row)*1920+x,
+                memory->Data()+row*v.Width()*sizeof(std::uint32_t),v.Width()*sizeof(std::uint32_t));
+        }
+        DestroyPixmap(pix);
+      }
     }
   }
 };
@@ -143,6 +162,10 @@ public:
         stillHeight=((data[i+5]&15)<<8)|data[i+6];
         break;
       }
+    }
+    if(getenv("MP3_TEST_REPLAY_DUMP")) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      replayStill.assign(data,data+length);
     }
     stillHash=hash; ++stillCount;
   }
@@ -510,6 +533,21 @@ public:
         result+=std::to_string(e.kind)+","+std::to_string(e.state.mode)+","+std::to_string(e.state.trackId)+","+std::to_string(e.state.positionMs)+","+std::to_string(e.state.scan);
       }
       return cString::sprintf("%d %d %d|%s",eventThreadOk,sequenceOk,reentrantOk,result.c_str());
+    }
+    if(!strcasecmp(command,"REPLAYDUMP")) {
+      const char *dir=getenv("MP3_TEST_REPLAY_DUMP");
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      if(!dir || replayOsdDepth!=32 || replayPixels.size()!=1920*1080 || replayStill.empty()) {
+        code=550;return "No rendered replay frame";
+      }
+      const std::string base=dir;
+      std::ofstream overlay(base+"/osd.bgra",std::ios::binary|std::ios::trunc);
+      std::ofstream still(base+"/still.m2v",std::ios::binary|std::ios::trunc);
+      overlay.write(reinterpret_cast<const char*>(replayPixels.data()),replayPixels.size()*sizeof(std::uint32_t));
+      still.write(reinterpret_cast<const char*>(replayStill.data()),replayStill.size());
+      overlay.close();still.close();
+      if(!overlay || !still){code=550;return "Replay frame write failed";}
+      return "Rendered replay frame";
     }
     if(!strcasecmp(command,"REPLAYFOCUS")) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
