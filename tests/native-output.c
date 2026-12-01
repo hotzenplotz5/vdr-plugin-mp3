@@ -56,7 +56,7 @@ public:
   }
   eOsdError SetAreas(const tArea *areas,int n) override {
     const auto result=cOsd::SetAreas(areas,n);
-    if(result==oeOk && n==1 && Left()>=900 && areas[0].Width()>=160 && areas[0].Height()>=120) {
+    if(result==oeOk && n==1 && areas[0].bpp==32 && Top()>=120 && Top()<300 && areas[0].Width()>=1200 && areas[0].Height()>=500) {
       panel=true;
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       replayOsdDepth=areas[0].bpp;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();
@@ -65,11 +65,11 @@ public:
   }
   void DrawRectangle(int x1,int y1,int x2,int y2,tColor color) override {
     cOsd::DrawRectangle(x1,y1,x2,y2,color);
-    if(panel && x1==0 && x2>=Width()-1) {
+    if(panel) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
-      if(y1==0 && y2>=Height()-1)replayOsdTransparent=color==clrTransparent;
+      if(x1==0 && x2>=Width()-1 && y1==0 && y2>=Height()-1)replayOsdTransparent=color==clrTransparent;
       for(auto *rows:{&replayOsdText,&replayActiveText})for(auto i=rows->begin();i!=rows->end();) {
-        if(i->first.first>=y1 && i->first.first<=y2)i=rows->erase(i);else ++i;
+        if(i->first.first>=y1 && i->first.first<=y2 && i->first.second>=x1 && i->first.second<=x2)i=rows->erase(i);else ++i;
       }
     }
   }
@@ -81,10 +81,10 @@ public:
       if(panel) {
         replayOsdText[{y,x}]=s;
         if(fg==0xFF75E6BD)replayActiveText[{y,x}]=s;
-      } else if(Top()>750 && Height()<160 && Width()>800 && fg==0xFF101B15) {
+      } else if(Top()>750 && Height()<=200 && Width()>=1200 && fg==0xFF15232D) {
         hint=true;replayHintVisible=true;
       }
-      if((panel||hint) && fg==0xFF101B15)replayFocus=s;
+      if((panel||hint) && fg==0xFF15232D)replayFocus=s;
     }
   }
   void Flush() override {
