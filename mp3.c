@@ -871,7 +871,6 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
     const int cellWidth=right-left+1,cellHeight=bottom-top+1;
     const int labelHeight=std::min(face->Height(),cellHeight);
     const int cx=(left+right)/2;
-    const int labelY=i<6?bottom-labelHeight+1:top;
     const auto fit=FitReplayText(labels[i],std::max(1,cellWidth-2*pad),
       [&](const std::string &text){return face->Width(text.c_str());});
     if(!trueColor) {
@@ -880,47 +879,7 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
       target->DrawText(left+pad,top,fit.c_str(),fg,clrTransparent,face,cellWidth-2*pad,cellHeight,taCenter);
       continue;
     }
-    if(i<6) {
-      const int iconHeight=cellHeight-labelHeight-2;
-      if(iconHeight>=8) {
-        const int cy=top+iconHeight/2;
-        const int r=std::max(3,std::min(iconHeight/2-1,cellWidth/5));
-        const int stroke=std::max(1,row/35);
-        if(i==PlayPause || focus) {
-          const tColor rim=focus?focusColor:0xFF52676D;
-          if(focus && r>=8)
-            target->DrawEllipse(cx-r-1,cy-r-1,cx+r+1,cy+r+1,0x8062BFC0);
-          target->DrawEllipse(cx-r,cy-r,cx+r,cy+r,rim);
-          target->DrawEllipse(cx-r+stroke,cy-r+stroke,cx+r-stroke,cy+r-stroke,0xE014262D);
-        }
-        const int size=std::max(2,r*(i==PlayPause?6:(i==SeekBack || i==SeekForward)?4:5)/9);
-        const int thick=std::max(1,size/3);
-        auto rect=[&](int a,int b,int c,int d){target->DrawRectangle(a,b,c,d,fg);};
-        auto triangle=[&](int x,bool forward) {
-          for(int n=0;n<2*size;++n) {
-            const int half=std::max(0,size-1-n/2);
-            const int px=forward?x+n:x-n;
-            rect(px,cy-half,px,cy+half);
-          }
-        };
-        if(i==PlayPause && play) {
-          rect(cx-size,cy-size,cx-size+thick,cy+size);
-          rect(cx+size-thick,cy-size,cx+size,cy+size);
-        } else if(i==mp3library::Stop)rect(cx-size,cy-size,cx+size,cy+size);
-        else if(i==PlayPause)triangle(cx-size,true);
-        else if(i==Previous || i==Next) {
-          const bool forward=i==Next;
-          triangle(forward?cx-size:cx+size,forward);
-          const int edge=forward?cx+size+1:cx-size-1;
-          rect(edge-thick/2,cy-size,edge+thick/2,cy+size);
-        } else {
-          const bool forward=i==SeekForward;
-          triangle(forward?cx-2*size:cx+2*size,forward);
-          triangle(cx,forward);
-        }
-      }
-      target->DrawText(left+pad,labelY,fit.c_str(),fg,clrTransparent,face,cellWidth-2*pad,labelHeight,taCenter);
-    } else {
+    {
       const int pillHeight=std::min(cellHeight,std::max(labelHeight+2*pad,row*2/3));
       const int py=top+(cellHeight-pillHeight)/2,by=py+pillHeight-1;
       const int stroke=std::max(1,row/40);
@@ -946,7 +905,30 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
           }
         };
         const int l=x+u,r=x+icon-u-1,m=(l+r)/2,t=cy-s,b=cy+s;
-        if(i==ViewPlayer || i==ViewCover) {
+        if(i<6) {
+          const int h=std::max(2,icon/3),thick=std::max(1,icon/6);
+          auto triangle=[&](int a,int z,bool forward) {
+            for(int px=a;px<=z;++px) {
+              const int d=forward?z-px:px-a;
+              const int half=h*d/std::max(1,z-a);
+              target->DrawRectangle(px,cy-half,px,cy+half,fg);
+            }
+          };
+          if(i==PlayPause && play) {
+            target->DrawRectangle(l,cy-h,l+thick-1,cy+h,fg);
+            target->DrawRectangle(r-thick+1,cy-h,r,cy+h,fg);
+          } else if(i==mp3library::Stop) {
+            target->DrawRectangle(m-h,cy-h,m+h,cy+h,fg);
+          } else if(i==PlayPause)triangle(l,r,true);
+          else if(i==Previous || i==Next) {
+            const bool forward=i==Next;
+            if(forward){triangle(l,r-thick-1,true);target->DrawRectangle(r-thick+1,cy-h,r,cy+h,fg);}
+            else {triangle(l+thick+1,r,false);target->DrawRectangle(l,cy-h,l+thick-1,cy+h,fg);}
+          } else {
+            const bool forward=i==SeekForward;
+            triangle(l,m,forward);triangle(m+1,r,forward);
+          }
+        } else if(i==ViewPlayer || i==ViewCover) {
           line(l,t,r,t);line(l,b,r,b);line(l,t,l,b);line(r,t,r,b);
           if(i==ViewPlayer){line(m,b,m,b+u);line(m-s/2,b+u,m+s/2,b+u);}
           else {line(l+u,b-u,m,t+s/2);line(m,t+s/2,r-u,b-u);}

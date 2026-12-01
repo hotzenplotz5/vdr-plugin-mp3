@@ -328,18 +328,30 @@ with log_path.open("w") as log:
             pixels=(work/"osd.bgra").read_bytes()
             assert any(pixels[3::4]) and not all(pixels[3::4]),"missing transparent/painted framebuffer pixels"
             # Inspect the actual native framebuffer, not just label callbacks.
-            # The transport row must have transparent space around its icons,
-            # a mint focus ring and a separate active-mode mint pill.
+            # Both rows must use the same capsule geometry with transparent
+            # corners/gutters, cyan focus and separate mint active styling.
             row=max(24,min(gh//12,(gy+ph-modern_cover_bottom)*3//10))
             controls_y=gy+ph-2*row
             def region(x1,y1,x2,y2):
                 return b"".join(pixels[(y*gw+x1)*4:(y*gw+x2)*4] for y in range(y1,y2))
             transport=region(gx,controls_y,gx+pw,controls_y+row)
             secondary=region(gx,controls_y+row,gx+pw,controls_y+2*row)
-            assert transport.count(bytes.fromhex("eff580ff"))>=row//3,"missing visible focused transport ring"
+            assert transport.count(bytes.fromhex("eff580ff"))>=row//3,"missing visible focused transport pill"
             assert secondary.count(bytes.fromhex("bde675ff"))>=row//3,"missing active view pill"
-            assert transport[3::4].count(0)>pw*row*3//4,"transport row must not become boxed again"
-            print("native modern icon/pill framebuffer colors and transparent spacing PASS",flush=True)
+            gap=max(4,pw//145)
+            for col in range(6):
+                x1=gx+pw*col//6+gap
+                x2=gx+pw*(col+1)//6-gap
+                masks=[]
+                for level in range(2):
+                    y1=controls_y+level*row
+                    cell=region(x1,y1,x2,y1+row)[3::4]
+                    mask=bytes(bool(p) for p in cell)
+                    assert sum(mask)>(x2-x1)*row//3,(col,level,"missing capsule fill")
+                    assert mask[0]==mask[x2-x1-1]==mask[-1]==0,(col,level,"opaque corners")
+                    masks.append(mask)
+                assert masks[0]==masks[1],(col,"different capsule geometry")
+            print("native identical capsule rows, focus/active colors and transparent spacing PASS",flush=True)
             subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
                 "-i",str(work/"still.m2v"),"-f","rawvideo","-pixel_format","bgra",
                 "-video_size",f"{modern_width}x{modern_height}","-i",str(work/"osd.bgra"),
