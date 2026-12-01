@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-12-01 — MP3-13.10 measured replay font fitting
+
+- [f59a446](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/f59a446af23936dd911c0eba50f66e18a33c3504): fit actual FreeType line metrics to the metadata and cover-safe progress budget; shrink font when nominal size does not fit, rather than immediately selecting the classic fallback. Debug messages identify geometry, font or TrueColor rejection and successful panel creation. Previous CI confirms setup navigation PASS; modern OSD remains red until new run verifies the fix. No test assertion removed or timeout increased.
+
 ### 2026-12-01 — MP3-13.10 full-width replay and navigation
 
 - [19623ae](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/19623ae243dc404698f08232a317d97e08fe7ac8): consume modern cursor/OK events even during OSD transitions, suppress releases and repeated OK, reveal hidden cover controls before activation. [5ff9c30](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5ff9c30c738d0b01c7e7bca6a00d14e8d7d9fd25), [0c4b4d9](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/0c4b4d99c88d07e01cbe4b279a3391502273ede2), [1d906b3](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/1d906b36a3c72c2f2d8c1b42a6122c82f1915ca4): 600px Full HD cover and proportional HD/SD geometry, independent metadata column, full-width progress and two transport/action rows, separate light focus and mint active indicator, safe-area budget prevents overlap. TrueColor required for full-width transparency; native action menu remains fallback. [aba7af1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/aba7af1051337d27b4cd2659328286fc7fed04ad): cursor-only plain lyric scrolling focus.
