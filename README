@@ -453,7 +453,8 @@ or drills into a group. Album playback is prepared asynchronously, includes
 tracks across all pages (ordered by disc and track), and is bounded to 4096
 tracks; oversized albums are rejected rather than silently truncated.
 Successful explicit catalog playback (album, playlist or track) closes the
-selection menu in modern replay mode. Classic replay respects KeepSelect.
+selection menu in modern replay mode. Classic album/playlist playback keeps
+the selection menu open as before; individual tracks respect KeepSelect.
 Failed or cancelled asynchronous selection leaves the menu open.
 Playback uses the native queue and persisted EnqueueSongs setting (now
 restored correctly when VDR loads the plugin configuration). Catalog
@@ -772,14 +773,22 @@ MP3-13 experimental native Now Playing:
   three views and the transparent album background. Timed lyrics now use
   a bold mint active row and dimmed context, with a synchronized label;
   plain lyrics show an unsynchronized label and do not auto-scroll.
-  OK opens a real native playback menu: Now Playing, Lyrics (when enabled),
-  Cover only, Choose music and Return to playback. Use cursor keys and OK
-  to select; Back cancels the menu. The footer explains OK navigation,
-  also shown for five seconds in cover-only mode. Back directly from modern
-  playback opens the music library without stopping audio; its home menu
+  The modern player and lyrics views have an integrated two-row graphical
+  control grid: previous, rewind, play/pause, stop, forward, next; player,
+  lyrics, cover, music library, repeat and shuffle. Move focus with the
+  four cursor keys (left/right wrap within the row) and activate with OK.
+  The selected button is mint; active modes are distinguished separately.
+  Disabled lyrics/stream actions are skipped. The previous-track action
+  follows the existing restart/previous behavior. In pure cover mode the
+  controls disappear after eight idle seconds; any cursor key or OK
+  reveals them without activating an action. If the graphical area cannot
+  be opened, OK retains a native VDR menu fallback with the same actions.
+  Back opens the music library without stopping audio; its home menu
   offers Return to playback, and Back from its home closes it. Selecting
   a track, album or playlist resumes the selected modern player view.
-  Info remains an optional shortcut for cycling views. Cue transitions use existing playback-position
+  Dedicated transport/color keys and Info remain optional shortcuts.
+  Cursor keys navigate controls in modern mode instead of directly seeking
+  or changing tracks. Classic controls remain unchanged. Cue transitions use existing playback-position
   updates; smooth animated interpolation and the updated appearance still
   need physical validation. Long metadata still uses the existing bounded playback snapshot.
   The native MP3 plugin setup is organized into categories:

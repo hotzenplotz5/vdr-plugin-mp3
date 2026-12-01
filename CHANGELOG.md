@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-12-01 — graphical playback controls
+
+- [dd3997f](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/dd3997ff23712cf24953cc22a886db28c72a519a): integrate twelve focusable graphical transport/view/library/repeat/shuffle actions into the native replay OSD, with primitive transport icons, cursor focus, OK activation, eight-second auto-hide in cover view, and VDR menu fallback if the graphical area is unavailable. Preserve legacy album menu behavior outside modern mode and existing dedicated transport/color/Info shortcuts. [8c34ead](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8c34eadd13072a8b2b26d3bd825e9960d6e85742), [ab001c0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/ab001c08c8b9869f7cd82bac3e4efb6d15a72557): native graphical focus, pause/resume, next, stop, lyrics, and library-return regression; qualify fallback action IDs. Standalone focus logic passed 504 cases; full CI and physical display validation pending.
+
 ### 2026-12-01 — native playback navigation
 
 - [661b617](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/661b61782952ef03d7e33eda8625ee655ad9c8bb): successful catalog play actions close the complete native selection menu in modern playback (classic respects KeepSelect); OK opens a real cursor-selectable playback menu with views, music library and return, Back opens the library without terminating the modern player. Resume the selected view after menu teardown; retain Info shortcut and legacy transport keys. [54ed136](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/54ed1360fe80601da0f4d11ff7289078ff2b985c), [46d6a92](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/46d6a92b670d03a2f7b1997861fab66e213938d5): native test starts an album using actual OSD, checks cursor choices, continuous playback, cue progression, and return; improve OSD observer to retain same-row labels and report panel/menu/still state on timeout. CI pending.
