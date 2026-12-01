@@ -461,7 +461,7 @@ private:
   bool lastPlaying=false;
   bool UseSkin(void) const { return !modern && MP3Setup.ReplayDisplay; }
 #ifdef HAVE_MUSIC_LIBRARY
-  bool lyricsView=false, lastLyricsPending=false;
+  bool lyricsView=false, lastLyricsPending=false, lyricScrollFocus=false;
   cFont *modernActive=nullptr,*controlFont=nullptr,*coverControlFont=nullptr;
   cOsd *coverHint=nullptr;
   int controlRow=0,coverControlWidth=0,coverControlRow=0,modernInfoLeft=0;
@@ -660,7 +660,7 @@ void cMP3Control::Hide(void)
     delete modernActive;modernActive=nullptr;
     delete controlFont;controlFont=nullptr;
     if(lyricsView && player) player->LyricsVisible(false);
-    lyricsView=false;lastLyrics.reset();lastLyricsId=0;lastCue=-2;lyricScroll=0;lyricRow=0;lastLyricRow=-1;
+    lyricsView=false;lyricScrollFocus=false;lastLyrics.reset();lastLyricsId=0;lastCue=-2;lyricScroll=0;lyricRow=0;lastLyricRow=-1;
 #endif
     modern=false;
     visible=bigwin=false;
@@ -834,7 +834,7 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
     const int top=y+level*row+pad,bottom=y+(level+1)*row-pad-1;
     if(right<=left || bottom<=top)continue;
     const bool enabled=ReplayButtonEnabled(i,MP3Setup.LyricsEnabled!=0,stream);
-    const bool focus=i==controlFocus;
+    const bool focus=i==controlFocus && !lyricScrollFocus;
     const bool active=(i==ViewPlayer && replayView==0)||(i==ViewLyrics && replayView==1)||
       (i==ViewCover && replayView==2)||(i==Repeat && loop)||(i==Shuffle && shuffle);
     const tColor fg=!enabled?0xFF777D82:focus?0xFF15232D:active?accent:clrWhite;
@@ -1041,6 +1041,9 @@ bool cMP3Control::DrawLyrics(bool changed)
   const auto result=player->LyricsSnapshot(id,pending);
   if(id!=lastLyricsId) {lyricScroll=0;lyricRow=0;}
   const auto kind=result?result->lyrics.kind:mp3lyrics::Kind::Missing;
+  if(kind!=mp3lyrics::Kind::Plain && lyricScrollFocus) {
+    lyricScrollFocus=false;controlsDirty=true;changed=true;
+  }
   const int cue=kind==mp3lyrics::Kind::Timed?result->lyrics.Active(player->PositionMs()):lyricScroll;
   if(!changed && id==lastLyricsId && result==lastLyrics && pending==lastLyricsPending && cue==lastCue && lyricRow==lastLyricRow)
     return false;
@@ -1054,10 +1057,12 @@ bool cMP3Control::DrawLyrics(bool changed)
     result && result->origin!=mp3lyrics::Origin::None?tr("Local lyrics"):tr("Lyrics");
   std::string label=source;
   if(kind==mp3lyrics::Kind::Timed)label+="  /  "+std::string(tr("Synchronized"));
-  if(kind==mp3lyrics::Kind::Plain)label+="  /  "+std::string(tr("Unsynchronized"));
+  if(kind==mp3lyrics::Kind::Plain)label+="  /  "+std::string(tr("Unsynchronized"))+
+    (lyricScrollFocus?"  \xE2\x86\x91\xE2\x86\x93  /  OK":"  \xE2\x86\x91");
   const auto fitted=mp3library::FitReplayText(label,bw-modernInfoLeft-2*modernMargin,
     [&](const std::string &part){return modernBody->Width(part.c_str());});
-  osd->DrawText(modernInfoLeft+modernMargin,top-fh,fitted.c_str(),muted,clrTransparent,modernBody,bw-modernInfoLeft-2*modernMargin,fh);
+  if(lyricScrollFocus)osd->DrawRectangle(modernInfoLeft,top-fh,bw-1,top-1,0xFFE0EAF0);
+  osd->DrawText(modernInfoLeft+modernMargin,top-fh,fitted.c_str(),lyricScrollFocus?0xFF15232D:muted,clrTransparent,modernBody,bw-modernInfoLeft-2*modernMargin,fh);
   if(kind!=mp3lyrics::Kind::Timed && kind!=mp3lyrics::Kind::Plain) {
     const char *message=pending?tr("Loading lyrics..."):kind==mp3lyrics::Kind::Instrumental?
       tr("Instrumental"):result && result->online==mp3lyrics::OnlineOutcome::Unavailable?
@@ -1492,7 +1497,15 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
         if(coverHint)return osContinue;
       }
       if(modern || coverHint) {
-        if(arrow) {
+        if(lyricScrollFocus) {
+          if(key==kUp || key==kDown)ScrollLyrics(key==kUp?-1:1);
+          else lyricScrollFocus=false; // OK/Left/Right returns to the saved button
+          lastLyricRow=-1;controlsDirty=true;
+        } else if(key==kUp && modern && lyricsView && controlFocus<6 && lastLyrics &&
+                  lastLyrics->lyrics.kind==mp3lyrics::Kind::Plain) {
+          // A third focus target above the transport row for plain lyrics.
+          lyricScrollFocus=true;lastLyricRow=-1;controlsDirty=true;
+        } else if(arrow) {
           controlFocus=mp3library::MoveReplayFocus(controlFocus,key==kLeft?-1:key==kRight?1:0,
             key==kUp?-1:key==kDown?1:0,MP3Setup.LyricsEnabled!=0,player->IsStream());
           controlsDirty=true;
