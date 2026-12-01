@@ -808,6 +808,7 @@ MP3-13 experimental native Now Playing:
   With Modern Now Playing enabled and a TrueColor OSD, selecting Albums
   or an artist opens the native cover browser: a large focused album
   image and selectable list of releases, including artist and title.
+  The selected album's track count appears beneath its artist and cover.
   All four cursor keys move the album focus; OK opens the native track
   list, Blue plays the whole album, Red/Green page and Yellow refreshes.
   0 switches to the text album list (or all tracks of the selected artist).

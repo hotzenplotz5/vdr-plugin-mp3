@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-12-01 — Album browser track count
+
+- Maintainer confirmed MP3-13.12 physical cover browsing and described the result as close to perfect. Requested selected album track count. [7142cf3](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/7142cf310b5c8e5afffeffee5c368a4778ba74d7) displays the existing catalog group count below the cover and artist, reserves one extra text row, and adds native draw-text checks for one- and two-track albums and Stop restoration. No extra query, dependency, schema, service ABI or version change. CI [46703180084](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46703180084) passed 15/15 on preceding revision 622e53b0a2b2149b33eb99eaa529402a4ed6ec2e; native job 142842023941 confirms identical capsule masks, distinct artist album cover pixels, track-list Back and dedicated Stop context, SD/HD/FHD layouts. Track-count-specific CI and physical acceptance pending.
+
 ### 2026-12-01 — Unified transport controls, Stop return and native album covers
 
 - MP3-13.11 CI [46696122372](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46696122372) completed 15/15 on 87210ef28e48991c976e9e6cae72e1f87fafb8c5. Maintainer's physical TV photo confirmed the new lyrics player presentation and requested the same capsule style for both rows, Stop back to the library, and visible album covers while browsing. No physical acceptance of the follow-up changes yet.
