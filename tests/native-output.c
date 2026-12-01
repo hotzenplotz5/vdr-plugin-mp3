@@ -40,7 +40,7 @@ static std::chrono::steady_clock::time_point lastPacket;
 // default dummy provider it executes VDR's real bitmap/pixmap drawing.
 // Expose only synthetic fixture text and drawing properties to the test.
 static std::mutex replayOsdMutex;
-static std::map<int,std::string> replayOsdText,replayActiveText;
+static std::map<std::pair<int,int>,std::string> replayOsdText,replayActiveText;
 static bool replayHintVisible=false;
 static int replayOsdDepth=0;
 static bool replayOsdTransparent=false;
@@ -68,7 +68,7 @@ public:
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       if(y1==0 && y2>=Height()-1)replayOsdTransparent=color==clrTransparent;
       for(auto *rows:{&replayOsdText,&replayActiveText})for(auto i=rows->begin();i!=rows->end();) {
-        if(i->first>=y1 && i->first<=y2)i=rows->erase(i);else ++i;
+        if(i->first.first>=y1 && i->first.first<=y2)i=rows->erase(i);else ++i;
       }
     }
   }
@@ -78,9 +78,9 @@ public:
     if(s) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       if(panel) {
-        replayOsdText[y]=s;
-        if(fg==0xFF75E6BD)replayActiveText[y]=s;
-      } else if(Top()>850 && Height()<120 && !strcmp(s,"INFO: Change view")) {
+        replayOsdText[{y,x}]=s;
+        if(fg==0xFF75E6BD)replayActiveText[{y,x}]=s;
+      } else if(Top()>850 && Height()<120 && !strcmp(s,"OK: Views / Music")) {
         hint=true;replayHintVisible=true;
       }
     }
