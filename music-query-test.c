@@ -28,6 +28,17 @@ int main()
   assert(reader.Take(id,result) && result.ok && result.groups.size()==1);
   assert(result.groups[0].count==2 && result.groups[0].artist=="Various Artists");
   assert(!reader.HasCompletion());
+  for(const char *artist:{"Künstler","Other","Various Artists"}) {
+    q.artist=artist;
+    id=reader.Submit(path,q);assert(id && reader.Wait(id,timeout));
+    assert(reader.Take(id,result) && result.ok && result.groups.size()==1);
+    // Artist filtering selects whole releases, not just matching tracks.
+    assert(result.groups[0].count==2 && result.groups[0].artworkTrack=="a.flac");
+  }
+  q.artist="not found";
+  id=reader.Submit(path,q);assert(id && reader.Wait(id,timeout));
+  assert(reader.Take(id,result) && result.ok && result.groups.empty());
+  q.artist.clear();
   q.kind=Query::Kind::Tracks;
   q.album="Sampler"; q.albumArtist="Various Artists"; q.exactAlbumArtist=true;
   auto obsolete=reader.Submit(path,q); assert(obsolete);

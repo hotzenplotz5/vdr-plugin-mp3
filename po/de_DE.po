@@ -879,3 +879,24 @@ msgstr "Zufall"
 
 msgid "Play / Pause"
 msgstr "Start / Pause"
+
+msgid "Tracks"
+msgstr "Titel"
+
+msgid "Blue"
+msgstr "Blau"
+
+msgid "Red"
+msgstr "Rot"
+
+msgid "Green"
+msgstr "Grün"
+
+msgid "Yellow"
+msgstr "Gelb"
+
+msgid "Loading cover..."
+msgstr "Cover wird geladen..."
+
+msgid "No cover available"
+msgstr "Kein Cover verfügbar"

@@ -3367,9 +3367,9 @@ class cAlbumCoverBrowser : public cOsdObject {
     Text(margin,margin,width-2*margin,title->Height(),context.view.title,clrWhite,title.get());
     const int x=margin+coverSize+margin*2,available=width-x-margin;
     osd->DrawRectangle(margin,top,margin+coverSize-1,top+coverSize-1,0xFF233B45);
-    if(cover)osd->DrawScaledImage(cPoint(margin,top),*cover,coverSize/512.0,coverSize/512.0,true);
+    if(cover)osd->DrawImage(cPoint(margin,top),*cover);
     else Text(margin,top+coverSize/2-lineHeight/2,coverSize,lineHeight,
-      artId?tr("Loading music library..."):tr("Cover"),muted,body.get(),taCenter);
+      artId?tr("Loading cover..."):tr("No cover available"),muted,body.get(),taCenter);
     if(const auto *album=Selected()) {
       Text(margin,top+coverSize+margin,coverSize,lineHeight,album->name,clrWhite,body.get());
       Text(margin,top+coverSize+margin+lineHeight,coverSize,lineHeight,album->artist,muted,body.get());
@@ -3388,14 +3388,14 @@ class cAlbumCoverBrowser : public cOsdObject {
         osd->DrawRectangle(x,y,x+std::max(2,margin/5),y+lineHeight-2,accent);
       }
       Text(x+margin/2,y,available-margin/2,lineHeight,label,selected?accent:clrWhite,body.get());
-      cStatus::MsgOsdItem(label.c_str(),i-first,true);
-      if(selected)cStatus::MsgOsdCurrentItem(label.c_str(),i-first);
+      cStatus::MsgOsdItem(label.c_str(),i-first);
+      if(selected)cStatus::MsgOsdCurrentItem(label.c_str());
     }
     if(!message.empty())Text(x,top+visible*lineHeight,available,lineHeight,message,muted,body.get());
     const std::string footer=std::string("OK: ")+tr("Tracks")+"   /   "+tr("Blue")+": "+tr("Play album")+"   /   0: "+
       (context.view.query.artist.empty()?tr("Albums"):tr("All tracks"));
     Text(margin,height-2*lineHeight-margin,width-2*margin,lineHeight,footer,muted,body.get());
-    std::string pages=std::string(tr("Previous page"))+"  /  "+tr("Next page")+"  /  "+tr("Refresh");
+    std::string pages=std::string(tr("Red"))+": "+tr("Previous page")+"   /   "+tr("Green")+": "+tr("Next page")+"   /   "+tr("Yellow")+": "+tr("Refresh");
     Text(margin,height-lineHeight-margin,width-2*margin,lineHeight,pages,muted,body.get());
     cStatus::MsgOsdHelpKeys(context.view.query.offset>0?tr("Previous page"):nullptr,hasNext?tr("Next page"):nullptr,tr("Refresh"),tr("Play album"));
     osd->Flush();
@@ -3482,12 +3482,14 @@ public:
     if(!libraryPreview.Take(artId,result))return;
     artId=0;cover.reset();
     if(result.pixels.size()==512u*512u*4u) {
-      std::vector<tColor> pixels(512u*512u);
-      for(std::size_t i=0;i<pixels.size();++i) {
-        const auto *p=&result.pixels[i*4];
-        pixels[i]=(tColor(p[3])<<24)|(tColor(p[2])<<16)|(tColor(p[1])<<8)|tColor(p[0]);
+      // VDR 2.6.0 has DrawImage but not DrawScaledImage. Resample the
+      // already decoded bounded buffer once at delivery; never on key ticks.
+      std::vector<tColor> pixels(std::size_t(coverSize)*coverSize);
+      for(int y=0;y<coverSize;++y)for(int x=0;x<coverSize;++x) {
+        const auto *p=&result.pixels[4*((y*512/coverSize)*512+x*512/coverSize)];
+        pixels[std::size_t(y)*coverSize+x]=(tColor(p[3])<<24)|(tColor(p[2])<<16)|(tColor(p[1])<<8)|tColor(p[0]);
       }
-      cover.reset(new cImage(cSize(512,512),pixels.data()));
+      cover.reset(new cImage(cSize(coverSize,coverSize),pixels.data()));
     }
     Draw();
   }
