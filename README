@@ -452,7 +452,9 @@ track or the selected complete album. OK opens track details (OK/blue plays)
 or drills into a group. Album playback is prepared asynchronously, includes
 tracks across all pages (ordered by disc and track), and is bounded to 4096
 tracks; oversized albums are rejected rather than silently truncated.
-Album playback leaves the menu open; individual tracks follow KeepSelect.
+Successful explicit catalog playback (album, playlist or track) closes the
+selection menu in modern replay mode. Classic replay respects KeepSelect.
+Failed or cancelled asynchronous selection leaves the menu open.
 Playback uses the native queue and persisted EnqueueSongs setting (now
 restored correctly when VDR loads the plugin configuration). Catalog
 rows must refer to an exact configured non-mountable source and a relative
@@ -770,8 +772,14 @@ MP3-13 experimental native Now Playing:
   three views and the transparent album background. Timed lyrics now use
   a bold mint active row and dimmed context, with a synchronized label;
   plain lyrics show an unsynchronized label and do not auto-scroll.
-  The footer explains Info view switching, also shown for five seconds
-  in cover-only mode. Cue transitions use existing playback-position
+  OK opens a real native playback menu: Now Playing, Lyrics (when enabled),
+  Cover only, Choose music and Return to playback. Use cursor keys and OK
+  to select; Back cancels the menu. The footer explains OK navigation,
+  also shown for five seconds in cover-only mode. Back directly from modern
+  playback opens the music library without stopping audio; its home menu
+  offers Return to playback, and Back from its home closes it. Selecting
+  a track, album or playlist resumes the selected modern player view.
+  Info remains an optional shortcut for cycling views. Cue transitions use existing playback-position
   updates; smooth animated interpolation and the updated appearance still
   need physical validation. Long metadata still uses the existing bounded playback snapshot.
   The native MP3 plugin setup is organized into categories:

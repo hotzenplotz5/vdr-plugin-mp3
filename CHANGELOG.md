@@ -4,6 +4,10 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+### 2026-12-01 — native playback navigation
+
+- [661b617](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/661b61782952ef03d7e33eda8625ee655ad9c8bb): successful catalog play actions close the complete native selection menu in modern playback (classic respects KeepSelect); OK opens a real cursor-selectable playback menu with views, music library and return, Back opens the library without terminating the modern player. Resume the selected view after menu teardown; retain Info shortcut and legacy transport keys. [54ed136](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/54ed1360fe80601da0f4d11ff7289078ff2b985c), [46d6a92](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/46d6a92b670d03a2f7b1997861fab66e213938d5): native test starts an album using actual OSD, checks cursor choices, continuous playback, cue progression, and return; improve OSD observer to retain same-row labels and report panel/menu/still state on timeout. CI pending.
+
 ### 2026-11-30 — visible synchronized lyrics and view hint
 
 - [396c2fa](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/396c2fa764a9c6b5f2aba75d810d3807eff0f538): after physical Full HD acceptance of all three modern layouts, distinguish timed/plain lyric results in the source label, render active timed rows in bold mint with a larger marker, dim surrounding timed rows, keep plain text readable and manually scrollable. Measure both font faces for stable wrapping. Add translated Info view-switch hint to the modern footer and a five-second separate OSD in cover-only view. [c0a2542](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/c0a254297edd5df0badb212ec2e76ca2c7387e75): adapt old online setup fixture to grouped menus, verify real timed-cue highlight changes and hint expiry in existing native regression. New CI pending.
