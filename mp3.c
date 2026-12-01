@@ -777,11 +777,18 @@ bool cMP3Control::OpenModern(void)
   bool fontFits=false;
   for(;;) {
     modernBody=cFont::CreateFont("DejaVu Sans:Book",bodySize);
-    modernTitle=cFont::CreateFont("DejaVu Sans:Bold",std::min(type.title,bodySize*3/2));
+    int titleSize=std::min(type.title,bodySize*7/4);
+    modernTitle=cFont::CreateFont("DejaVu Sans:Bold",titleSize);
     if(modernBody && modernTitle && modernBody->Width("M")>0 && modernTitle->Width("M")>0) {
       const int textGap=std::max(1,bodySize/8);
-      fh=std::max(modernBody->Height()+textGap,(modernTitle->Height()+1)/2+textGap);
-      if(infoWidth>2*modernMargin && fh<=maxLine) {fontFits=true;break;}
+      fh=modernBody->Height()+textGap;
+      // Two title lines must end before the reserved album/lyrics area.
+      while(modernTitle && 2*modernTitle->Height()>3*fh && titleSize>bodySize) {
+        delete modernTitle;
+        modernTitle=cFont::CreateFont("DejaVu Sans:Bold",--titleSize);
+      }
+      if(modernTitle && modernTitle->Width("M")>0 && 2*modernTitle->Height()<=3*fh &&
+         infoWidth>2*modernMargin && fh<=maxLine) {fontFits=true;break;}
     } else fh=0;
     delete modernBody;modernBody=nullptr;delete modernTitle;modernTitle=nullptr;
     if(bodySize<=8 || fh<=0 || maxLine<=0 || infoWidth<=2*modernMargin)break;
@@ -886,7 +893,7 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
           target->DrawEllipse(cx-r,cy-r,cx+r,cy+r,rim);
           target->DrawEllipse(cx-r+stroke,cy-r+stroke,cx+r-stroke,cy+r-stroke,0xE014262D);
         }
-        const int size=std::max(2,r*(i==PlayPause?6:5)/9);
+        const int size=std::max(2,r*(i==PlayPause?6:(i==SeekBack || i==SeekForward)?4:5)/9);
         const int thick=std::max(1,size/3);
         auto rect=[&](int a,int b,int c,int d){target->DrawRectangle(a,b,c,d,fg);};
         auto triangle=[&](int x,bool forward) {

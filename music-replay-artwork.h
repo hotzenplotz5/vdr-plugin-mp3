@@ -68,9 +68,17 @@ inline std::string CoverFilter(CoverMode mode,CoverPresentation presentation=Cov
     const std::string background=presentation==CoverPresentation::NowPlayingPlain?
       ",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill":
       ",boxblur=20:2,eq=contrast=0.65:brightness=-0.28:saturation=0.85";
+    // The soft drop shadow is also composited once per still in the worker.
+    // Even padding preserves the chroma sampling grid on MPEG-2 output.
+    const int shadowPad=2*std::max(2,l.coverSize/100);
+    const auto p=std::to_string(shadowPad),p2=std::to_string(2*shadowPad),half=std::to_string(shadowPad/2);
     return "split=2[ambient][album];[ambient]scale="+small+
       ":force_original_aspect_ratio=increase:force_divisible_by=2,crop="+small+background+",scale="+canvas+
-      ":flags=bicubic,setsar=1[bg];[album]"+scale+rounded+"[fg];[bg][fg]overlay="+x+":"+y;
+      ":flags=bicubic,setsar=1[bg];[album]"+scale+rounded+",split=2[fg][shade];"
+      "[shade]lut=y=16:u=128:v=128:a=val*0.55,pad=iw+"+p2+":ih+"+p2+":"+p+":"+p+
+      ":color=black@0,boxblur=luma_radius=0:chroma_radius=0:alpha_radius="+half+
+      ":alpha_power=2[shadow];[bg][shadow]overlay="+x+":"+y+"+"+half+
+      "[under];[under][fg]overlay="+x+":"+y;
   }
   if(mode==CoverMode::SD)
     return "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1";

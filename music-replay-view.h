@@ -34,7 +34,7 @@ inline int MoveReplayFocus(int focus,int dx,int dy,bool lyrics,bool stream) {
 struct ModernTypography {int body,title,gap,margin;};
 inline ModernTypography ModernType(int width,int height) {
   const int body=std::max(8,std::min(height/16,width/22));
-  return {body,body*3/2,std::max(1,body/8),std::max(8,width/25)};
+  return {body,body*7/4,std::max(1,body/8),std::max(8,width/25)};
 }
 // UTF-8 codepoint-safe truncation to fit a measured pixel width.
 template<class Measure> std::string FitReplayText(const std::string &value,int width,Measure measure) {
