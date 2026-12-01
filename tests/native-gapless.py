@@ -888,7 +888,7 @@ with log_path.open("w") as log:
             observed_key("Ok","All tracks","Synthetic 000000","recovered_page")
             print("NATIVE_OSD_100K=PASS",flush=True)
         elif args.mode=="services":
-            assert int(ok("PLUG mp3testoutput MP3CAP")) & 511 == 511
+            assert int(ok("PLUG mp3testoutput MP3CAP")) & 1023 == 1023
             for check in range(1,9):
                 assert ok(f"PLUG mp3testoutput MP3SERVICECHECK {check}")=="PASS",check
             print("native service ABI validation and wrong-thread rejection passed",flush=True)
@@ -941,6 +941,10 @@ with log_path.open("w") as log:
             assert first>0 and second>0 and first!=second and not values[2]&16
             assert query(2)[0][-1]==1
             assert query(3)[0][-1]==1
+            values,rows=async_request("MP3QUERYARTIST 3 128 0 0 0 CI","MP3QUERYRESULT",1)
+            assert rows[0].split(",",3)[2:]==["2","Continuous"],rows
+            async_request("MP3QUERYARTIST 3 128 0 0 0 No such artist","MP3QUERYRESULT",0)
+            print("native artist-filtered albums and complete album track count passed",flush=True)
             assert query(4)[0][-1]==0
             missing,_=async_request(f"MP3ART {first}","MP3ARTRESULT")
             assert missing[2:]==[0,0,0],missing

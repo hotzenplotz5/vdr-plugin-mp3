@@ -475,7 +475,7 @@ public:
           valid=Invoke("MP3-CatalogQuery-v1",q) && q.status==MP3_CATALOG_INVALID && !q.requestId;
           break;
         case 4:
-          q.kind=MP3_CATALOG_ALBUMS; q.artist[0]='x';
+          q.kind=MP3_CATALOG_ARTISTS; q.artist[0]='x';
           valid=Invoke("MP3-CatalogQuery-v1",q) && q.status==MP3_CATALOG_INVALID;
           break;
         case 5: {
@@ -546,13 +546,16 @@ public:
         (unsigned long long)batch.query.requestId,(unsigned long long)batch.play.requestId,
         (unsigned long long)batch.edit.requestId,(unsigned long long)batch.art.requestId);
     }
-    if(!strcasecmp(command,"MP3QUERY")) {
+    if(!strcasecmp(command,"MP3QUERY") || !strcasecmp(command,"MP3QUERYARTIST")) {
       MP3CatalogQueryV1 q{}; q.size=sizeof(q);
       std::istringstream in(option?option:"");
       std::string search;
       if(!(in>>q.kind>>q.limit>>q.offset>>q.flags>>q.playlistId)) { code=501; return "Bad query"; }
       std::getline(in>>std::ws,search);
-      strn0cpy(q.search,search.c_str(),sizeof(q.search));
+      if(!strcasecmp(command,"MP3QUERYARTIST"))
+        strn0cpy(q.artist,search.c_str(),sizeof(q.artist));
+      else
+        strn0cpy(q.search,search.c_str(),sizeof(q.search));
       { std::lock_guard<std::mutex> guard(eventMutex); queryResult.clear(); }
       if(!Invoke("MP3-CatalogQuery-v1",q)) { code=550; return "Unavailable"; }
       return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
