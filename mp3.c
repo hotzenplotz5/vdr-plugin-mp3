@@ -1450,6 +1450,9 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
 #ifdef HAVE_MUSIC_LIBRARY
   if(coverHint && (coverHintTime.TimedOut() || !player->ModernArtwork()))
     HideCoverHint();
+  // Remember whether the controls were hidden when this key arrived.
+  // Automatic OSD reopening below must not turn a reveal key into an action.
+  const bool coverWasHidden=replayView==2 && !coverHint && !visible;
   if(modern && !player->ModernArtwork()) Hide();
   if(!shown && player->ModernArtwork() && !visible && !Skins.IsOpen() && !cOsd::IsOpen()) {
     if(replayView!=2) ShowTimed();
@@ -1464,23 +1467,30 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
 #ifdef HAVE_MUSIC_LIBRARY
   DrawCoverControls();
   if(player->ModernArtwork() && !selecting && !jumpactive && !bigwin) {
-    const int key=static_cast<int>(Key)&~k_Repeat;
+    const int raw=static_cast<int>(Key);
+    const int key=raw&~(k_Repeat|k_Release);
     const bool arrow=key==kLeft || key==kRight || key==kUp || key==kDown;
     if(arrow || key==kOk) {
-      if(replayView==2 && !coverHint && !visible) {
-        ShowCoverHint();
-        if(coverHint)return osContinue; // reveal first, never accidentally stop
+      // Modern replay owns these keys even while its OSD is being rebuilt.
+      // Releases and repeated OK must never execute a transport action.
+      if((raw&k_Release) || (key==kOk && (raw&k_Repeat)))return osContinue;
+      if(replayView==2 && coverWasHidden) {
+        if(!coverHint)ShowCoverHint();
+        if(coverHint)return osContinue;
       }
       if(modern || coverHint) {
         if(arrow) {
           controlFocus=mp3library::MoveReplayFocus(controlFocus,key==kLeft?-1:key==kRight?1:0,
             key==kUp?-1:key==kDown?1:0,MP3Setup.LyricsEnabled!=0,player->IsStream());
           controlsDirty=true;
-        } else if(Key==kOk)ActivateControl(controlFocus);
+        } else ActivateControl(controlFocus);
         if(coverHint){coverHintTime.Set(8000);DrawCoverControls();}
         else if(modern && visible)ShowProgress();
-        return osContinue;
+      } else if(key==kOk) {
+        // Only unsupported graphical output uses the native action menu.
+        if(RequestReplayMenu(ReplayMenuRequest::Actions))Hide();
       }
+      return osContinue;
     }
   }
 #endif
