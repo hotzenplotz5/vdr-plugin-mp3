@@ -49,6 +49,14 @@ static int replayOsdDepth=0;
 static bool replayOsdTransparent=false;
 static std::vector<std::uint32_t> replayPixels;
 static std::vector<unsigned char> replayStill;
+static int replayWidth=1920,replayHeight=1080;
+static int panelLeft=0,panelTop=0,panelWidth=0,panelHeight=0,progressTop=-1;
+static void ReplayTestSize(int &w,int &h) {
+  const char *size=getenv("MP3_TEST_REPLAY_SIZE");
+  if(size && !strcmp(size,"sd")) {w=720;h=576;}
+  else if(size && !strcmp(size,"hd")) {w=1280;h=720;}
+  else {w=1920;h=1080;}
+}
 class cTestReplayOsd : public cOsd {
   bool panel=false,hint=false;
 public:
@@ -60,11 +68,17 @@ public:
   }
   eOsdError SetAreas(const tArea *areas,int n) override {
     const auto result=cOsd::SetAreas(areas,n);
-    if(result==oeOk && n==1 && areas[0].bpp==32 && Top()>=120 && Top()<300 && areas[0].Width()>=1200 && areas[0].Height()>=500) {
+    int w=0,h=0;ReplayTestSize(w,h);
+    // The full-width replay panel starts below the top safe-area edge,
+    // unlike a full-screen menu, and is taller than the cover-only overlay.
+    if(result==oeOk && n==1 && areas[0].bpp==32 && Top()>=h/10 && Top()<h/3 &&
+       areas[0].Width()>=w*3/5 && areas[0].Height()>=h/2) {
       panel=true;
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       replayOsdDepth=areas[0].bpp;replayOsdTransparent=false;replayOsdText.clear();replayActiveText.clear();
-      replayPixels.assign(1920*1080,0);
+      replayWidth=w;replayHeight=h;
+      panelLeft=Left();panelTop=Top();panelWidth=areas[0].Width();panelHeight=areas[0].Height();progressTop=-1;
+      replayPixels.assign(static_cast<std::size_t>(w)*h,0);
     }
     return result;
   }
@@ -73,6 +87,8 @@ public:
     if(panel) {
       std::lock_guard<std::mutex> guard(replayOsdMutex);
       if(x1==0 && x2>=Width()-1 && y1==0 && y2>=Height()-1)replayOsdTransparent=color==clrTransparent;
+      if(color==0xFF656B70 && x2-x1>=Width()*3/4 && y2-y1<=Height()/20)
+        progressTop=Top()+y1;
       for(auto *rows:{&replayOsdText,&replayActiveText})for(auto i=rows->begin();i!=rows->end();) {
         if(i->first.first>=y1 && i->first.first<=y2 && i->first.second>=x1 && i->first.second<=x2)i=rows->erase(i);else ++i;
       }
@@ -86,7 +102,7 @@ public:
       if(panel) {
         replayOsdText[{y,x}]=s;
         if(fg==0xFF75E6BD)replayActiveText[{y,x}]=s;
-      } else if(Top()>750 && Height()<=200 && Width()>=1200 && fg==0xFF15232D) {
+      } else if(Top()>replayHeight*2/3 && Height()<=replayHeight/5 && Width()>=replayWidth*3/5 && fg==0xFF15232D) {
         hint=true;replayHintVisible=true;
       }
       if((panel||hint) && fg==0xFF15232D)replayFocus=s;
@@ -103,9 +119,9 @@ public:
           const int x=Left()+v.Left(),y=Top()+v.Top();
           std::lock_guard<std::mutex> guard(replayOsdMutex);
           if(memory && x>=0 && y>=0 && v.Width()>0 && v.Height()>0 &&
-             x+v.Width()<=1920 && y+v.Height()<=1080 && replayPixels.size()==1920*1080)
+             x+v.Width()<=replayWidth && y+v.Height()<=replayHeight && replayPixels.size()==static_cast<std::size_t>(replayWidth)*replayHeight)
             for(int row=0;row<v.Height();++row)
-              std::memcpy(replayPixels.data()+(y+row)*1920+x,
+              std::memcpy(replayPixels.data()+(y+row)*replayWidth+x,
                 memory->Data()+row*v.Width()*sizeof(std::uint32_t),v.Width()*sizeof(std::uint32_t));
         }
         DestroyPixmap(pix);
@@ -123,7 +139,7 @@ class cTestAudioDevice : public cDevice {
 public:
   bool HasDecoder(void) const override { return true; }
   void GetOsdSize(int &w,int &h,double &aspect) override {
-    if(getenv("MP3_TEST_REPLAY_OSD")){w=1920;h=1080;aspect=1.0;}
+    if(getenv("MP3_TEST_REPLAY_OSD")){ReplayTestSize(w,h);aspect=1.0;}
     else cDevice::GetOsdSize(w,h,aspect);
   }
   bool SetPlayMode(ePlayMode) override { return true; }
@@ -534,10 +550,16 @@ public:
       }
       return cString::sprintf("%d %d %d|%s",eventThreadOk,sequenceOk,reentrantOk,result.c_str());
     }
+    if(!strcasecmp(command,"REPLAYGEOMETRY")) {
+      std::lock_guard<std::mutex> guard(replayOsdMutex);
+      if(replayOsdDepth!=32){code=550;return "No replay panel";}
+      return cString::sprintf("%d %d %d %d %d %d %d",replayWidth,replayHeight,
+          panelLeft,panelTop,panelWidth,panelHeight,progressTop);
+    }
     if(!strcasecmp(command,"REPLAYDUMP")) {
       const char *dir=getenv("MP3_TEST_REPLAY_DUMP");
       std::lock_guard<std::mutex> guard(replayOsdMutex);
-      if(!dir || replayOsdDepth!=32 || replayPixels.size()!=1920*1080 || replayStill.empty()) {
+      if(!dir || replayOsdDepth!=32 || replayPixels.size()!=static_cast<std::size_t>(replayWidth)*replayHeight || replayStill.empty()) {
         code=550;return "No rendered replay frame";
       }
       const std::string base=dir;
