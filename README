@@ -764,14 +764,17 @@ MP3-13 experimental native Now Playing:
   Use Images background (BackgrMode=2), then start a new catalog playback
   session. The cover worker prepares a left-aligned still image and the
   native replay OSD draws right-hand metadata and full-width progress and
-  controls over the dimmed ambient video. The Full HD artwork is 600 pixels
-  square; HD and SD reserve a proportional lower control area. A transparent
-  32-bit TrueColor OSD is required for this full-width layout; otherwise
-  the classic replay display and native action-menu fallback are available.
-  Regular sans-serif
-  faces scale with the available safe area, title wraps to two lines,
-  other labels use measured ellipses, and active timed lyrics have a mint
-  marker and bold mint text. Classic rendering and centered cover unchanged.
+  controls over the dimmed ambient video. MP3-13.11 uses a 550-pixel Full HD
+  cover (366 HD, 248 SD), with rounded corners, a soft shadow and a more
+  colorful dark ambient background. The worker preserves artwork aspect
+  ratio and does the compositing, never the OSD or audio hot path.
+  A transparent 32-bit TrueColor OSD is required for the full-width layout;
+  otherwise the classic replay display and native action-menu fallback
+  are available. DejaVu Sans regular/bold faces are requested through VDR's
+  existing font resolver (locally available fonts provide fallback).
+  The bold title wraps to two measured lines, other labels use measured
+  ellipses, and active timed lyrics have a mint marker and bold mint text.
+  Classic rendering and centered cover image geometry remain unchanged.
   The maintainer's physical Full HD vaapivideo screenshots confirmed all
   three views and the transparent album background. Timed lyrics now use
   a bold mint active row and dimmed context, with a synchronized label;
@@ -782,8 +785,13 @@ MP3-13 experimental native Now Playing:
   control grid: previous, rewind, play/pause, stop, forward, next; player,
   lyrics, cover, music library, repeat and shuffle. Move focus with the
   four cursor keys (left/right wrap within the row) and activate with OK.
-  The focused button is light, with dark text; active modes have a separate
-  mint indicator. Repeat/Release flags cannot trigger additional OK actions.
+  MP3-13.11 draws free-standing transport icons, a circular primary
+  play/pause button, a cyan focus ring, rounded secondary pills with
+  pictograms when space permits, and distinct mint active-mode styling.
+  Transport captions are retained for remote-control discoverability.
+  Progress has a circular position marker and explicit clearance from
+  artwork. Indexed cover hints retain the high-contrast fallback.
+  Repeat/Release flags cannot trigger additional OK actions.
   Disabled lyrics/stream actions are skipped. The previous-track action
   follows the existing restart/previous behavior. In pure cover mode the
   controls disappear after eight idle seconds; any cursor key or OK
@@ -814,8 +822,10 @@ MP3-13 experimental native Now Playing:
   playback retains OK toggling the information OSD. Disable Modern Now
   Playing and start a new session to restore
   the centered cover layout. Classic/non-catalog playback is unchanged.
-  The redesigned full-width layout and key dispatch remain experimental
-  until new CI and physical acceptance pass. Three-way view
+  MP3-13.10 passed all 15 native CI jobs at b84f8a7 and the maintainer
+  confirmed working navigation on VDR 2.8.3/vaapivideo after local package
+  installation. MP3-13.11 is a visual-only redesign; new CI and physical
+  visual acceptance remain pending. Three-way view
   switching is implemented below. Genre, disc and track are copied from
   the catalog; audio info uses the recognized file extension and decoder
   sample rate, bitrate and channels when available. ReplayAudioInfo and
