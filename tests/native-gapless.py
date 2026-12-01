@@ -79,10 +79,10 @@ if args.mode=="modern-info":
     subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
                     "-f","lavfi","-i","color=c=red:s=96x96","-frames:v","1",
                     "-threads","1",str(audio/"cover.png")],check=True)
-    for number in (1,2):
-        (audio/f"part{number}.lrc").write_text(
-            "[00:00.00]First fixture\n[00:02.00]Second fixture\n"
-            "[00:04.00]Third fixture\n[00:06.00]Fourth fixture\n[00:08.00]Fifth fixture\n")
+    (audio/"part1.lrc").write_text(
+        "[00:00.00]First fixture\n[00:02.00]Second fixture\n"
+        "[00:04.00]Third fixture\n[00:06.00]Fourth fixture\n[00:08.00]Fifth fixture\n")
+    (audio/"part2.txt").write_text("".join(f"Plain fixture line {n:02d}\n" for n in range(1,31)))
 pcm=b"".join(parts)
 output_counts=[(n*48000+r-1)//r for n,r in zip(counts,rates)]
 expected_bytes=sum(output_counts)*4
@@ -387,8 +387,29 @@ with log_path.open("w") as log:
             ok("HITK Ok",250)
             wait("graphical next track",lambda:fields()[2]!=track)
             wait("focus preserved across next",lambda:focus()=="Next")
-            move("Left","Forward")
-            move("Left","Stop")
+            def plain_track():
+                return ok("PLUG mp3testoutput MP3STATE").split("|",1)[1].endswith("part2.flac")
+            # Ensure the plain-lyrics fixture is the actual decoder track.
+            wait("next track decoder ready",lambda:fields()[0]==2 and fields()[1]>0)
+            if not plain_track():
+                ok("HITK Ok",250)
+            wait("plain fixture selected",plain_track)
+            move("Down","Shuffle")
+            move("Left","Repeat")
+            move("Left","Music")
+            move("Left","Cover")
+            move("Left","Lyrics")
+            ok("HITK Ok",250)
+            expect_panel("plain lyrics",lambda p:"Unsynchronized" in p and "Plain fixture line 01" in p)
+            move("Up","Rewind")
+            ok("HITK Up",250)
+            wait("lyrics scroll focus",lambda:"Unsynchronized" in focus())
+            ok("HITK Down",250)
+            expect_panel("manual scroll with cursor",lambda p:"Plain fixture line 02" in p and "Plain fixture line 01" not in p)
+            ok("HITK Ok",250)
+            wait("return focus to transport",lambda:focus()=="Rewind")
+            move("Right","Pause")
+            move("Right","Stop")
             ok("HITK Ok",250)
             wait("graphical stopped",lambda:command("PLUG mp3 CURR")[0]==550)
             print("native graphical cursor controls all twelve actions, stable focus, timed lyrics and library return PASS",flush=True)
