@@ -763,21 +763,27 @@ MP3-13 experimental native Now Playing:
   and choose Ambient Now Playing background (AmbientReplay=1 by default).
   Use Images background (BackgrMode=2), then start a new catalog playback
   session. The cover worker prepares a left-aligned still image and the
-  native replay OSD draws right-hand metadata and progress over the dimmed
-  ambient video. Prefer a transparent 32-bit TrueColor OSD; if unavailable,
-  try 8-bit/4-bit with an opaque black background. Regular sans-serif
+  native replay OSD draws right-hand metadata and full-width progress and
+  controls over the dimmed ambient video. The Full HD artwork is 600 pixels
+  square; HD and SD reserve a proportional lower control area. A transparent
+  32-bit TrueColor OSD is required for this full-width layout; otherwise
+  the classic replay display and native action-menu fallback are available.
+  Regular sans-serif
   faces scale with the available safe area, title wraps to two lines,
   other labels use measured ellipses, and active timed lyrics have a mint
   marker and bold mint text. Classic rendering and centered cover unchanged.
   The maintainer's physical Full HD vaapivideo screenshots confirmed all
   three views and the transparent album background. Timed lyrics now use
   a bold mint active row and dimmed context, with a synchronized label;
-  plain lyrics show an unsynchronized label and do not auto-scroll.
+  plain lyrics show an unsynchronized label and do not auto-scroll. In the
+  plain-lyrics view, Up from the transport row focuses the lyric header;
+  Up/Down scroll, and OK/Left/Right returns to the saved transport button.
   The modern player and lyrics views have an integrated two-row graphical
   control grid: previous, rewind, play/pause, stop, forward, next; player,
   lyrics, cover, music library, repeat and shuffle. Move focus with the
   four cursor keys (left/right wrap within the row) and activate with OK.
-  The selected button is mint; active modes are distinguished separately.
+  The focused button is light, with dark text; active modes have a separate
+  mint indicator. Repeat/Release flags cannot trigger additional OK actions.
   Disabled lyrics/stream actions are skipped. The previous-track action
   follows the existing restart/previous behavior. In pure cover mode the
   controls disappear after eight idle seconds; any cursor key or OK
@@ -804,11 +810,12 @@ MP3-13 experimental native Now Playing:
   already saved on other pages remain unchanged; no setup.conf migration.
   Cover-cache maintenance is an immediate confirmed action, not a draft.
 
-  Existing remote playback and seek keys remain assigned; OK toggles the
-  information OSD. If the panel area is unavailable, the old replay OSD
-  is used. Disable Modern Now Playing and start a new session to restore
+  Existing dedicated remote playback and seek keys remain assigned. Classic
+  playback retains OK toggling the information OSD. Disable Modern Now
+  Playing and start a new session to restore
   the centered cover layout. Classic/non-catalog playback is unchanged.
-  This is experimental and not yet hardware-validated. Three-way view
+  The redesigned full-width layout and key dispatch remain experimental
+  until new CI and physical acceptance pass. Three-way view
   switching is implemented below. Genre, disc and track are copied from
   the catalog; audio info uses the recognized file extension and decoder
   sample rate, bitrate and channels when available. ReplayAudioInfo and
