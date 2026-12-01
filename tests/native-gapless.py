@@ -119,7 +119,7 @@ if args.cached_online_cover:
         with sqlite3.connect(cover_cache) as db:
             db.execute("INSERT INTO caa_front500_v1 VALUES(?,?,?,?)",
                        (ALTERNATIVE,alternate_cover.read_bytes(),int(time.time())+86400,int(time.time())))
-stall_env={"MP3_TEST_REPLAY_OSD":"1"} if args.mode=="modern-info" else {}
+stall_env={"MP3_TEST_REPLAY_OSD":"1","MP3_TEST_REPLAY_DUMP":str(work.resolve())} if args.mode=="modern-info" else {}
 if args.io_stall_shim:
     arm, fifo, entered=(work.resolve()/name for name in ("io-arm","io-fifo","io-entered"))
     os.mkfifo(fifo,0o600)
@@ -294,6 +294,17 @@ with log_path.open("w") as log:
                 wait("focus "+label,lambda:focus()==label)
             expect_panel("truecolor transparent Now Playing",lambda p:p.startswith("32 1|") and "Part " in p and "Continuous" in p and "Music" in p and "Stop" in p)
             wait("initial transport focus",lambda:focus()=="Pause")
+            # Compose the actual VDR pixmap pixels and device-bound MPEG
+            # still, not a separately drawn mockup.
+            assert ok("PLUG mp3testoutput REPLAYDUMP")=="Rendered replay frame"
+            assert (work/"osd.bgra").stat().st_size==1920*1080*4
+            subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-y",
+                "-i",str(work/"still.m2v"),"-f","rawvideo","-pixel_format","bgra",
+                "-video_size","1920x1080","-i",str(work/"osd.bgra"),
+                "-filter_complex_threads","1","-filter_complex","[0:v][1:v]overlay=format=rgb",
+                "-frames:v","1","-threads","1",str(work/"now-playing.png")],check=True)
+            assert (work/"now-playing.png").read_bytes()[:8]==b"\x89PNG\r\n\x1a\n"
+            print("native actual Now Playing framebuffer PNG exported",flush=True)
             ok("HITK Ok",250)
             wait("graphical pause",lambda:fields()[0]==3 and focus()=="Play")
             paused=capture()[0]
