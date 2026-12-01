@@ -753,30 +753,46 @@ bool cMP3Control::OpenModern(void)
   // Budget both rows and the progress strip below the actual still image,
   // even when VDR's safe area is narrower than the video canvas.
   const int lowerSpace=bottom-coverBottom;
-  if(lowerSpace<84)return false;
+  if(lowerSpace<84) {
+    d(printf("mp3-modern: insufficient lower space canvas=%dx%d bottom=%d coverBottom=%d\n",width,height,bottom,coverBottom));
+    return false;
+  }
   controlRow=std::max(24,std::min(height/12,lowerSpace*3/10));
   bw=(right-left)&~7; bh=bottom-2*controlRow-y;
   modernInfoLeft=std::max(0,width*g.infoLeft/g.width-left);
   const int infoWidth=bw-modernInfoLeft;
-  if(infoWidth<160 || bh<120)return false;
+  if(infoWidth<160 || bh<120) {
+    d(printf("mp3-modern: insufficient content canvas=%dx%d infoWidth=%d height=%d\n",width,height,infoWidth,bh));
+    return false;
+  }
   // Fontconfig resolves the regular sans face locally. Keep VDR's classic
   // font unchanged; size the modern faces to this actual safe area.
   const auto type=mp3library::ModernType(infoWidth,bh);
-  const int bodySize=std::max(8,std::min(type.body,(lowerSpace-2*controlRow)/3));
-  modernBody=cFont::CreateFont("Sans Serif:Regular",bodySize);
-  modernTitle=cFont::CreateFont("Sans Serif:Regular",std::min(type.title,bodySize*3/2));
-  if(!modernBody || !modernTitle || modernBody->Width("M")<=0 || modernTitle->Width("M")<=0) {
+  // Font size is not the measured FreeType line height. Ascenders,
+  // descenders and rounding can exceed the nominal size. Fit the actual
+  // line metrics to the available geometry before falling back.
+  int bodySize=std::max(8,std::min(type.body,(lowerSpace-2*controlRow)/3));
+  modernMargin=type.margin;
+  const int maxLine=std::min(bh/11,(y+bh-coverBottom)*3/7);
+  bool fontFits=false;
+  for(;;) {
+    modernBody=cFont::CreateFont("Sans Serif:Regular",bodySize);
+    modernTitle=cFont::CreateFont("Sans Serif:Regular",std::min(type.title,bodySize*3/2));
+    if(modernBody && modernTitle && modernBody->Width("M")>0 && modernTitle->Width("M")>0) {
+      const int textGap=std::max(1,bodySize/8);
+      fh=std::max(modernBody->Height()+textGap,(modernTitle->Height()+1)/2+textGap);
+      if(infoWidth>2*modernMargin && fh<=maxLine) {fontFits=true;break;}
+    } else fh=0;
     delete modernBody;modernBody=nullptr;delete modernTitle;modernTitle=nullptr;
+    if(bodySize<=8 || fh<=0 || maxLine<=0 || infoWidth<=2*modernMargin)break;
+    bodySize=std::max(8,std::min(bodySize-1,bodySize*maxLine/fh));
+  }
+  if(!fontFits) {
+    d(printf("mp3-modern: font fit rejected canvas=%dx%d safe=%d,%d %dx%d coverBottom=%d row=%d body=%d line=%d max=%d\n",
+      width,height,left,y,bw,bh,coverBottom,controlRow,bodySize,fh,maxLine));
     return false;
   }
   fw=std::max(1,modernBody->Width(' ')*2);
-  const int textGap=std::max(1,bodySize/8);
-  fh=std::max(modernBody->Height()+textGap,(modernTitle->Height()+1)/2+textGap);
-  modernMargin=type.margin;
-  if(infoWidth<=2*modernMargin || bh<11*fh || y+bh-2*fh-fh/3<coverBottom) {
-    delete modernBody;modernBody=nullptr;delete modernTitle;modernTitle=nullptr;
-    return false;
-  }
   bwc=bw/fw+1; rows=0;
   osd=cOsdProvider::NewOsd(left,y);
   bool accepted=false;
@@ -787,6 +803,7 @@ bool cMP3Control::OpenModern(void)
     }
   }
   if(!accepted || !osd->IsTrueColor()) {
+    d(printf("mp3-modern: truecolor area rejected %d,%d %dx%d\n",left,y,bw,bh+2*controlRow));
     delete osd;osd=nullptr;delete modernTitle;modernTitle=nullptr;
     delete modernBody;modernBody=nullptr;return false;
   }
@@ -800,6 +817,8 @@ bool cMP3Control::OpenModern(void)
   }
   controlFont=cFont::CreateFont("Sans Serif:Regular",std::max(10,std::min(controlRow/3,bw/45)));
   controlsDirty=true;
+  d(printf("mp3-modern: opened canvas=%dx%d area=%d,%d %dx%d coverBottom=%d row=%d body=%d line=%d max=%d\n",
+    width,height,left,y,bw,bh+2*controlRow,coverBottom,controlRow,bodySize,fh,maxLine));
   osd->DrawRectangle(0,0,bw-1,bh+2*controlRow-1,modernBg);
   return true;
 }
