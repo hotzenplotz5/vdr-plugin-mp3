@@ -683,6 +683,10 @@ playlists asynchronously (1..128 rows per page, offset, MORE flag).
 With MP3_CAP_FILTERED_ALBUMS, ALBUMS accepts the artist field and returns
 complete album groups matching either a track artist or effective album
 artist, including the full release count. Older consumers remain compatible.
+With MP3_CAP_ALBUM_ARTWORK_ID, an ALBUMS request may set
+MP3_CATALOG_ALBUM_ARTWORK_ID. The marked result row's id is then the
+native cover candidate's track ID for MP3-CatalogArtwork-v1 (not an album
+ID); otherwise it remains zero. The exact album tuple remains authoritative.
 MP3-CatalogPlay-v1 resolves a track ID, exact album identity or playlist ID
 on its own query worker; explicitly select replacement or enqueue.
 MP3-CatalogEdit-v1 edits favorites and ordered playlists via the same

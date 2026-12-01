@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-01: optionally return the existing native album cover candidate's track ID through the catalog ABI (MP3_CAP_ALBUM_ARTWORK_ID); reuse the exact indexed source/path lookup and existing artwork service. Legacy rows and structure sizes remain unchanged. CI pending.
+
 - 2026-12-01: expose native artist-filtered album grouping to external catalog clients via MP3_CAP_FILTERED_ALBUMS, preserving full release counts and v1 struct sizes; extend the existing query regression to cover ServiceCatalog. CI verification pending.
 
 ### 2026-12-01 — Album browser track count

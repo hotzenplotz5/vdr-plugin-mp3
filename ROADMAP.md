@@ -572,3 +572,14 @@ changing any v1 structure layout or duplicating the catalog. External adapter
 regression covers artist, album artist, no match and rejection on unrelated
 group kinds. CI/runtime verification pending. Further service work must preserve
 native standalone operation; see the Suite Music roadmap.
+
+### Native album cover identity for external consumers (2026-12-01)
+
+Reuse the native album group artwork candidate and indexed TrackIdForPath
+within its active SQLite read snapshot. Optional MP3_CAP_ALBUM_ARTWORK_ID
+and MP3_CATALOG_ALBUM_ARTWORK_ID project that track ID only on opt-in album
+queries. Legacy row IDs and layout remain unchanged. No extra database,
+scanner or artwork service; the ID is consumed by existing MP3-CatalogArtwork-v1.
+Focused query and native service regression cover full release count, exact
+candidate despite artist filtering, unflagged legacy behavior and invalid
+flag rejection. CI pending.

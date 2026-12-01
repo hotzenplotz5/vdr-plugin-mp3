@@ -13,6 +13,7 @@ class ServiceCatalog {
   QueryWorker reader;
   std::uint64_t active=0;
   unsigned kind=0,limit=0;
+  bool albumArtworkIds=false;
   template<std::size_t N> static bool Terminated(const char (&value)[N]) {
     return std::memchr(value,0,N)!=nullptr;
   }
@@ -30,8 +31,11 @@ public:
     in.status=MP3_CATALOG_INVALID;
     if(db.empty()) { in.status=MP3_CATALOG_DISABLED; return; }
     if(active) { in.status=MP3_CATALOG_BUSY; return; }
+    const uint32_t allowedFlags=in.kind==MP3_CATALOG_TRACKS
+      ? MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_FAVORITES_ONLY
+      : in.kind==MP3_CATALOG_ALBUMS ? MP3_CATALOG_ALBUM_ARTWORK_ID : 0;
     if(in.limit<1 || in.limit>128 || in.offset>INT_MAX-128 || in.playlistId<0 ||
-       (in.flags&~(MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_FAVORITES_ONLY)) ||
+       (in.flags&~allowedFlags) ||
        !Terminated(in.source) || !Terminated(in.artist) || !Terminated(in.album) ||
        !Terminated(in.albumArtist) || !Terminated(in.genre) || !Terminated(in.search)) return;
     Query q;
@@ -46,17 +50,19 @@ public:
     // Album groups also support the native artist filter. Other group
     // queries support source only; reject ignored filters.
     if(in.kind!=MP3_CATALOG_TRACKS && ((in.artist[0] && in.kind!=MP3_CATALOG_ALBUMS) || in.album[0] || in.albumArtist[0] ||
-       in.genre[0] || in.search[0] || in.flags || in.playlistId)) return;
+       in.genre[0] || in.search[0] || in.playlistId)) return;
     if(in.kind==MP3_CATALOG_PLAYLISTS && in.source[0]) return;
     if(in.albumArtist[0] && !(in.flags&MP3_CATALOG_EXACT_ALBUM_ARTIST)) return;
     q.source=in.source; q.artist=in.artist; q.album=in.album; q.albumArtist=in.albumArtist;
     q.genre=in.genre; q.search=in.search; q.playlistId=in.playlistId;
     q.exactAlbumArtist=(in.flags&MP3_CATALOG_EXACT_ALBUM_ARTIST)!=0;
     q.favoritesOnly=(in.flags&MP3_CATALOG_FAVORITES_ONLY)!=0;
+    q.albumArtworkIds=(in.flags&MP3_CATALOG_ALBUM_ARTWORK_ID)!=0;
     q.limit=static_cast<int>(in.limit+1); q.offset=static_cast<int>(in.offset);
     active=reader.Submit(db,q);
     if(!active) { in.status=MP3_CATALOG_FAILED; return; }
-    kind=in.kind; limit=in.limit; in.requestId=active; in.status=MP3_CATALOG_ACCEPTED;
+    kind=in.kind; limit=in.limit; albumArtworkIds=q.albumArtworkIds;
+    in.requestId=active; in.status=MP3_CATALOG_ACCEPTED;
   }
   bool HasCompletion() const { return reader.HasCompletion(); }
   bool Take(MP3CatalogResultV1 &out,std::vector<MP3CatalogRowV1> &rows) {
@@ -84,6 +90,7 @@ public:
         Copy(row.genre,t.genre,row.flags);
       } else {
         const auto &g=result.groups[i]; row.id=g.id; row.count=g.count;
+        if(kind==MP3_CATALOG_ALBUMS && albumArtworkIds) row.flags|=MP3_CATALOG_ALBUM_ARTWORK_ID;
         Copy(row.title,g.name,row.flags); Copy(row.source,g.source,row.flags);
         Copy(row.albumArtist,g.artist,row.flags); Copy(row.path,g.artworkTrack,row.flags);
       }

@@ -436,7 +436,7 @@ public:
   // Albums are grouped by source and effective album artist to avoid
   // merging unrelated albums with the same name. Compilation tags win.
   bool Groups(GroupKind kind, const std::string &source, int limit, int offset,
-              std::vector<Group> &out,const std::string &artist="") {
+              std::vector<Group> &out,const std::string &artist="",bool albumArtworkIds=false) {
     error.clear(); out.clear();
     if(!db) return Fail("catalog not open");
     if(limit<1 || limit>512 || offset<0) return Fail("invalid page");
@@ -479,11 +479,17 @@ public:
       if(kind==GroupKind::Album) {
         const auto *path=sqlite3_column_text(s,4);
         if(path) g.artworkTrack=reinterpret_cast<const char *>(path);
+        // Opt-in service projection only. The active group SELECT holds the
+        // same SQLite read snapshot for the indexed source/path lookup.
+        if(albumArtworkIds && (!TrackIdForPath(g.source,g.artworkTrack,g.id) || g.id<=0)) {
+          if(error.empty()) Fail("album artwork candidate unavailable");
+          ok=false; break;
+        }
       }
       out.push_back(g);
     }
     ok=ok && rc==SQLITE_DONE;
-    if(!ok) { Fail(sqlite3_errmsg(db)); out.clear(); }
+    if(!ok) { if(error.empty()) Fail(sqlite3_errmsg(db)); out.clear(); }
     sqlite3_finalize(s);
     return ok;
   }

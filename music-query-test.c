@@ -58,11 +58,30 @@ int main()
       if(std::strcmp(artist,"not found")==0) assert(rows.empty());
       else {
         assert(rows.size()==1 && rows[0].count==2);
+        assert(rows[0].id==0 && !(rows[0].flags&MP3_CATALOG_ALBUM_ARTWORK_ID));
         assert(std::strcmp(rows[0].title,"Sampler")==0);
         assert(std::strcmp(rows[0].albumArtist,"Various Artists")==0);
         assert(std::strcmp(rows[0].path,"a.flac")==0);
       }
     }
+    // The full release's native representative remains a.flac even when
+    // filtering by Other (the artist on b.flac). No display/path roundtrip.
+    input.flags=MP3_CATALOG_ALBUM_ARTWORK_ID;
+    std::strcpy(input.artist,"Other");
+    service.Submit(path,input);
+    assert(input.status==MP3_CATALOG_ACCEPTED && input.requestId);
+    const auto deadline=std::chrono::steady_clock::now()+timeout;
+    while(!service.HasCompletion() && std::chrono::steady_clock::now()<deadline)
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    assert(service.Take(response,rows) && response.requestId==input.requestId);
+    assert(response.status==MP3_CATALOG_ACCEPTED && rows.size()==1);
+    assert(rows[0].count==2 && rows[0].id==1);
+    assert(rows[0].flags&MP3_CATALOG_ALBUM_ARTWORK_ID);
+    assert(response.flags&MP3_CATALOG_ALBUM_ARTWORK_ID);
+    input.kind=MP3_CATALOG_TRACKS;
+    service.Submit(path,input);
+    assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    input.flags=0;
     input.kind=MP3_CATALOG_ARTISTS;
     service.Submit(path,input);
     assert(input.status==MP3_CATALOG_INVALID && !input.requestId);

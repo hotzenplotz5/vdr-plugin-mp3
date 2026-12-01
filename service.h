@@ -44,7 +44,7 @@ enum MP3CapabilityV1 {
   MP3_CAP_PLAYBACK_STATE=1, MP3_CAP_PLAYBACK_CONTROL=2,
   MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
   MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256,
-  MP3_CAP_FILTERED_ALBUMS=512
+  MP3_CAP_FILTERED_ALBUMS=512, MP3_CAP_ALBUM_ARTWORK_ID=1024
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -98,6 +98,11 @@ struct MP3EventV1 {
 // Use exact source/album/albumArtist identities, not display truncations.
 // MP3_CAP_FILTERED_ALBUMS: ALBUMS queries may supply artist; matches either
 // track artist or effective album artist and returns complete release counts.
+// MP3_CAP_ALBUM_ARTWORK_ID: ALBUMS queries may opt in with
+// MP3_CATALOG_ALBUM_ARTWORK_ID. A matching row flag makes row.id the track
+// ID of the native album artwork candidate, not an album identity.
+// Without the opt-in flag album row.id remains zero; use the exact album tuple
+// for album playback, and the returned track ID for MP3-CatalogArtwork-v1.
 enum MP3CatalogKindV1 {
   MP3_CATALOG_TRACKS=1, MP3_CATALOG_ARTISTS=2, MP3_CATALOG_ALBUMS=3,
   MP3_CATALOG_GENRES=4, MP3_CATALOG_PLAYLISTS=5
@@ -109,7 +114,8 @@ enum MP3CatalogStatusV1 {
 enum MP3CatalogFlagsV1 {
   MP3_CATALOG_EXACT_ALBUM_ARTIST=1, MP3_CATALOG_FAVORITES_ONLY=2,
   MP3_CATALOG_SUPPORTS_FAVORITES=4, MP3_CATALOG_SUPPORTS_PLAYLISTS=8,
-  MP3_CATALOG_MORE=16, MP3_CATALOG_TRUNCATED=32
+  MP3_CATALOG_MORE=16, MP3_CATALOG_TRUNCATED=32,
+  MP3_CATALOG_ALBUM_ARTWORK_ID=64
 };
 struct MP3CatalogQueryV1 {
   uint32_t size, kind, flags, limit, offset;
