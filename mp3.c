@@ -773,11 +773,11 @@ bool cMP3Control::OpenModern(void)
   // line metrics to the available geometry before falling back.
   int bodySize=std::max(8,std::min(type.body,(lowerSpace-2*controlRow)/3));
   modernMargin=type.margin;
-  const int maxLine=std::min(bh/11,(y+bh-coverBottom)*3/7);
+  const int maxLine=std::min(bh/11,(y+bh-coverBottom-height/40)*3/7);
   bool fontFits=false;
   for(;;) {
-    modernBody=cFont::CreateFont("Sans Serif:Regular",bodySize);
-    modernTitle=cFont::CreateFont("Sans Serif:Regular",std::min(type.title,bodySize*3/2));
+    modernBody=cFont::CreateFont("DejaVu Sans:Book",bodySize);
+    modernTitle=cFont::CreateFont("DejaVu Sans:Bold",std::min(type.title,bodySize*3/2));
     if(modernBody && modernTitle && modernBody->Width("M")>0 && modernTitle->Width("M")>0) {
       const int textGap=std::max(1,bodySize/8);
       fh=std::max(modernBody->Height()+textGap,(modernTitle->Height()+1)/2+textGap);
@@ -811,11 +811,11 @@ bool cMP3Control::OpenModern(void)
   // back to the existing native replay and action menu instead of hiding
   // the cover behind a black rectangle.
   modernBg=osd->IsTrueColor()?clrTransparent:clrBlack;
-  modernActive=cFont::CreateFont("Sans Serif:Bold",bodySize);
+  modernActive=cFont::CreateFont("DejaVu Sans:Bold",bodySize);
   if(!modernActive || modernActive->Width("M")<=0 || modernActive->Height()>fh) {
     delete modernActive;modernActive=nullptr;
   }
-  controlFont=cFont::CreateFont("Sans Serif:Regular",std::max(10,std::min(controlRow/3,bw/45)));
+  controlFont=cFont::CreateFont("DejaVu Sans:Book",std::max(9,std::min(controlRow/4,bw/55)));
   controlsDirty=true;
   d(printf("mp3-modern: opened canvas=%dx%d area=%d,%d %dx%d coverBottom=%d row=%d body=%d line=%d max=%d\n",
     width,height,left,y,bw,bh+2*controlRow,coverBottom,controlRow,bodySize,fh,maxLine));
@@ -833,20 +833,24 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
   if(!ReplayButtonEnabled(controlFocus,MP3Setup.LyricsEnabled!=0,stream))
     controlFocus=mp3library::Stop;
   const tColor clear=target->IsTrueColor()?clrTransparent:clrBlack;
-  const tColor normal=target->IsTrueColor()?0x90212C36:clrBlack;
-  const tColor selected=0xC0304B49,accent=0xFF75E6BD;
+  const tColor accent=0xFF75E6BD,focusColor=0xFF80F5EF;
   const char *labels[ReplayButtonCount]={
-    tr("Previous track"),tr("Rewind"),play?tr("Pause"):tr("Play"),tr("Stop"),
-    tr("Forward"),tr("Next track"),tr("Player"),tr("Lyrics"),tr("Cover"),
+    tr("Previous"),tr("Rewind"),play?tr("Pause"):tr("Play"),tr("Stop"),
+    tr("Forward"),tr("Next"),tr("Player"),tr("Lyrics"),tr("Cover"),
     tr("Music"),tr("Repeat"),tr("Shuffle")
   };
-  // Compact labels fit six TV-sized cells; the transport glyphs below
-  // are drawn as primitives, independent of symbol font availability.
-  labels[Previous]=tr("Previous");
-  labels[Next]=tr("Next");
-  const int gap=std::max(4,width/145);
-  const int pad=std::max(1,gap/2);
+  const int gap=std::max(4,width/145),pad=std::max(1,gap/2);
   target->DrawRectangle(0,y,width-1,y+2*row-1,clear);
+  // All six columns retain their existing logical mapping and labels.
+  // Indexed cover hints retain a simple high-contrast fallback.
+  const bool trueColor=target->IsTrueColor();
+  auto pill=[&](int x1,int y1,int x2,int y2,tColor color) {
+    const int d=y2-y1;
+    if(d<2 || x2-x1<d) {target->DrawRectangle(x1,y1,x2,y2,color);return;}
+    target->DrawEllipse(x1,y1,x1+d,y2,color);
+    target->DrawEllipse(x2-d,y1,x2,y2,color);
+    target->DrawRectangle(x1+d/2,y1,x2-d/2,y2,color);
+  };
   for(int i=0;i<ReplayButtonCount;++i) {
     const int col=i%6,level=i/6;
     const int left=width*col/6+gap,right=width*(col+1)/6-gap-1;
@@ -856,45 +860,70 @@ void cMP3Control::DrawControls(cOsd *target,int width,int y,int row,const cFont 
     const bool focus=i==controlFocus && !lyricScrollFocus;
     const bool active=(i==ViewPlayer && replayView==0)||(i==ViewLyrics && replayView==1)||
       (i==ViewCover && replayView==2)||(i==Repeat && loop)||(i==Shuffle && shuffle);
-    const tColor fg=!enabled?0xFF777D82:focus?0xFF15232D:active?accent:clrWhite;
-    target->DrawRectangle(left,top,right,bottom,focus?0xFFE0EAF0:active?selected:normal);
-    if(active)target->DrawRectangle(left+pad,bottom-2,right-pad,bottom,accent);
+    const tColor fg=!enabled?0xFF858D96:focus?(trueColor?focusColor:0xFF15232D):active?accent:clrWhite;
     const int cellWidth=right-left+1,cellHeight=bottom-top+1;
     const int labelHeight=std::min(face->Height(),cellHeight);
-    const int iconHeight=cellHeight-labelHeight-2;
-    const bool transport=i<6 && iconHeight>=5;
-    if(transport) {
-      const int cy=top+iconHeight/2+1,cx=(left+right)/2;
-      const int size=std::max(2,std::min(iconHeight/2,cellWidth/9));
-      const int thick=std::max(1,size/3);
-      auto rect=[&](int a,int b,int c,int d){target->DrawRectangle(a,b,c,d,fg);};
-      auto triangle=[&](int x,bool forward) {
-        for(int n=0;n<2*size;++n) {
-          const int half=std::max(0,size-1-n/2);
-          const int px=forward?x+n:x-n;
-          rect(px,cy-half,px,cy+half);
-        }
-      };
-      if(i==PlayPause && play) {
-        rect(cx-size,cy-size,cx-size+thick,cy+size);
-        rect(cx+size-thick,cy-size,cx+size,cy+size);
-      } else if(i==mp3library::Stop)rect(cx-size,cy-size,cx+size,cy+size);
-      else if(i==PlayPause)triangle(cx-size,true);
-      else if(i==Previous || i==Next) {
-        const bool forward=i==Next;
-        triangle(forward?cx-size:cx+size,forward);
-        const int edge=forward?cx+size+1:cx-size-1;
-        rect(edge-thick/2,cy-size,edge+thick/2,cy+size);
-      } else {
-        const bool forward=i==SeekForward;
-        triangle(forward?cx-2*size:cx+2*size,forward);
-        triangle(cx,forward);
-      }
-    }
+    const int cx=(left+right)/2;
+    const int labelY=i<6?bottom-labelHeight+1:top;
     const auto fit=FitReplayText(labels[i],std::max(1,cellWidth-2*pad),
       [&](const std::string &text){return face->Width(text.c_str());});
-    target->DrawText(left+pad,transport?bottom-labelHeight+1:top,fit.c_str(),fg,clrTransparent,
-                     face,cellWidth-2*pad,transport?labelHeight:cellHeight,taCenter);
+    if(!trueColor) {
+      target->DrawRectangle(left,top,right,bottom,focus?0xFFE0EAF0:clrBlack);
+      if(active)target->DrawRectangle(left+pad,bottom-2,right-pad,bottom,accent);
+      target->DrawText(left+pad,top,fit.c_str(),fg,clrTransparent,face,cellWidth-2*pad,cellHeight,taCenter);
+      continue;
+    }
+    if(i<6) {
+      const int iconHeight=cellHeight-labelHeight-2;
+      if(iconHeight>=8) {
+        const int cy=top+iconHeight/2;
+        const int r=std::max(3,std::min(iconHeight/2-1,cellWidth/5));
+        const int stroke=std::max(1,row/35);
+        if(i==PlayPause || focus) {
+          const tColor rim=focus?focusColor:0xFF52676D;
+          if(focus && r>=8)
+            target->DrawEllipse(cx-r-1,cy-r-1,cx+r+1,cy+r+1,0x8062BFC0);
+          target->DrawEllipse(cx-r,cy-r,cx+r,cy+r,rim);
+          target->DrawEllipse(cx-r+stroke,cy-r+stroke,cx+r-stroke,cy+r-stroke,0xE014262D);
+        }
+        const int size=std::max(2,r*(i==PlayPause?5:4)/9);
+        const int thick=std::max(1,size/3);
+        auto rect=[&](int a,int b,int c,int d){target->DrawRectangle(a,b,c,d,fg);};
+        auto triangle=[&](int x,bool forward) {
+          for(int n=0;n<2*size;++n) {
+            const int half=std::max(0,size-1-n/2);
+            const int px=forward?x+n:x-n;
+            rect(px,cy-half,px,cy+half);
+          }
+        };
+        if(i==PlayPause && play) {
+          rect(cx-size,cy-size,cx-size+thick,cy+size);
+          rect(cx+size-thick,cy-size,cx+size,cy+size);
+        } else if(i==mp3library::Stop)rect(cx-size,cy-size,cx+size,cy+size);
+        else if(i==PlayPause)triangle(cx-size,true);
+        else if(i==Previous || i==Next) {
+          const bool forward=i==Next;
+          triangle(forward?cx-size:cx+size,forward);
+          const int edge=forward?cx+size+1:cx-size-1;
+          rect(edge-thick/2,cy-size,edge+thick/2,cy+size);
+        } else {
+          const bool forward=i==SeekForward;
+          triangle(forward?cx-2*size:cx+2*size,forward);
+          triangle(cx,forward);
+        }
+      }
+      target->DrawText(left+pad,labelY,fit.c_str(),fg,clrTransparent,face,cellWidth-2*pad,labelHeight,taCenter);
+    } else {
+      const int pillHeight=std::min(cellHeight,std::max(labelHeight+2*pad,row*2/3));
+      const int py=top+(cellHeight-pillHeight)/2,by=py+pillHeight-1;
+      const int stroke=std::max(1,row/40);
+      pill(left,py,right,by,focus?focusColor:active?accent:0xA04B6068);
+      pill(left+stroke,py+stroke,right-stroke,by-stroke,active?0xDF183B39:0xC014262D);
+      // A filled marker distinguishes active mode from the navigational ring.
+      if(active && cellWidth>labelHeight*3)
+        target->DrawEllipse(left+pillHeight/4,py+pillHeight/2-stroke,left+pillHeight/4+2*stroke,py+pillHeight/2+stroke,accent);
+      target->DrawText(left+pad,py,fit.c_str(),fg,clrTransparent,face,cellWidth-2*pad,pillHeight,taCenter);
+    }
   }
   controlsDirty=false;
 }
@@ -930,7 +959,7 @@ void cMP3Control::ShowCoverHint(void)
   const int bottom=std::min(Setup.OSDTop+Setup.OSDHeight,height*97/100);
   const int w=(right-left)&~7,row=std::max(28,height/12),h=2*row;
   if(w<160 || bottom-h<Setup.OSDTop)return;
-  coverControlFont=cFont::CreateFont("Sans Serif:Regular",std::max(10,std::min(row/3,w/45)));
+  coverControlFont=cFont::CreateFont("DejaVu Sans:Book",std::max(9,std::min(row/4,w/55)));
   if(!coverControlFont)return;
   coverHint=cOsdProvider::NewOsd(left,bottom-h);
   if(!coverHint){HideCoverHint();return;}
@@ -1142,6 +1171,7 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
     const int titleHeight=titleFont->Height();
     if(!title.empty())text(fh,title[0],clrWhite,titleFont,titleHeight);
     if(title.size()>1)text(fh+titleHeight,title[1]+(title.size()>2?"\xE2\x80\xA6":""),clrWhite,titleFont,titleHeight);
+    if(lyricsView && title.size()<=1 && mode.Album[0])text(3*fh,mode.Album,muted,body,fh);
     if(!lyricsView) {
       text(4*fh,mode.Album,clrWhite,body,fh);
       std::string detail;
@@ -1178,12 +1208,16 @@ void cMP3Control::DrawModern(const cMP3PlayInfo &mode,int index,int total,bool c
       mode.Num,mode.MaxNum,mode.Loop?"   R":"",mode.Shuffle?"   S":""),muted,body,fh,taCenter,true);
   }
   if(changed || index!=lastIndex || total!=lastTotal) {
-    const int barY=bh-2*fh-fh/3,barH=std::max(2,fh/10);
-    osd->DrawRectangle(0,barY,bw-1,barY+barH-1,bg);
+    const int barY=bh-2*fh-fh/3,barH=std::max(2,fh/10),knob=std::max(2,fh/9);
+    osd->DrawRectangle(0,barY-knob,bw-1,barY+barH+knob,bg);
     osd->DrawRectangle(margin,barY,bw-margin-1,barY+barH-1,0xFF656B70);
     if(total>0 && index>0) {
       const int filled=static_cast<int>(static_cast<long long>(content)*std::min(index,total)/total);
-      if(filled>0)osd->DrawRectangle(margin,barY,margin+filled-1,barY+barH-1,accent);
+      if(filled>0) {
+        osd->DrawRectangle(margin,barY,margin+filled-1,barY+barH-1,accent);
+        const int x=margin+filled-1,cy=barY+barH/2;
+        osd->DrawEllipse(x-knob,cy-knob,x+knob,cy+knob,0xFF80F5EF);
+      }
     }
     osd->DrawRectangle(0,bh-fh,bw-1,bh-1,bg);
     text(bh-fh,*cString::sprintf("%02d:%02d",index/60,index%60),clrWhite,body,fh,taLeft,true);

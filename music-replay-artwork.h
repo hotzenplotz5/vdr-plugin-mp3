@@ -34,9 +34,9 @@ struct NowPlayingLayout {
 };
 inline NowPlayingLayout NowPlayingGeometry(CoverMode mode) {
   switch(mode) {
-    case CoverMode::HD: return {1280,720,64,80,400,530,1216};
-    case CoverMode::FullHD: return {1920,1080,96,120,600,796,1824};
-    default: return {720,576,36,64,264,340,684};
+    case CoverMode::HD: return {1280,720,128,80,366,558,1216};
+    case CoverMode::FullHD: return {1920,1080,192,120,550,836,1824};
+    default: return {720,576,72,64,248,360,684};
   }
 }
 
@@ -61,13 +61,16 @@ inline std::string CoverFilter(CoverMode mode,CoverPresentation presentation=Cov
     const std::string y=std::to_string(l.top)+"+("+std::to_string(l.coverSize)+"-h)/2";
     const std::string scale="scale="+cover+
       ":force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1";
-    if(presentation==CoverPresentation::NowPlayingPlain)
-      return scale+",pad="+canvas+":"+std::to_string(l.left)+"+("+std::to_string(l.coverSize)+
-        "-iw)/2:"+std::to_string(l.top)+"+("+std::to_string(l.coverSize)+"-ih)/2:color=black";
+    // Rounded alpha mask is rendered in the existing asynchronous artwork
+    // worker. Preserve aspect ratio; no crop or OSD-thread image processing.
+    const std::string radius="min(W,H)/30";
+    const std::string rounded=",format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='255*clip("+radius+"+0.5-hypot(max(0,"+radius+"-min(X,W-1-X)),max(0,"+radius+"-min(Y,H-1-Y))),0,1)'";
+    const std::string background=presentation==CoverPresentation::NowPlayingPlain?
+      ",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill":
+      ",boxblur=20:2,eq=contrast=0.65:brightness=-0.28:saturation=0.85";
     return "split=2[ambient][album];[ambient]scale="+small+
-      ":force_original_aspect_ratio=increase:force_divisible_by=2,crop="+small+
-      ",boxblur=20:2,eq=contrast=0.45:brightness=-0.30:saturation=0.65,scale="+canvas+
-      ":flags=bicubic,setsar=1[bg];[album]"+scale+"[fg];[bg][fg]overlay="+x+":"+y;
+      ":force_original_aspect_ratio=increase:force_divisible_by=2,crop="+small+background+",scale="+canvas+
+      ":flags=bicubic,setsar=1[bg];[album]"+scale+rounded+"[fg];[bg][fg]overlay="+x+":"+y;
   }
   if(mode==CoverMode::SD)
     return "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1";

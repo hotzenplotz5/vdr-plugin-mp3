@@ -109,10 +109,10 @@ public:
           textX+=(align&taRight)?width-textWidth:(width-textWidth)/2;
         replayOsdText[{y,textX}]=s;
         if(fg==0xFF75E6BD)replayActiveText[{y,textX}]=s;
-      } else if(Top()>replayHeight*2/3 && Height()<=replayHeight/5 && Width()>=replayWidth*3/5 && fg==0xFF15232D) {
+      } else if(Top()>replayHeight*2/3 && Height()<=replayHeight/5 && Width()>=replayWidth*3/5 && (fg==0xFF15232D || fg==0xFF80F5EF)) {
         hint=true;replayHintVisible=true;
       }
-      if((panel||hint) && fg==0xFF15232D)replayFocus=s;
+      if((panel||hint) && (fg==0xFF15232D || fg==0xFF80F5EF))replayFocus=s;
     }
   }
   void Flush() override {

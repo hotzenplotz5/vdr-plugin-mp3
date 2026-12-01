@@ -29,7 +29,7 @@ args=parser.parse_args()
 assert not args.modern_layout_only or args.mode=="modern-info"
 assert args.modern_size=="fhd" or args.modern_layout_only
 modern_width,modern_height,modern_cover_mode,modern_cover_bottom={
-    "sd":(720,576,0,328),"hd":(1280,720,1,480),"fhd":(1920,1080,2,720)
+    "sd":(720,576,0,312),"hd":(1280,720,1,446),"fhd":(1920,1080,2,670)
 }[args.modern_size]
 assert 2<=args.soak_cycles<=120
 assert not args.osd_baseline or args.mode=="large-osd"
@@ -322,7 +322,7 @@ with log_path.open("w") as log:
             gw,gh,gx,gy,pw,ph,progress_y=geometry
             assert (gw,gh)==(modern_width,modern_height),geometry
             assert gx>=0 and gy>=0 and gx+pw<=gw and gy+ph<=gh,geometry
-            assert pw>=gw*3//5 and progress_y>=modern_cover_bottom,geometry
+            assert pw>=gw*3//5 and progress_y>=modern_cover_bottom+gh//40,geometry
             assert (work/"osd.bgra").stat().st_size==modern_width*modern_height*4
             # Verify rendered alpha pixels, not just draw-call metadata.
             pixels=(work/"osd.bgra").read_bytes()
