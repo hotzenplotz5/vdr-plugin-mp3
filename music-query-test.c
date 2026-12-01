@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <unistd.h>
 #include "music-query.h"
+#include "music-service-catalog.h"
 
 int main()
 {
@@ -38,6 +39,35 @@ int main()
   q.artist="not found";
   id=reader.Submit(path,q);assert(id && reader.Wait(id,timeout));
   assert(reader.Take(id,result) && result.ok && result.groups.empty());
+  // Exercise the same external service adapter used by cPluginMp3.
+  {
+    ServiceCatalog service;
+    MP3CatalogQueryV1 input{};
+    input.size=sizeof(input); input.kind=MP3_CATALOG_ALBUMS; input.limit=1;
+    MP3CatalogResultV1 response{};
+    std::vector<MP3CatalogRowV1> rows;
+    for(const char *artist:{"","Künstler","Other","Various Artists","not found"}) {
+      std::strcpy(input.artist,artist);
+      service.Submit(path,input);
+      assert(input.status==MP3_CATALOG_ACCEPTED && input.requestId);
+      const auto deadline=std::chrono::steady_clock::now()+timeout;
+      while(!service.HasCompletion() && std::chrono::steady_clock::now()<deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      assert(service.Take(response,rows));
+      assert(response.requestId==input.requestId && response.status==MP3_CATALOG_ACCEPTED);
+      if(std::strcmp(artist,"not found")==0) assert(rows.empty());
+      else {
+        assert(rows.size()==1 && rows[0].count==2);
+        assert(std::strcmp(rows[0].title,"Sampler")==0);
+        assert(std::strcmp(rows[0].albumArtist,"Various Artists")==0);
+        assert(std::strcmp(rows[0].path,"a.flac")==0);
+      }
+    }
+    input.kind=MP3_CATALOG_ARTISTS;
+    service.Submit(path,input);
+    assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    service.Stop();
+  }
   q.artist.clear();
   q.kind=Query::Kind::Tracks;
   q.album="Sampler"; q.albumArtist="Various Artists"; q.exactAlbumArtist=true;

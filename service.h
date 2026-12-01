@@ -43,7 +43,8 @@ struct MPlayerServiceData {
 enum MP3CapabilityV1 {
   MP3_CAP_PLAYBACK_STATE=1, MP3_CAP_PLAYBACK_CONTROL=2,
   MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
-  MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256
+  MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256,
+  MP3_CAP_FILTERED_ALBUMS=512
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -95,6 +96,8 @@ struct MP3EventV1 {
 // polling endpoint. Copy result rows inside the callback. Request and result
 // strings are UTF-8, NUL terminated; long display values may be truncated.
 // Use exact source/album/albumArtist identities, not display truncations.
+// MP3_CAP_FILTERED_ALBUMS: ALBUMS queries may supply artist; matches either
+// track artist or effective album artist and returns complete release counts.
 enum MP3CatalogKindV1 {
   MP3_CATALOG_TRACKS=1, MP3_CATALOG_ARTISTS=2, MP3_CATALOG_ALBUMS=3,
   MP3_CATALOG_GENRES=4, MP3_CATALOG_PLAYLISTS=5

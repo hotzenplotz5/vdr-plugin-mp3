@@ -680,6 +680,9 @@ changes. Copy data during the callback. A sequence gap signals overflow;
 resynchronize once with MP3-PlaybackState-v1, not periodic polling.
 MP3-CatalogQuery-v1 reads tracks/search, artists, albums, genres and named
 playlists asynchronously (1..128 rows per page, offset, MORE flag).
+With MP3_CAP_FILTERED_ALBUMS, ALBUMS accepts the artist field and returns
+complete album groups matching either a track artist or effective album
+artist, including the full release count. Older consumers remain compatible.
 MP3-CatalogPlay-v1 resolves a track ID, exact album identity or playlist ID
 on its own query worker; explicitly select replacement or enqueue.
 MP3-CatalogEdit-v1 edits favorites and ordered playlists via the same
