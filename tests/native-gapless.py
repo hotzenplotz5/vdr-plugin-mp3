@@ -300,6 +300,15 @@ with log_path.open("w") as log:
             def move(key,label):
                 ok("HITK "+key,250)
                 wait("focus "+label,lambda:focus()==label)
+            def elapsed():
+                # MP3STATE carries the position at the last state/track/seek
+                # event, not a continuously updated playhead. Read the actual
+                # rendered elapsed clock (first of the two mm:ss labels).
+                for label in panel().split("|"):
+                    minutes,sep,seconds=label.partition(":")
+                    if sep and minutes.isdigit() and len(seconds)==2 and seconds.isdigit():
+                        return int(minutes)*60+int(seconds)
+                return -1
             expect_panel("truecolor transparent Now Playing",lambda p:p.startswith("32 1|") and "Part " in p and "Continuous" in p and "Music" in p and "Stop" in p)
             wait("initial transport focus",lambda:focus()=="Pause")
             # Compose the actual VDR pixmap pixels and device-bound MPEG
@@ -392,12 +401,12 @@ with log_path.open("w") as log:
                 ok("HITK Ok",250)
                 expect_panel("graphical Now Playing",lambda p:p.startswith("32 1|") and "Continuous" in p)
                 move("Up","Previous")
-                wait("previous restart position",lambda:fields()[8]>=2500)
+                wait("previous restart position",lambda:elapsed()>=3)
                 before=int(ok("PLUG mp3testoutput CLEARS"))
                 ok("HITK Ok",250)
                 wait("graphical previous/restart",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
                 move("Right","Rewind")
-                wait("rewind position",lambda:fields()[8]>=3500)
+                wait("rewind position",lambda:elapsed()>=4)
                 before=int(ok("PLUG mp3testoutput CLEARS"))
                 ok("HITK Ok",250)
                 wait("graphical rewind",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
@@ -407,8 +416,8 @@ with log_path.open("w") as log:
                 before=int(ok("PLUG mp3testoutput CLEARS"))
                 ok("HITK Ok",250)
                 wait("graphical forward",lambda:int(ok("PLUG mp3testoutput CLEARS"))>before)
-                pos=fields()[8]
-                wait("progress update",lambda:fields()[8]!=pos)
+                pos=elapsed()
+                wait("progress update",lambda:elapsed()>pos)
                 assert focus()=="Forward"
                 move("Right","Next")
                 track=fields()[2]
