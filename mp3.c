@@ -435,7 +435,7 @@ static cString TitleArtist(const char *title, const char *artist)
 
 #ifdef HAVE_MUSIC_LIBRARY
 // Only VDR's main thread accesses this deferred native menu request.
-enum class ReplayMenuRequest { Normal, Actions, Library };
+enum class ReplayMenuRequest { Normal, Actions, Library, StopLibrary };
 static ReplayMenuRequest replayMenuRequest=ReplayMenuRequest::Normal;
 static bool RequestReplayMenu(ReplayMenuRequest target)
 {
@@ -1015,7 +1015,10 @@ bool cMP3Control::ActivateControl(int action)
     case Previous:if(!player->PrevCheck())mgr->Prev();player->Play();break;
     case SeekBack:player->SkipSeconds(-JUMPSIZE);break;
     case PlayPause:player->Pause();break;
-    case mp3library::Stop:Hide();shown=true;player->StopAsync();break;
+    case mp3library::Stop:
+      Hide();shown=true;player->StopAsync();
+      RequestReplayMenu(ReplayMenuRequest::StopLibrary);
+      break;
     case SeekForward:player->SkipSeconds(JUMPSIZE);break;
     case Next:mgr->Next();player->Play();break;
     case ViewPlayer:SelectReplayView(0);break;
@@ -1666,6 +1669,13 @@ eOSState cMP3Control::ProcessKey(eKeys Key)
       if(!player->IsStream()) player->Pause();
       break;
     case kStop:
+#ifdef HAVE_MUSIC_LIBRARY
+      if(player->ModernArtwork()) {
+        ActivateControl(mp3library::Stop);
+        return osContinue;
+      }
+#endif
+      // fall through
     case kBlue:
       Hide();
       Stop();
@@ -2810,7 +2820,23 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
   typedef mp3library::QueryResult Result;
   typedef mp3library::Worker ScanWorker;
   enum { PageSize=100 };
-  struct View { Query query; std::string title; };
+  struct View {
+    Query query; std::string title;
+    int cursor=0;
+    sqlite3_int64 trackId=0;
+    mp3library::Group group;
+    bool groupSelected=false;
+  };
+  struct ReturnContext {
+    std::string db;
+    View view;
+    std::vector<View> history;
+    bool valid=false;
+  };
+  static ReturnContext &PlaybackContext() {
+    static ReturnContext context;
+    return context;
+  }
   const std::string db;
   mp3library::QueryWorker &worker;
   cMenuMusicLibrary *&active;
@@ -2835,6 +2861,22 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
   sqlite3_int64 editPlaylistId=0,restoreTrackId=0;
   mp3library::PlaylistEdit playlistAction=mp3library::PlaylistEdit::Create;
 
+  void RememberSelection() {
+    view.cursor=std::max(0,Current());
+    view.trackId=0;view.groupSelected=false;
+    const auto index=static_cast<std::size_t>(view.cursor);
+    if(view.query.kind==Query::Kind::Tracks && index<rows.tracks.size())
+      view.trackId=rows.tracks[index].id;
+    else if(index<rows.groups.size()) {
+      view.group=rows.groups[index];view.groupSelected=true;
+    }
+  }
+  void RememberPlaybackContext() {
+    if(home)return;
+    RememberSelection();
+    auto &context=PlaybackContext();
+    context.db=db;context.view=view;context.history=history;context.valid=true;
+  }
   void CancelQuery() {
     worker.Cancel(request);
     request=0; albumPlayback=false;
@@ -2854,7 +2896,7 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
     SetHelp(tr("Scan"),tr("Full scan"),tr("Cancel scan"),tr("Scan status"));
     if(display) Display();
   }
-  void Load() {
+  void Load(bool display=true) {
     CancelQuery(); ClearPreview(); UseArtworkSkin(-1);
     home=false; hasNext=false; reloadFavorites=false; rows=Result();
     view.query.limit=PageSize+1;
@@ -2865,7 +2907,7 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
     request=worker.Submit(db,view.query);
     Add(new cOsdItem(request?tr("Loading music library..."):tr("Cannot start library query"),osUnknown,false));
     SetHelp(0,0,tr("Refresh"),0);
-    Display();
+    if(display)Display();
   }
   void Open(Query::Kind kind,const char *title) {
     view=View(); view.query.kind=kind; view.title=title; Load();
@@ -2893,6 +2935,7 @@ class cMenuMusicLibrary : public cMusicArtworkMenu {
         next.albumArtist=group.artist; next.exactAlbumArtist=true; break;
       default: return;
     }
+    RememberSelection();
     history.push_back(view);
     view=View(); view.query=next; view.title=group.name; Load();
   }
@@ -2928,13 +2971,17 @@ public:
 #ifdef HAVE_MUSIC_ONLINE_METADATA
                     ,const MusicOnlineActions &onlineActions
 #endif
+                    ,bool restorePlayback=false
                     )
     :cMusicArtworkMenu(tr("Music library")),db(path),worker(reader),active(menu),startScan(scan),scanWorker(scanner),favoriteWorker(favorites) {
     active=this;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     online=onlineActions;
 #endif
-    Home(false);
+    const auto &context=PlaybackContext();
+    if(restorePlayback && context.valid && context.db==db) {
+      view=context.view;history=context.history;Load(false);
+    } else Home(false);
   }
   virtual ~cMenuMusicLibrary() {
     CancelQuery();
@@ -2980,7 +3027,7 @@ public:
       if(!worker.Take(request,album)) return;
       request=0; albumPlayback=false;
       if(album.ok && LibraryPlayTracks(album.tracks,-1,true)) {
-        if(MP3Setup.ModernReplay)closeAfterPlayback=true;
+        if(MP3Setup.ModernReplay) {RememberPlaybackContext();closeAfterPlayback=true;}
         else SetStatus(view.query.kind==Query::Kind::Playlists?tr("Playlist queued"):tr("Album queued"));
       }
       else SetStatus(album.error.empty()?tr("Catalog source unavailable"):album.error.c_str());
@@ -2992,6 +3039,7 @@ public:
     ClearPreview();
     UseArtworkSkin(rows.ok && view.query.kind==Query::Kind::Albums?0:-1);
     Clear();
+    const bool restoringPlaylistTrack=restoreTrackId>0;
     if(!rows.ok) {
       Add(new cOsdItem(tr("Music library unavailable; scan first"),osUnknown,false));
       if(!rows.error.empty()) Add(new cOsdItem(rows.error.c_str(),osUnknown,false));
@@ -3015,6 +3063,20 @@ public:
       }
     }
     if(!Count()) Add(new cOsdItem(tr("No entries"),osUnknown,false));
+    if(rows.ok && Count()>0 && !restoringPlaylistTrack && (view.trackId>0 || view.groupSelected)) {
+      int selected=std::min(view.cursor,Count()-1);
+      if(view.trackId>0) {
+        for(int i=0;i<Count() && static_cast<std::size_t>(i)<rows.tracks.size();++i)
+          if(rows.tracks[i].id==view.trackId){selected=i;break;}
+      } else if(view.groupSelected) {
+        for(int i=0;i<Count() && static_cast<std::size_t>(i)<rows.groups.size();++i) {
+          const auto &g=rows.groups[i],&saved=view.group;
+          if(g.id==saved.id && g.name==saved.name && g.artist==saved.artist && g.source==saved.source){selected=i;break;}
+        }
+      }
+      SetCurrent(Get(selected));
+    }
+    view.trackId=0;view.groupSelected=false;
     const char *play=0;
     if(rows.ok && view.query.kind==Query::Kind::Tracks && !rows.tracks.empty()) play=tr("Play");
     if(rows.ok && view.query.kind==Query::Kind::Albums && !rows.groups.empty()) play=tr("Play album");
@@ -3060,6 +3122,7 @@ public:
     if(traceTiming && Key!=kNone) lastKeyNs=mp3library::QueryMonotonicNs();
     if(HasSubMenu()) {
       const eOSState state=cOsdMenu::ProcessKey(Key);
+      if(state==osEnd && MP3Setup.ModernReplay && cMP3Control::ModernReplayActive())RememberPlaybackContext();
       if(state==osUser3 || state==osUser4) {
         CloseSubMenu();
         playlistAction=state==osUser3?mp3library::PlaylistEdit::Create:mp3library::PlaylistEdit::Rename;
@@ -3154,10 +3217,10 @@ public:
         }
         return osContinue;
       case kRed:
-        if(view.query.offset>0) { view.query.offset-=PageSize; Load(); }
+        if(view.query.offset>0) { view.query.offset-=PageSize; view.trackId=0;view.groupSelected=false;Load(); }
         return osContinue;
       case kGreen:
-        if(hasNext && view.query.offset<=INT_MAX-PageSize) { view.query.offset+=PageSize; Load(); }
+        if(hasNext && view.query.offset<=INT_MAX-PageSize) { view.query.offset+=PageSize; view.trackId=0;view.groupSelected=false;Load(); }
         return osContinue;
       case kYellow: Load(); return osContinue;
       case kBlue:
@@ -3165,6 +3228,7 @@ public:
           const std::size_t i=static_cast<std::size_t>(Current());
           if(view.query.kind==Query::Kind::Tracks && i<rows.tracks.size()) {
             if(LibraryPlayTracks({rows.tracks[i]},-1,true)) {
+              if(MP3Setup.ModernReplay)RememberPlaybackContext();
               if(MP3Setup.ModernReplay || !MP3Setup.KeepSelect) return osEnd;
               SetStatus(tr("Playback queued"));
             } else SetStatus(tr("Catalog source unavailable"));
@@ -3911,12 +3975,13 @@ cOsdObject *cPluginMp3::MainMenuAction(void)
       online.remove=[this](sqlite3_int64 id,std::uint64_t revision){return StartAlbumIdentification(id,false,"",revision,false,true);};
     }
 #endif
-    if(target==ReplayMenuRequest::Library)
+    if(target==ReplayMenuRequest::Library || target==ReplayMenuRequest::StopLibrary)
       return new cMenuMusicLibrary(libraryDb,libraryQuery,libraryMenu,
         [this](bool force){return StartLibraryScan(force);},libraryWorker,libraryFavorites
 #ifdef HAVE_MUSIC_ONLINE_METADATA
         ,online
 #endif
+        ,target==ReplayMenuRequest::StopLibrary
         );
     return new cMenuMP3Root(libraryDb,libraryQuery,libraryMenu,
       [this](bool force){return StartLibraryScan(force);},libraryWorker,libraryFavorites

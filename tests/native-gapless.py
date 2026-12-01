@@ -383,6 +383,7 @@ with log_path.open("w") as log:
                 move("Left","Stop")
                 ok("HITK Ok",250)
                 wait("layout fixture stopped",lambda:command("PLUG mp3 CURR")[0]==550)
+                wait("layout Stop restores album browsing",lambda:osd("Albums","Continuous"))
                 print(f"native {modern_width}x{modern_height} geometry and disabled lyric focus PASS {geometry}",flush=True)
             else:
                 ok("HITK Ok",250)
@@ -503,6 +504,7 @@ with log_path.open("w") as log:
                 move("Right","Stop")
                 ok("HITK Ok",250)
                 wait("graphical stopped",lambda:command("PLUG mp3 CURR")[0]==550)
+                wait("graphical Stop restores album browsing",lambda:osd("Albums","Continuous"))
                 print("native graphical cursor controls all twelve actions, stable focus, timed lyrics and library return PASS",flush=True)
         elif args.mode=="mixed-soak":
             # Use two real lossless files. Large synthetic catalog paging is
