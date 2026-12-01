@@ -258,7 +258,7 @@ with log_path.open("w") as log:
             # Start from the actual album menu, not a service call: the
             # asynchronous successful selection must close the entire menu.
             ok("PLUG mp3testoutput DELAY 30")
-            ok("PLUG mp3testoutput MP3MENU")
+            ok("PLUG mp3 MAIN",250)
             wait("MP3 root",lambda:osd("MP3","Music library"))
             ok("HITK Ok",250)
             wait("library home",lambda:osd("Music library","Artists"))
