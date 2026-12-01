@@ -342,6 +342,20 @@ with log_path.open("w") as log:
                 move("Right","Rewind")
                 move("Right","Pause")
                 move("Right","Stop")
+                move("Right","Forward")
+                move("Right","Next")
+                # The shared native prefetch acceptance check below requires
+                # consuming the prepared decoder, not merely preparing it.
+                # Exercise Next at every resolution before testing Stop.
+                wait("layout playback established",lambda:3<=elapsed()<=25)
+                old_id=fields()[1]
+                old_track=fields()[2]
+                ok("HITK Ok",250)
+                wait("layout next queue selection",lambda:fields()[2]!=old_track)
+                wait("layout next decoder active",lambda:fields()[0]==2 and fields()[1]>0 and fields()[1]!=old_id)
+                wait("layout next focus preserved",lambda:focus()=="Next")
+                move("Left","Forward")
+                move("Left","Stop")
                 ok("HITK Ok",250)
                 wait("layout fixture stopped",lambda:command("PLUG mp3 CURR")[0]==550)
                 print(f"native {modern_width}x{modern_height} geometry and disabled lyric focus PASS {geometry}",flush=True)
