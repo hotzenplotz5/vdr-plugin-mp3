@@ -910,6 +910,32 @@ void cPlayManager::QueueChanged(void)
   mp3audio::playbackEvents.Queue(eventQueueRevision,currIndex+1,maxIndex+1,loopMode,shuffleMode);
 }
 
+void cPlayManager::QueuePage(MP3QueuePageV1 &page)
+{
+  cMutexLock guard(&listMutex);
+  page.revision=eventQueueRevision;
+  page.selected=static_cast<uint32_t>(currIndex+1);
+  page.total=static_cast<uint32_t>(maxIndex+1);
+  page.count=0;
+  if(page.offset>=page.total) return;
+  cSong *song=list.Get(static_cast<int>(page.offset));
+  while(song && page.count<page.limit) {
+    auto &row=page.rows[page.count];
+    row.position=page.offset+page.count+1;
+    row.trackId=song->CatalogTrackId();
+#ifdef HAVE_MUSIC_LIBRARY
+    if(song->IsCatalogTrack()) {
+      strn0cpy(row.title,song->CatalogTitle().c_str(),sizeof(row.title));
+      strn0cpy(row.artist,song->CatalogArtist().c_str(),sizeof(row.artist));
+      strn0cpy(row.album,song->CatalogAlbum().c_str(),sizeof(row.album));
+    }
+#endif
+    // Classic rows retain their position, but no filename/URL is exported.
+    ++page.count;
+    song=list.cList<cSong>::Next(song);
+  }
+}
+
 void cPlayManager::SetLoop(bool enabled)
 {
   cMutexLock guard(&listMutex);

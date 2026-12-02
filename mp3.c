@@ -4405,7 +4405,7 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       if(data.size!=sizeof(data)) return false;
       data.flags=MP3_CAP_PLAYBACK_STATE|MP3_CAP_PLAYBACK_CONTROL|MP3_CAP_EVENTS;
 #ifdef HAVE_MUSIC_LIBRARY
-      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID|MP3_CAP_ALBUM_SOURCE_ALIAS|MP3_CAP_ALBUM_ALIAS_PLAY;
+      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID|MP3_CAP_ALBUM_SOURCE_ALIAS|MP3_CAP_ALBUM_ALIAS_PLAY|MP3_CAP_QUEUE_PAGE;
 #endif
     }
     return true;
@@ -4481,6 +4481,24 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       else data.status=MP3_CATALOG_DISABLED;
 #else
       data.status=MP3_CATALOG_DISABLED;
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-QueuePage-v1")) {
+    if(Data) {
+      auto &page=*static_cast<MP3QueuePageV1*>(Data);
+      if(page.size!=sizeof(page)) return false;
+      page.revision=0; page.selected=page.total=page.count=0;
+      memset(page.rows,0,sizeof(page.rows));
+      page.status=MP3_CATALOG_INVALID;
+      if(!page.limit || page.limit>MP3_QUEUE_PAGE_MAX) return true;
+      if(!cThread::IsMainThread()) { page.status=MP3_CATALOG_WRONG_THREAD; return true; }
+      page.status=MP3_CATALOG_DISABLED;
+#ifdef HAVE_MUSIC_LIBRARY
+      if(mgr && !libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) {
+        mgr->QueuePage(page); page.status=MP3_CATALOG_ACCEPTED;
+      }
 #endif
     }
     return true;

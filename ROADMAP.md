@@ -604,3 +604,13 @@ from Suite, no path roundtrip or new service layout. Standalone query tests
 cover both duplicate releases and missing alias; native service fixture
 uses an actual alias returned by the provider for whole-album PCM playback.
 CI and physical acceptance pending.
+
+### Native queue readback (2026-12-02)
+
+MP3_CAP_QUEUE_PAGE (8192) exposes MP3-QueuePage-v1 using the existing
+play manager lock and queue revision. Caller-owned pages of up to twelve
+rows preserve insertion order and distinct positions for duplicate tracks.
+No decoder probes, database query, new worker or path/URL export. The native
+paused append fixture checks both pages, selection, common revision and
+invalid limits. Existing ABI structures and disabled-library flags remain
+unchanged. CI pending; queue reorder/remove are separate capabilities.

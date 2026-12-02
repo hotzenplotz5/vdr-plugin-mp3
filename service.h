@@ -45,7 +45,7 @@ enum MP3CapabilityV1 {
   MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
   MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256,
   MP3_CAP_FILTERED_ALBUMS=512, MP3_CAP_ALBUM_ARTWORK_ID=1024, MP3_CAP_ALBUM_SOURCE_ALIAS=2048,
-  MP3_CAP_ALBUM_ALIAS_PLAY=4096
+  MP3_CAP_ALBUM_ALIAS_PLAY=4096, MP3_CAP_QUEUE_PAGE=8192
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -90,6 +90,23 @@ struct MP3PlaybackControlV1 {
 struct MP3EventV1 {
   uint32_t size, kind;
   MP3PlaybackStateV1 state;
+};
+
+// Read the native queue in insertion order, not shuffled playback order.
+// A page is copied under the queue owner's lock. Revision changes on replace/
+// append; selected is one-based and can change independently. No filenames.
+// Each call returns a current page, not a transaction spanning pages.
+enum { MP3_QUEUE_PAGE_MAX=12 };
+struct MP3QueueRowV1 {
+  int64_t trackId; // zero for non-catalog tracks
+  uint32_t position; // one-based queue position, not a catalog identity
+  char title[256], artist[256], album[256];
+};
+struct MP3QueuePageV1 {
+  uint32_t size, offset, limit, status;
+  uint64_t revision;
+  uint32_t selected, total, count;
+  MP3QueueRowV1 rows[MP3_QUEUE_PAGE_MAX];
 };
 
 // Asynchronous catalog API. Submit on the main thread; one independent

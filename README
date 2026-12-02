@@ -695,6 +695,9 @@ The alias is an identity, not an authorization credential; no source path is
 needed by the external client. Legacy callers keep their original rows.
 MP3-CatalogPlay-v1 resolves a track ID, exact album identity or playlist ID
 on its own query worker; explicitly select replacement or enqueue.
+MP3_CAP_QUEUE_PAGE exposes MP3-QueuePage-v1 for bounded native queue reads.
+Pages retain queue order, positive catalog IDs, selected position and revision;
+classic rows have no path/URL metadata. It does not change or play the queue.
 MP3_CAP_ALBUM_ALIAS_PLAY additionally allows MP3_PLAY_ALBUM_ALIAS with the
 source alias returned by the catalog, keeping native source paths internal.
 MP3-CatalogEdit-v1 edits favorites and ordered playlists via the same

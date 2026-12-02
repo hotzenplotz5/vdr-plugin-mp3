@@ -888,7 +888,7 @@ with log_path.open("w") as log:
             observed_key("Ok","All tracks","Synthetic 000000","recovered_page")
             print("NATIVE_OSD_100K=PASS",flush=True)
         elif args.mode=="services":
-            assert int(ok("PLUG mp3testoutput MP3CAP")) & 8191 == 8191
+            assert int(ok("PLUG mp3testoutput MP3CAP")) & 16383 == 16383
             for check in range(1,9):
                 assert ok(f"PLUG mp3testoutput MP3SERVICECHECK {check}")=="PASS",check
             print("native service ABI validation and wrong-thread rejection passed",flush=True)
@@ -1209,6 +1209,18 @@ with log_path.open("w") as log:
             wait("append paused",lambda:playback_fields()[0]==3)
             async_request(f"MP3CATPLAY 1 {second} 1","MP3CATPLAYRESULT",1)
             wait("append retained paused queue",lambda:playback_fields()[0]==3 and playback_fields()[3]==2)
+            def queue_page(offset,limit):
+                header,*rows=ok(f"PLUG mp3testoutput MP3QUEUE {offset} {limit}").split("|")
+                return list(map(int,header.split())),rows
+            q0,rows0=queue_page(0,1)
+            q1,rows1=queue_page(1,1)
+            assert q0[0]==q1[0]==0 and q0[1]==q1[1]>0
+            assert q0[2:]==q1[2:]==[1,2,1],(q0,q1)
+            assert rows0[0].split(",",2)[:2]==["1",str(first)],rows0
+            assert rows1[0].split(",",2)[:2]==["2",str(second)],rows1
+            assert queue_page(2,1)[0][-1]==0
+            assert queue_page(0,13)[0][0]==2
+            print("native paged queue readback and stable revision passed",flush=True)
             assert ok("PLUG mp3testoutput MP3CMD 1 0")=="0"
             wait("append end",lambda:command("PLUG mp3 CURR")[0]==550,40)
             assert capture()[0]==expected_bytes,capture()

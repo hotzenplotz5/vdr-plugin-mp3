@@ -68,6 +68,7 @@ public:
 
 // -------------------------------------------------------------------
 
+struct MP3QueuePageV1;
 class cPlayManager {
 private:
   cMutex listMutex;
@@ -106,6 +107,7 @@ public:
   // Control interface (to be called from frontend thread only!)
   void Flush(bool notify=true);
   void Add(cPlayList *pl,bool replace=false);
+  void QueuePage(MP3QueuePageV1 &page);
   bool Next(void);
   bool Prev(void);
   void Goto(int num);
