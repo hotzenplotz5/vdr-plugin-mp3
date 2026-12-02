@@ -594,3 +594,13 @@ Album row IDs retain their existing cover-only meaning; old callers and native
 OSD behavior are unchanged. Tests distinguish identical release names/artists
 across two sources and cover pagination and missing alias. No additional DB,
 index, worker, dependency or struct layout. CI and physical acceptance pending.
+
+### Native album alias playback (2026-12-02)
+
+MP3_CAP_ALBUM_ALIAS_PLAY and MP3_PLAY_ALBUM_ALIAS reuse the same indexed
+source alias resolution inside the existing album playback worker, preserving
+exact album/artist matching and native queue admission. No second lookup
+from Suite, no path roundtrip or new service layout. Standalone query tests
+cover both duplicate releases and missing alias; native service fixture
+uses an actual alias returned by the provider for whole-album PCM playback.
+CI and physical acceptance pending.

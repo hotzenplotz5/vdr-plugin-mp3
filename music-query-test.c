@@ -179,6 +179,18 @@ int main()
     std::strcpy(input.source,"/private/other");
     service.Submit(path,input); assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
     service.Stop();
+    Query playback; playback.kind=Query::Kind::AlbumPlayback;
+    playback.source=localAlias; playback.album="Sampler"; playback.albumArtist="Various Artists";
+    playback.exactAlbumArtist=true; playback.opaqueAlbumSource=true;
+    id=reader.Submit(path,playback); assert(id && reader.Wait(id,timeout));
+    assert(reader.Take(id,result) && result.ok && result.tracks.size()==2);
+    assert(result.tracks[0].source=="local" && result.tracks[1].source=="local");
+    playback.source=otherAlias;
+    id=reader.Submit(path,playback); assert(id && reader.Wait(id,timeout));
+    assert(reader.Take(id,result) && result.ok && result.tracks.size()==1 && result.tracks[0].source==duplicate.source);
+    playback.source=AlbumSourceAlias("missing source");
+    id=reader.Submit(path,playback); assert(id && reader.Wait(id,timeout));
+    assert(reader.Take(id,result) && result.ok && result.tracks.empty());
   }
   // Hold an exclusive lock on the catalog. Exercise cancellation during
   // connection setup, not just a progress callback inside SELECT.

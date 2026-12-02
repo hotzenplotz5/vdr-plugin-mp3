@@ -90,14 +90,20 @@ class QueryWorker {
                                result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr,false,q.favoritesOnly,q.playlistId,q.trackId);
         break;
       }
-      case Query::Kind::AlbumPlayback:
-        result.ok=catalog.List(q.source,"",q.album,"","",4097,0,result.tracks,
+      case Query::Kind::AlbumPlayback: {
+        std::string source=q.source;
+        if(q.opaqueAlbumSource) {
+          if(!catalog.ResolveAlbumSourceAlias(q.source,source)) break;
+          if(source.empty()) { result.ok=true; break; }
+        }
+        result.ok=catalog.List(source,"",q.album,"","",4097,0,result.tracks,
                                q.exactAlbumArtist?&q.albumArtist:nullptr,true);
         if(result.ok && result.tracks.size()>4096) {
           result.ok=false; result.tracks.clear();
           result.error="Album exceeds the 4096-track playback limit";
         }
         break;
+      }
       case Query::Kind::Playlists:
         result.ok=catalog.Groups(GroupKind::Playlist,"",q.limit,q.offset,result.groups);
         break;

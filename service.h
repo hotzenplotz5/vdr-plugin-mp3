@@ -44,7 +44,8 @@ enum MP3CapabilityV1 {
   MP3_CAP_PLAYBACK_STATE=1, MP3_CAP_PLAYBACK_CONTROL=2,
   MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
   MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256,
-  MP3_CAP_FILTERED_ALBUMS=512, MP3_CAP_ALBUM_ARTWORK_ID=1024, MP3_CAP_ALBUM_SOURCE_ALIAS=2048
+  MP3_CAP_FILTERED_ALBUMS=512, MP3_CAP_ALBUM_ARTWORK_ID=1024, MP3_CAP_ALBUM_SOURCE_ALIAS=2048,
+  MP3_CAP_ALBUM_ALIAS_PLAY=4096
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -145,10 +146,13 @@ struct MP3CatalogResultV1 {
 };
 
 // Submit a playback request by catalog identity. enqueue=0 replaces the
-// current MP3 queue; enqueue=1 appends. Result acknowledges queue admission,
+// current MP3 queue; enqueue=1 appends. With MP3_CAP_ALBUM_ALIAS_PLAY,
+// MP3_PLAY_ALBUM_ALIAS accepts the catalog's opaque source alias instead of
+// the native source path; album and effective album artist remain exact.
+// Result acknowledges queue admission,
 // not decoder success. Track playback events separately report actual start.
 enum MP3CatalogPlayKindV1 {
-  MP3_PLAY_TRACK=1, MP3_PLAY_ALBUM=2, MP3_PLAY_PLAYLIST=3
+  MP3_PLAY_TRACK=1, MP3_PLAY_ALBUM=2, MP3_PLAY_PLAYLIST=3, MP3_PLAY_ALBUM_ALIAS=4
 };
 struct MP3CatalogPlayV1 {
   uint32_t size, kind, enqueue, status;

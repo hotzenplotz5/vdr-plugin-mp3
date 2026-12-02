@@ -888,7 +888,7 @@ with log_path.open("w") as log:
             observed_key("Ok","All tracks","Synthetic 000000","recovered_page")
             print("NATIVE_OSD_100K=PASS",flush=True)
         elif args.mode=="services":
-            assert int(ok("PLUG mp3testoutput MP3CAP")) & 2047 == 2047
+            assert int(ok("PLUG mp3testoutput MP3CAP")) & 8191 == 8191
             for check in range(1,9):
                 assert ok(f"PLUG mp3testoutput MP3SERVICECHECK {check}")=="PASS",check
             print("native service ABI validation and wrong-thread rejection passed",flush=True)
@@ -1187,9 +1187,15 @@ with log_path.open("w") as log:
             wait("single track PCM",lambda:capture()[0]>10000)
             wait("single track end",lambda:command("PLUG mp3 CURR")[0]==550)
             assert capture()[0]==output_counts[0]*4
-            # Explicit album identity playback and append while paused.
+            # Resolve the opaque identity returned by the real provider.
+            # The legacy native source-path playback remains exercised by
+            # the other native album/soak fixtures.
+            album_header,album_rows=query(3,flags=128)
+            assert album_header[2]&128 and len(album_rows)==1,album_rows
+            alias=album_rows[0].rsplit(",",1)[1]
+            assert len(alias)==32 and all(c in "0123456789abcdef" for c in alias),alias
             ok("PLUG mp3testoutput PCMCAPTURE 0")
-            async_request(f"MP3ALBUM {audio}","MP3CATPLAYRESULT",2)
+            async_request(f"MP3ALBUMALIAS {alias}","MP3CATPLAYRESULT",2)
             wait("album PCM",lambda:capture()[0]>10000)
             wait("album end",lambda:command("PLUG mp3 CURR")[0]==550)
             assert capture()[0]==expected_bytes,capture()

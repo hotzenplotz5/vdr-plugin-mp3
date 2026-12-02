@@ -4070,9 +4070,14 @@ void cPluginMp3::CatalogPlay(MP3CatalogPlayV1 &data)
       else { q.kind=mp3library::Query::Kind::PlaylistPlayback; q.playlistId=data.id; }
       break;
     case MP3_PLAY_ALBUM:
+    case MP3_PLAY_ALBUM_ALIAS:
       if(data.id || !data.source[0] || !data.album[0]) return;
       q.kind=mp3library::Query::Kind::AlbumPlayback;
       q.source=data.source; q.album=data.album; q.albumArtist=data.albumArtist; q.exactAlbumArtist=true;
+      if(data.kind==MP3_PLAY_ALBUM_ALIAS) {
+        if(!mp3library::ValidAlbumSourceAlias(q.source)) return;
+        q.opaqueAlbumSource=true;
+      }
       break;
     default: return;
   }
@@ -4400,7 +4405,7 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       if(data.size!=sizeof(data)) return false;
       data.flags=MP3_CAP_PLAYBACK_STATE|MP3_CAP_PLAYBACK_CONTROL|MP3_CAP_EVENTS;
 #ifdef HAVE_MUSIC_LIBRARY
-      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID|MP3_CAP_ALBUM_SOURCE_ALIAS;
+      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID|MP3_CAP_ALBUM_SOURCE_ALIAS|MP3_CAP_ALBUM_ALIAS_PLAY;
 #endif
     }
     return true;

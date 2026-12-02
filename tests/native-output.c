@@ -385,6 +385,7 @@ public:
       for(unsigned i=0;i<r.count;++i) {
         const auto &row=r.rows[i];
         queryResult+="|"+std::to_string(row.id)+","+std::to_string(row.favorite)+","+std::to_string(row.count)+","+row.title;
+        if(row.flags&MP3_CATALOG_ALBUM_SOURCE_ALIAS) queryResult+=","+std::string(row.source);
       }
       return true;
     }
@@ -561,8 +562,9 @@ public:
       return cString::sprintf("%llu %u",(unsigned long long)q.requestId,q.status);
     }
     if(!strcasecmp(command,"MP3QUERYRESULT")) { std::lock_guard<std::mutex> guard(eventMutex); return cString(queryResult.empty()?"pending":queryResult.c_str()); }
-    if(!strcasecmp(command,"MP3ALBUM")) {
-      MP3CatalogPlayV1 q{}; q.size=sizeof(q); q.kind=MP3_PLAY_ALBUM;
+    if(!strcasecmp(command,"MP3ALBUM") || !strcasecmp(command,"MP3ALBUMALIAS")) {
+      MP3CatalogPlayV1 q{}; q.size=sizeof(q);
+      q.kind=!strcasecmp(command,"MP3ALBUMALIAS")?MP3_PLAY_ALBUM_ALIAS:MP3_PLAY_ALBUM;
       strn0cpy(q.source,option?option:"",sizeof(q.source));
       strn0cpy(q.album,"Continuous",sizeof(q.album));
       strn0cpy(q.albumArtist,"CI",sizeof(q.albumArtist));
