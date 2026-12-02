@@ -914,3 +914,5 @@ MP3-13 experimental native Now Playing:
   may delay delivery of newly converted artwork until resume. New runtime
   validation is pending.
   See ROADMAP.md for implementation and verification status.
+
+Exact-track results may carry a configured local source root and complete relative path; this is provider evidence only, not a file-access grant. Native VDR service regression covers both fixture tracks and a missing ID.

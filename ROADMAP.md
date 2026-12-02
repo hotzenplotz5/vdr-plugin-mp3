@@ -646,3 +646,5 @@ regressions exercise exact IDs, missing IDs and invalid mixed filters.
 This resolves catalog identity only, not authorized file access or browser
 streaming. Configured-source validation and the Suite MediaSession gateway
 remain separate. Exact-head CI pending.
+
+Exact-track results may carry a configured local source root and complete relative path; this is provider evidence only, not a file-access grant. Native VDR service regression covers both fixture tracks and a missing ID.

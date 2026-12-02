@@ -4220,7 +4220,25 @@ void cPluginMp3::MainThreadHook(void)
   if(serviceCatalog.HasCompletion()) {
     MP3CatalogResultV1 result{};
     std::vector<MP3CatalogRowV1> rows;
-    if(serviceCatalog.Take(result,rows)) cPluginManager::CallAllServices("MP3-CatalogResult-v1",&result);
+    if(serviceCatalog.Take(result,rows)) {
+      if(result.kind==MP3_CATALOG_TRACK_BY_ID) {
+        // Match the native configured source, never mount or open on this thread.
+        for(auto &row:rows) {
+          for(cFileSource *src=MP3Sources.First(); row.source[0] && row.path[0] && src; src=MP3Sources.Next(src)) {
+            if(src->NeedsMount() || strcmp(row.source,src->BaseDir())) continue;
+            const char *root=src->RealBaseDir();
+            if(root && root[0]=='/' && strlen(root)<sizeof(row.source)) {
+              strn0cpy(row.source,root,sizeof(row.source));
+              row.flags|=MP3_CATALOG_LOCAL_SOURCE;
+              result.flags|=MP3_CATALOG_LOCAL_SOURCE;
+            }
+            break;
+          }
+          if(!(row.flags&MP3_CATALOG_LOCAL_SOURCE)) { row.source[0]=0; row.path[0]=0; }
+        }
+      }
+      cPluginManager::CallAllServices("MP3-CatalogResult-v1",&result);
+    }
   }
 #endif
   // Bounded owner-thread event dispatch, independent of menu visibility.

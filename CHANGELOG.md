@@ -543,3 +543,5 @@ Validation: SQL-only migration, upsert and fingerprint check passed locally (SQL
 ## Upstream baseline
 
 - 2025-01-03 — Version 0.10.5 ([e48c800](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/e48c8008e63bc8c5cb8d1edef78fdc5b11442eac)). Earlier upstream versions and attribution remain in [HISTORY](HISTORY).
+
+Exact-track results may carry a configured local source root and complete relative path; this is provider evidence only, not a file-access grant. Native VDR service regression covers both fixture tracks and a missing ID.

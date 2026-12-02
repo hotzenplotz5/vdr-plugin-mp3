@@ -386,6 +386,7 @@ public:
         const auto &row=r.rows[i];
         queryResult+="|"+std::to_string(row.id)+","+std::to_string(row.favorite)+","+std::to_string(row.count)+","+row.title;
         if(row.flags&MP3_CATALOG_ALBUM_SOURCE_ALIAS) queryResult+=","+std::string(row.source);
+        if(r.kind==MP3_CATALOG_TRACK_BY_ID) queryResult+=","+std::string(row.source)+","+row.path;
       }
       return true;
     }
@@ -577,7 +578,9 @@ public:
       MP3CatalogQueryV1 q{}; q.size=sizeof(q);
       std::istringstream in(option?option:"");
       std::string search;
-      if(!(in>>q.kind>>q.limit>>q.offset>>q.flags>>q.playlistId)) { code=501; return "Bad query"; }
+      int64_t identity=0;
+      if(!(in>>q.kind>>q.limit>>q.offset>>q.flags>>identity)) { code=501; return "Bad query"; }
+      if(q.kind==MP3_CATALOG_TRACK_BY_ID) q.trackId=identity; else q.playlistId=identity;
       std::getline(in>>std::ws,search);
       if(!strcasecmp(command,"MP3QUERYARTIST"))
         strn0cpy(q.artist,search.c_str(),sizeof(q.artist));

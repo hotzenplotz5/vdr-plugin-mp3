@@ -3,6 +3,7 @@
 #define VDR_MP3_MUSIC_SERVICE_CATALOG_H
 #include "service.h"
 #include "music-query.h"
+#include "music-path.h"
 #include <cstring>
 #include <climits>
 #include <memory>
@@ -34,12 +35,12 @@ public:
     const uint32_t allowedFlags=in.kind==MP3_CATALOG_TRACKS
       ? MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_FAVORITES_ONLY|MP3_CATALOG_ALBUM_SOURCE_ALIAS
       : in.kind==MP3_CATALOG_ALBUMS ? MP3_CATALOG_ALBUM_ARTWORK_ID|MP3_CATALOG_ALBUM_SOURCE_ALIAS : 0;
-    if(in.limit<1 || in.limit>128 || in.offset>INT_MAX-128 || in.playlistId<0 ||
+    const bool exactTrack=in.kind==MP3_CATALOG_TRACK_BY_ID;
+    if(in.limit<1 || in.limit>128 || in.offset>INT_MAX-128 || (!exactTrack && in.playlistId<0) ||
        (in.flags&~allowedFlags) ||
        !Terminated(in.source) || !Terminated(in.artist) || !Terminated(in.album) ||
        !Terminated(in.albumArtist) || !Terminated(in.genre) || !Terminated(in.search)) return;
     Query q;
-    const bool exactTrack=in.kind==MP3_CATALOG_TRACK_BY_ID;
     switch(in.kind) {
       case MP3_CATALOG_TRACKS:
       case MP3_CATALOG_TRACK_BY_ID: q.kind=Query::Kind::Tracks; break;
@@ -97,6 +98,12 @@ public:
         row.id=t.id; row.durationMs=t.durationMs; row.favorite=t.favorite;
         row.disc=t.disc; row.number=t.number; row.year=t.year;
         Copy(row.source,t.source,row.flags); Copy(row.path,t.path,row.flags);
+        if(kind==MP3_CATALOG_TRACK_BY_ID) {
+          std::string dir,name;
+          if(t.source.empty() || t.source.size()>=sizeof(row.source) || t.source.find('\0')!=std::string::npos ||
+             t.path.size()>=sizeof(row.path) || t.path.find('\0')!=std::string::npos ||
+             !SplitTrackPath(t.path,dir,name)) { row.source[0]=0; row.path[0]=0; }
+        }
         Copy(row.title,t.title,row.flags); Copy(row.artist,t.artist,row.flags);
         Copy(row.album,t.album,row.flags); Copy(row.albumArtist,t.albumArtist,row.flags);
         Copy(row.genre,t.genre,row.flags);

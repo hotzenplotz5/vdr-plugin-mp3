@@ -148,6 +148,9 @@ struct MP3LyricsPageV1 {
 // MP3_CAP_EXACT_TRACK_QUERY: TRACK_BY_ID accepts a positive trackId,
 // limit=1, offset=0 and no other filters or flags. Returns zero or one
 // native catalog row; it does not authorize or open the referenced file.
+// LOCAL_SOURCE on a TRACK_BY_ID row means source is the configured local
+// root and path is its complete relative track path. Without it both fields
+// are empty. Consumers must independently validate and open the file.
 enum MP3CatalogKindV1 {
   MP3_CATALOG_TRACKS=1, MP3_CATALOG_ARTISTS=2, MP3_CATALOG_ALBUMS=3,
   MP3_CATALOG_GENRES=4, MP3_CATALOG_PLAYLISTS=5,
@@ -161,7 +164,8 @@ enum MP3CatalogFlagsV1 {
   MP3_CATALOG_EXACT_ALBUM_ARTIST=1, MP3_CATALOG_FAVORITES_ONLY=2,
   MP3_CATALOG_SUPPORTS_FAVORITES=4, MP3_CATALOG_SUPPORTS_PLAYLISTS=8,
   MP3_CATALOG_MORE=16, MP3_CATALOG_TRUNCATED=32,
-  MP3_CATALOG_ALBUM_ARTWORK_ID=64, MP3_CATALOG_ALBUM_SOURCE_ALIAS=128
+  MP3_CATALOG_ALBUM_ARTWORK_ID=64, MP3_CATALOG_ALBUM_SOURCE_ALIAS=128,
+  MP3_CATALOG_LOCAL_SOURCE=256
 };
 struct MP3CatalogQueryV1 {
   uint32_t size, kind, flags, limit, offset;

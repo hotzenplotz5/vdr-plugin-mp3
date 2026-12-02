@@ -891,7 +891,7 @@ with log_path.open("w") as log:
             observed_key("Ok","All tracks","Synthetic 000000","recovered_page")
             print("NATIVE_OSD_100K=PASS",flush=True)
         elif args.mode=="services":
-            assert int(ok("PLUG mp3testoutput MP3CAP")) & 32767 == 32767
+            assert int(ok("PLUG mp3testoutput MP3CAP")) & 65535 == 65535
             for check in range(1,9):
                 assert ok(f"PLUG mp3testoutput MP3SERVICECHECK {check}")=="PASS",check
             print("native service ABI validation and wrong-thread rejection passed",flush=True)
@@ -942,6 +942,13 @@ with log_path.open("w") as log:
             values,rows=query(1,1,1,search="Part")
             second=int(rows[0].split(",")[0])
             assert first>0 and second>0 and first!=second and not values[2]&16
+            for track_id,number in ((first,1),(second,2)):
+                exact,track_rows=query(6,1,playlist=track_id)
+                assert exact[-1]==1 and exact[2]&256 and not exact[2]&16,(exact,track_rows)
+                fields=track_rows[0].split(",")
+                assert int(fields[0])==track_id and fields[-2:]==[str(audio.resolve()),f"part{number}.flac"],fields
+            assert query(6,1,playlist=9223372036854775807)[0][-1]==0
+            print("native exact track source resolution passed",flush=True)
             assert query(2)[0][-1]==1
             assert query(3)[0][-1]==1
             values,rows=async_request("MP3QUERYARTIST 3 128 0 0 0 CI","MP3QUERYRESULT",1)
