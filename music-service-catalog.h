@@ -39,8 +39,10 @@ public:
        !Terminated(in.source) || !Terminated(in.artist) || !Terminated(in.album) ||
        !Terminated(in.albumArtist) || !Terminated(in.genre) || !Terminated(in.search)) return;
     Query q;
+    const bool exactTrack=in.kind==MP3_CATALOG_TRACK_BY_ID;
     switch(in.kind) {
-      case MP3_CATALOG_TRACKS: q.kind=Query::Kind::Tracks; break;
+      case MP3_CATALOG_TRACKS:
+      case MP3_CATALOG_TRACK_BY_ID: q.kind=Query::Kind::Tracks; break;
       case MP3_CATALOG_ARTISTS: q.kind=Query::Kind::Artists; break;
       case MP3_CATALOG_ALBUMS: q.kind=Query::Kind::Albums; break;
       case MP3_CATALOG_GENRES: q.kind=Query::Kind::Genres; break;
@@ -49,12 +51,16 @@ public:
     }
     // Album groups also support the native artist filter. Other group
     // queries support source only; reject ignored filters.
-    if(in.kind!=MP3_CATALOG_TRACKS && ((in.artist[0] && in.kind!=MP3_CATALOG_ALBUMS) || in.album[0] || in.albumArtist[0] ||
+    if(exactTrack) {
+      if(in.trackId<=0 || in.limit!=1 || in.offset || in.source[0] || in.artist[0] ||
+         in.album[0] || in.albumArtist[0] || in.genre[0] || in.search[0]) return;
+      q.trackId=in.trackId;
+    } else if(in.kind!=MP3_CATALOG_TRACKS && ((in.artist[0] && in.kind!=MP3_CATALOG_ALBUMS) || in.album[0] || in.albumArtist[0] ||
        in.genre[0] || in.search[0] || in.playlistId)) return;
     if(in.kind==MP3_CATALOG_PLAYLISTS && in.source[0]) return;
     if(in.albumArtist[0] && !(in.flags&MP3_CATALOG_EXACT_ALBUM_ARTIST)) return;
     q.source=in.source; q.artist=in.artist; q.album=in.album; q.albumArtist=in.albumArtist;
-    q.genre=in.genre; q.search=in.search; q.playlistId=in.playlistId;
+    q.genre=in.genre; q.search=in.search; q.playlistId=exactTrack?0:in.playlistId;
     q.exactAlbumArtist=(in.flags&MP3_CATALOG_EXACT_ALBUM_ARTIST)!=0;
     q.favoritesOnly=(in.flags&MP3_CATALOG_FAVORITES_ONLY)!=0;
     q.albumArtworkIds=(in.flags&MP3_CATALOG_ALBUM_ARTWORK_ID)!=0;
@@ -80,12 +86,13 @@ public:
     if(result.supportsFavorites) out.flags|=MP3_CATALOG_SUPPORTS_FAVORITES;
     if(result.supportsPlaylists) out.flags|=MP3_CATALOG_SUPPORTS_PLAYLISTS;
     Copy(out.error,result.error,out.flags);
-    const auto available=kind==MP3_CATALOG_TRACKS?result.tracks.size():result.groups.size();
+    const bool tracks=kind==MP3_CATALOG_TRACKS || kind==MP3_CATALOG_TRACK_BY_ID;
+    const auto available=tracks?result.tracks.size():result.groups.size();
     if(available>limit) out.flags|=MP3_CATALOG_MORE;
     rows.clear(); rows.resize(std::min<std::size_t>(available,limit));
     for(std::size_t i=0;i<rows.size();++i) {
       auto &row=rows[i];
-      if(kind==MP3_CATALOG_TRACKS) {
+      if(tracks) {
         const auto &t=result.tracks[i];
         row.id=t.id; row.durationMs=t.durationMs; row.favorite=t.favorite;
         row.disc=t.disc; row.number=t.number; row.year=t.year;

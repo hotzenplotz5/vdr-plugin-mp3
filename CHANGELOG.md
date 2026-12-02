@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-02: opt-in exact native track-ID lookup in the existing asynchronous catalog query service. Reuses the indexed native track query, retains v1 ABI layout and does not change native playback or open files. Standalone adapter regression added; CI pending.
+
 - 2026-12-02: native queue/lyrics fixture main-thread dispatch correction ([dd8555c](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/dd8555c233c626d44a7a64966e032d4396db71ff)). CI [46826411386](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46826411386) on `dd8555c233c626d44a7a64966e032d4396db71ff` passed 15/15 jobs. Actual [native VDR 2.8.4 log](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46826411386/job/143272481193) confirms paged queue readback and stable revision, on-demand timed lyrics without OSD, and exact album playback and append to paused queue. Physical VDR and Suite integration acceptance remain separate.
 
 - 2026-12-02: current-track paged lyrics for external clients using the native on-demand worker, existing lyrics preferences and completion event. No OSD dependency or additional worker. Native CI verified as above.

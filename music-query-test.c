@@ -85,6 +85,34 @@ int main()
     input.kind=MP3_CATALOG_ARTISTS;
     service.Submit(path,input);
     assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    input={}; input.size=sizeof(input); input.kind=MP3_CATALOG_TRACK_BY_ID; input.limit=1;
+    for(int64_t trackId:{1,2,999}) {
+      input.trackId=trackId;
+      service.Submit(path,input);
+      assert(input.status==MP3_CATALOG_ACCEPTED && input.requestId);
+      const auto exactDeadline=std::chrono::steady_clock::now()+timeout;
+      while(!service.HasCompletion() && std::chrono::steady_clock::now()<exactDeadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      assert(service.Take(response,rows) && response.requestId==input.requestId);
+      assert(response.status==MP3_CATALOG_ACCEPTED && response.kind==MP3_CATALOG_TRACK_BY_ID);
+      assert(!(response.flags&MP3_CATALOG_MORE));
+      if(trackId==999) assert(rows.empty());
+      else {
+        assert(rows.size()==1 && rows[0].id==trackId);
+        assert(std::strcmp(rows[0].source,"local")==0);
+        assert(std::strcmp(rows[0].path,trackId==1?"a.flac":"b.flac")==0);
+      }
+    }
+    input.trackId=0; service.Submit(path,input);
+    assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    input.trackId=2; input.limit=2; service.Submit(path,input);
+    assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    input.limit=1; input.offset=1; service.Submit(path,input);
+    assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    input.offset=0; std::strcpy(input.search,"Other"); service.Submit(path,input);
+    assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    input.search[0]=0; input.flags=MP3_CATALOG_FAVORITES_ONLY; service.Submit(path,input);
+    assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
     service.Stop();
   }
   q.artist.clear();

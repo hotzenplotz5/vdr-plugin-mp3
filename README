@@ -693,6 +693,10 @@ A TRACKS request using this alias, exact album artist flag and album title
 selects the same native release, even when titles repeat across sources.
 The alias is an identity, not an authorization credential; no source path is
 needed by the external client. Legacy callers keep their original rows.
+With MP3_CAP_EXACT_TRACK_QUERY, the existing catalog service accepts
+MP3_CATALOG_TRACK_BY_ID, a positive trackId, limit=1, offset=0 and no
+other filters. It reads zero or one exact native catalog row without
+changing playback or the queue. A catalog row is not a file-access grant.
 MP3-CatalogPlay-v1 resolves a track ID, exact album identity or playlist ID
 on its own query worker; explicitly select replacement or enqueue.
 MP3_CAP_LYRICS_PAGE exposes MP3-LyricsPage-v1 for the current catalog track

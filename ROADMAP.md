@@ -634,3 +634,15 @@ No production service thread-affinity change.
 
 CI [46826411386](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46826411386) on `dd8555c233c626d44a7a64966e032d4396db71ff` passed 15/15 jobs. Actual [native VDR 2.8.4 log](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46826411386/job/143272481193) confirms paged queue readback and stable revision, on-demand timed lyrics without OSD, and exact album playback and append to paused queue. Physical VDR and Suite integration acceptance remain separate.
 
+
+### Exact native track identity lookup for independent client audio (2026-12-02)
+
+MP3_CAP_EXACT_TRACK_QUERY (32768) extends the existing catalog query with
+TRACK_BY_ID, using the existing indexed Query::trackId and the same worker,
+request/result correlation and row format. No schema, new service, worker
+or native playback change. Existing playlistId storage is aliased as trackId
+only for this opt-in query; v1 binary layout is unchanged. Standalone adapter
+regressions exercise exact IDs, missing IDs and invalid mixed filters.
+This resolves catalog identity only, not authorized file access or browser
+streaming. Configured-source validation and the Suite MediaSession gateway
+remain separate. Exact-head CI pending.

@@ -45,7 +45,7 @@ enum MP3CapabilityV1 {
   MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
   MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256,
   MP3_CAP_FILTERED_ALBUMS=512, MP3_CAP_ALBUM_ARTWORK_ID=1024, MP3_CAP_ALBUM_SOURCE_ALIAS=2048,
-  MP3_CAP_ALBUM_ALIAS_PLAY=4096, MP3_CAP_QUEUE_PAGE=8192, MP3_CAP_LYRICS_PAGE=16384
+  MP3_CAP_ALBUM_ALIAS_PLAY=4096, MP3_CAP_QUEUE_PAGE=8192, MP3_CAP_LYRICS_PAGE=16384, MP3_CAP_EXACT_TRACK_QUERY=32768
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -145,9 +145,13 @@ struct MP3LyricsPageV1 {
 // title/artist. TRACKS accepts the alias with EXACT_ALBUM_ARTIST and album
 // to resolve the native group on the catalog worker. Missing aliases return
 // an empty page. Legacy queries and all struct layouts remain unchanged.
+// MP3_CAP_EXACT_TRACK_QUERY: TRACK_BY_ID accepts a positive trackId,
+// limit=1, offset=0 and no other filters or flags. Returns zero or one
+// native catalog row; it does not authorize or open the referenced file.
 enum MP3CatalogKindV1 {
   MP3_CATALOG_TRACKS=1, MP3_CATALOG_ARTISTS=2, MP3_CATALOG_ALBUMS=3,
-  MP3_CATALOG_GENRES=4, MP3_CATALOG_PLAYLISTS=5
+  MP3_CATALOG_GENRES=4, MP3_CATALOG_PLAYLISTS=5,
+  MP3_CATALOG_TRACK_BY_ID=6 // opt-in exact catalog read; no playback mutation
 };
 enum MP3CatalogStatusV1 {
   MP3_CATALOG_ACCEPTED=0, MP3_CATALOG_DISABLED=1, MP3_CATALOG_INVALID=2,
@@ -161,7 +165,7 @@ enum MP3CatalogFlagsV1 {
 };
 struct MP3CatalogQueryV1 {
   uint32_t size, kind, flags, limit, offset;
-  int64_t playlistId;
+  union { int64_t playlistId; int64_t trackId; }; // trackId only for TRACK_BY_ID
   char source[4096], artist[1024], album[1024], albumArtist[1024], genre[1024], search[1024];
   uint64_t requestId; // set by provider only on acceptance
   uint32_t status;
