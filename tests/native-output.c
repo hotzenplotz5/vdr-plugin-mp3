@@ -433,7 +433,7 @@ public:
       long long track=0;
       if(sscanf(option,"%lld %u %u",&track,&page->offset,&page->limit)!=3) { code=501;return "Invalid"; }
       page->trackId=track;
-      if(!mp3 || !mp3->Service("MP3-LyricsPage-v1",page.get())) {code=550;return "Unavailable";}
+      if(!Invoke("MP3-LyricsPage-v1",*page)) {code=550;return "Unavailable";}
       std::string result=std::to_string(page->status)+" "+std::to_string(page->state)+" "+
         std::to_string(page->kind)+" "+std::to_string(page->revision)+" "+
         std::to_string(page->total)+" "+std::to_string(page->count);
@@ -444,7 +444,7 @@ public:
     if(!strcasecmp(command,"MP3QUEUE")) {
       MP3QueuePageV1 page{}; page.size=sizeof(page);
       if(sscanf(option,"%u %u",&page.offset,&page.limit)!=2 ||
-         !mp3 || !mp3->Service("MP3-QueuePage-v1",&page)) { code=550; return "Unavailable"; }
+         !Invoke("MP3-QueuePage-v1",page)) { code=550; return "Unavailable"; }
       std::string result=std::to_string(page.status)+" "+std::to_string(page.revision)+" "+
         std::to_string(page.selected)+" "+std::to_string(page.total)+" "+std::to_string(page.count);
       for(unsigned i=0;i<page.count;++i) {

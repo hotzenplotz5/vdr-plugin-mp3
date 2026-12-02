@@ -1217,7 +1217,7 @@ with log_path.open("w") as log:
                 return list(map(int,header.split())),rows
             q0,rows0=queue_page(0,1)
             q1,rows1=queue_page(1,1)
-            assert q0[0]==q1[0]==0 and q0[1]==q1[1]>0
+            assert q0[0]==q1[0]==0 and q0[1]==q1[1]>0,(q0,q1,rows0,rows1)
             assert q0[2:]==q1[2:]==[1,2,1],(q0,q1)
             assert rows0[0].split(",",2)[:2]==["1",str(first)],rows0
             assert rows1[0].split(",",2)[:2]==["2",str(second)],rows1

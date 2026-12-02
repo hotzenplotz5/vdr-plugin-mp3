@@ -625,3 +625,9 @@ thread broadcasts it. Track change cancels old work, and local/online and
 synchronized preferences remain native. Pages copy complete bounded lines.
 Tests cover hidden view demand, stale identity, completion and actual local
 LRC readback while paused without OSD. CI pending.
+
+Queue CI #46824779098: 14/15 jobs passed, native VDR fixture failed at
+queue page status/revision assertion. The test SVDRP handler called the
+main-thread-only service directly; it now uses the same existing Invoke
+main-thread dispatch helper as catalog/control. Lyrics fixture uses it too.
+No production service thread-affinity change. Revalidation pending.
