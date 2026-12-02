@@ -193,6 +193,7 @@ private:
   std::condition_variable changed;
   std::thread thread;
   Resolver resolver;
+  std::function<void()> completionHint;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   LyricsFetch fetch;
   bool resetCache=false;
@@ -245,11 +246,18 @@ private:
 #endif
         value=std::make_shared<const Result>(std::move(local));
       } catch(...) {}
+      std::function<void()> hint;
       {
         std::lock_guard<std::mutex> lock(mutex);
-        if(!stopping && !cancelled()) {snapshot.pending=false;snapshot.result=std::move(value);}
+        if(!stopping && !cancelled()) {
+          snapshot.pending=false;snapshot.result=std::move(value);
+          hint=completionHint;
+        }
       }
       changed.notify_all();
+      // Internal invalidation only, outside the worker mutex. The existing
+      // main-thread event bus delivers the hint, never a borrowed lyric pointer.
+      if(hint) { try { hint(); } catch(...) {} }
     }
   }
 public:
@@ -268,6 +276,10 @@ public:
     latest.store(0);pending=Request();snapshot=Snapshot();resetCache=true;changed.notify_all();
   }
 #endif
+  void SetCompletionHint(std::function<void()> hint) {
+    std::lock_guard<std::mutex> lock(mutex);
+    completionHint=std::move(hint);
+  }
   Worker(const Worker&)=delete;
   Worker& operator=(const Worker&)=delete;
   ~Worker(){Stop();}
@@ -309,19 +321,21 @@ public:
   }
 };
 
-// Playback publishes a copied track identity; only a visible lyrics view
-// submits work. Closing it clears results without waiting for filesystem I/O.
+// Playback publishes a copied track identity. A visible native lyrics view
+// or an explicit current-track request submits work, never background polling.
+// A remote request lasts only for the current track.
 class Session {
   mutable std::mutex mutex;
   Worker worker;
   std::string root,relative;
-  bool visible=false,preferTimed=true;
+  bool visible=false,preferTimed=true,externalRequested=false;
+  std::int64_t catalogTrackId=0;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   Signature signature;
   bool online=false;
 #endif
   void Submit() {
-    if(visible && !root.empty() && !relative.empty()) worker.Submit(root,relative,preferTimed
+    if((visible||externalRequested) && !root.empty() && !relative.empty()) worker.Submit(root,relative,preferTimed
 #ifdef HAVE_MUSIC_ONLINE_METADATA
       ,signature,online
 #endif
@@ -348,9 +362,10 @@ public:
 #ifdef HAVE_MUSIC_ONLINE_METADATA
       ,const Signature &identity=Signature()
 #endif
-      ) {
+      ,std::int64_t catalogId=0) {
     std::lock_guard<std::mutex> lock(mutex);
     worker.Cancel();root=base;relative=path;
+    catalogTrackId=catalogId;externalRequested=false;
 #ifdef HAVE_MUSIC_ONLINE_METADATA
     signature=identity;
 #endif
@@ -359,8 +374,24 @@ public:
   void View(bool show,bool prefer=true) {
     std::lock_guard<std::mutex> lock(mutex);
     if(visible==show && preferTimed==prefer)return;
+    if(externalRequested && !show) {visible=false;return;}
+    if(externalRequested && preferTimed==prefer && worker.Get().id) {visible=show;return;}
     worker.Cancel();visible=show;preferTimed=prefer;Submit();
   }
+  Worker::Snapshot RequestCurrent(std::int64_t trackId,bool prefer) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if(trackId<=0 || trackId!=catalogTrackId || root.empty() || relative.empty()) return {};
+    if(!externalRequested) {
+      externalRequested=true;
+      if(!visible && preferTimed!=prefer) {
+        preferTimed=prefer;worker.Cancel();
+      }
+    }
+    auto snapshot=worker.Get();
+    if(!snapshot.id) {Submit();snapshot=worker.Get();}
+    return snapshot;
+  }
+  void SetCompletionHint(std::function<void()> hint) {worker.SetCompletionHint(std::move(hint));}
   Worker::Snapshot Get() const {return worker.Get();}
   void Stop() {worker.Stop();}
 };

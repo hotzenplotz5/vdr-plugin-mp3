@@ -45,14 +45,14 @@ enum MP3CapabilityV1 {
   MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
   MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256,
   MP3_CAP_FILTERED_ALBUMS=512, MP3_CAP_ALBUM_ARTWORK_ID=1024, MP3_CAP_ALBUM_SOURCE_ALIAS=2048,
-  MP3_CAP_ALBUM_ALIAS_PLAY=4096, MP3_CAP_QUEUE_PAGE=8192
+  MP3_CAP_ALBUM_ALIAS_PLAY=4096, MP3_CAP_QUEUE_PAGE=8192, MP3_CAP_LYRICS_PAGE=16384
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
 };
 enum MP3EventKindV1 {
   MP3_EVENT_STATE=1, MP3_EVENT_TRACK=2, MP3_EVENT_QUEUE=3,
-  MP3_EVENT_SEEK=4, MP3_EVENT_SCAN=5, MP3_EVENT_LIBRARY=6
+  MP3_EVENT_SEEK=4, MP3_EVENT_SCAN=5, MP3_EVENT_LIBRARY=6, MP3_EVENT_LYRICS=7
 };
 enum MP3ScanStateV1 {
   MP3_SCAN_IDLE=0, MP3_SCAN_RUNNING=1, MP3_SCAN_COMPLETE=2,
@@ -107,6 +107,25 @@ struct MP3QueuePageV1 {
   uint64_t revision;
   uint32_t selected, total, count;
   MP3QueueRowV1 rows[MP3_QUEUE_PAGE_MAX];
+};
+
+// Current catalog track lyrics, requested on demand. The existing native
+// lyrics worker owns resolution, cancellation, local/online preferences.
+// The result is a page of complete lines; no filename or path is accepted.
+// state: 0 no matching track, 1 pending, 2 ready (kind may be missing).
+// kind: 0 missing, 1 plain, 2 timed, 3 invalid, 4 instrumental.
+// origin: 0 none, 1 LRC, 2 embedded, 3 TXT, 4 online.
+enum { MP3_LYRICS_PAGE_MAX=12, MP3_LYRICS_LINE_MAX=8192 };
+struct MP3LyricsLineV1 {
+  int32_t timeMs; // -1 for plain text
+  char text[MP3_LYRICS_LINE_MAX+1];
+};
+struct MP3LyricsPageV1 {
+  uint32_t size,offset,limit,status;
+  int64_t trackId; // expected current catalog track, positive
+  uint64_t revision;
+  uint32_t state,kind,origin,total,count;
+  MP3LyricsLineV1 lines[MP3_LYRICS_PAGE_MAX];
 };
 
 // Asynchronous catalog API. Submit on the main thread; one independent

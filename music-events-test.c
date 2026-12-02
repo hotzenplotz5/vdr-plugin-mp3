@@ -27,5 +27,9 @@ int main() {
   assert(n==64 && bus.Snapshot().sequence==108 && !bus.HasEvents());
   bus.Mode(MP3_STATE_STOPPED,2000);
   assert(bus.Snapshot().trackId==0 && bus.Snapshot().filename[0]==0);
+  const auto before=bus.Snapshot().sequence;
+  bus.LyricsChanged();
+  assert(bus.Take(e) && e.state.sequence==before); // stopped event
+  assert(bus.Take(e) && e.kind==MP3_EVENT_LYRICS && e.state.sequence==before+1);
   std::puts("native event queue ordering, coalescing, overflow and snapshot passed");
 }

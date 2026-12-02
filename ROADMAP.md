@@ -614,3 +614,14 @@ No decoder probes, database query, new worker or path/URL export. The native
 paused append fixture checks both pages, selection, common revision and
 invalid limits. Existing ABI structures and disabled-library flags remain
 unchanged. CI pending; queue reorder/remove are separate capabilities.
+
+### Native current-track lyrics readback (2026-12-02)
+
+MP3_CAP_LYRICS_PAGE (16384) and MP3-LyricsPage-v1 extend the existing
+Session/Worker demand lifecycle to a current catalog track request, not a
+persistent external view or arbitrary filename. The native worker publishes
+an internal MP3_EVENT_LYRICS invalidation on completion; the existing main
+thread broadcasts it. Track change cancels old work, and local/online and
+synchronized preferences remain native. Pages copy complete bounded lines.
+Tests cover hidden view demand, stale identity, completion and actual local
+LRC readback while paused without OSD. CI pending.

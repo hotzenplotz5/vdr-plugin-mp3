@@ -81,6 +81,10 @@ public:
     if(scan>=MP3_SCAN_COMPLETE) ++state.libraryRevision; // partial scans can also commit
     Push(MP3_EVENT_SCAN);
   }
+  void LyricsChanged() {
+    std::lock_guard<std::mutex> lock(mutex);
+    Push(MP3_EVENT_LYRICS);
+  }
   void LibraryChanged() {
     std::lock_guard<std::mutex> lock(mutex);
     ++state.libraryRevision;

@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-02: current-track paged lyrics for external clients using the native on-demand worker, existing lyrics preferences and completion event. No OSD dependency or additional worker. CI pending.
+
 - 2026-12-02: native bounded queue pages through MP3-QueuePage-v1, with queue revision, selected row, catalog IDs and display metadata, no file paths. CI pending.
 
 - 2026-12-02: native play/append by exact opaque album identity (MP3_CAP_ALBUM_ALIAS_PLAY); resolve on the existing play worker, retain legacy playback and queue admission semantics. CI pending.

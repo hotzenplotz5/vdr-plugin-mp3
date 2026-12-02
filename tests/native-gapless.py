@@ -49,6 +49,7 @@ for name in ("sources.conf", "channels.conf"):
     "PrimaryDVB = 1\nmp3.BgrScan = 0\n"
     + ("mp3.BackgrMode = 2\nmp3.ModernReplay = 1\nmp3.AmbientReplay = 0\nmp3.DefaultReplayView = 0\nmp3.LyricsEnabled = 1\nmp3.OnlineLyrics = 0\n" if args.mode=="modern-info" else "mp3.BackgrMode = 0\n") +
     (f"mp3.CoverMode = {modern_cover_mode}\nmp3.LyricsEnabled = 0\n" if args.modern_layout_only else "") +
+    ("mp3.LyricsEnabled = 1\nmp3.OnlineLyrics = 0\n" if args.mode=="services" else "") +
     "mp3.TargetLevel = 0\nmp3.AudioMode = 0\n"
     f"mp3.ReplayGainMode = {1 if args.mode=='clip' else 3}\n"
     "mp3.Only48kHz = 1\n"
@@ -91,6 +92,8 @@ if args.mode=="modern-info":
         "[00:00.00]First fixture\n[00:02.00]Second fixture\n"
         "[00:04.00]Third fixture\n[00:06.00]Fourth fixture\n[00:08.00]Fifth fixture\n")
     (audio/"part2.txt").write_text("".join(f"Plain fixture line {n:02d}\n" for n in range(1,31)))
+if args.mode=="services":
+    (audio/"part1.lrc").write_text("[00:00.00]First fixture\n[00:01.00]Second fixture\n")
 pcm=b"".join(parts)
 output_counts=[(n*48000+r-1)//r for n,r in zip(counts,rates)]
 expected_bytes=sum(output_counts)*4
@@ -888,7 +891,7 @@ with log_path.open("w") as log:
             observed_key("Ok","All tracks","Synthetic 000000","recovered_page")
             print("NATIVE_OSD_100K=PASS",flush=True)
         elif args.mode=="services":
-            assert int(ok("PLUG mp3testoutput MP3CAP")) & 16383 == 16383
+            assert int(ok("PLUG mp3testoutput MP3CAP")) & 32767 == 32767
             for check in range(1,9):
                 assert ok(f"PLUG mp3testoutput MP3SERVICECHECK {check}")=="PASS",check
             print("native service ABI validation and wrong-thread rejection passed",flush=True)
@@ -1221,6 +1224,17 @@ with log_path.open("w") as log:
             assert queue_page(2,1)[0][-1]==0
             assert queue_page(0,13)[0][0]==2
             print("native paged queue readback and stable revision passed",flush=True)
+            def lyric_page(track,offset,limit):
+                header,*rows=ok(f"PLUG mp3testoutput MP3LYRICS {track} {offset} {limit}").split("|")
+                return list(map(int,header.split())),rows
+            assert lyric_page(second,0,1)[0][1]==0
+            wait("current lyrics ready",lambda:lyric_page(first,0,1)[0][1]==2)
+            l0,lines0=lyric_page(first,0,1)
+            l1,lines1=lyric_page(first,1,1)
+            assert l0[:3]==l1[:3]==[0,2,2] and l0[3]==l1[3]>0
+            assert l0[4:]==l1[4:]==[2,1]
+            assert lines0==["0,First fixture"] and lines1==["1000,Second fixture"]
+            print("native on-demand timed lyrics without OSD passed",flush=True)
             assert ok("PLUG mp3testoutput MP3CMD 1 0")=="0"
             wait("append end",lambda:command("PLUG mp3 CURR")[0]==550,40)
             assert capture()[0]==expected_bytes,capture()

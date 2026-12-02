@@ -128,6 +128,8 @@ public:
 extern cPlayManager *mgr;
 #ifdef HAVE_MUSIC_LIBRARY
 void StopReplayArtwork(void);
+struct MP3LyricsPageV1;
+void ReadReplayLyrics(MP3LyricsPageV1 &page);
 #ifdef HAVE_MUSIC_ONLINE_METADATA
 void ConfigureReplayLyrics(bool enabled);
 #endif

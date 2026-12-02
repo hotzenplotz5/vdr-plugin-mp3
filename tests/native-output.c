@@ -427,6 +427,20 @@ public:
       if(!mp3 || !mp3->Service("MP3-Capabilities-v1",&caps)) { code=550; return "Unavailable"; }
       return cString::sprintf("%u",caps.flags);
     }
+    if(!strcasecmp(command,"MP3LYRICS")) {
+      auto page=std::make_unique<MP3LyricsPageV1>();
+      page->size=sizeof(*page);
+      long long track=0;
+      if(sscanf(option,"%lld %u %u",&track,&page->offset,&page->limit)!=3) { code=501;return "Invalid"; }
+      page->trackId=track;
+      if(!mp3 || !mp3->Service("MP3-LyricsPage-v1",page.get())) {code=550;return "Unavailable";}
+      std::string result=std::to_string(page->status)+" "+std::to_string(page->state)+" "+
+        std::to_string(page->kind)+" "+std::to_string(page->revision)+" "+
+        std::to_string(page->total)+" "+std::to_string(page->count);
+      for(unsigned i=0;i<page->count;++i)
+        result+="|"+std::to_string(page->lines[i].timeMs)+","+page->lines[i].text;
+      return cString(result.c_str());
+    }
     if(!strcasecmp(command,"MP3QUEUE")) {
       MP3QueuePageV1 page{}; page.size=sizeof(page);
       if(sscanf(option,"%u %u",&page.offset,&page.limit)!=2 ||

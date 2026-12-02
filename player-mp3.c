@@ -1634,6 +1634,7 @@ cMP3Player::cMP3Player()
 #ifdef HAVE_MUSIC_LIBRARY
   replayLyrics.View(false);
   replayLyrics.Track("","");
+  replayLyrics.SetCompletionHint([] {mp3audio::playbackEvents.LyricsChanged();});
 #ifdef HAVE_MUSIC_ONLINE_METADATA
   replayLyrics.ConfigureOnline(MP3Setup.OnlineLyricsAllowed(),true);
 #endif
@@ -1955,6 +1956,25 @@ void cMP3Player::Action(void)
                   total=SecondsToFrames(si->Total);
                 }
               d(printf("mp3: isStream=%d levelgood=%d haslevel=%d\n",(int)isStream.load(),levelgood,haslevel))
+#ifdef HAVE_MUSIC_LIBRARY
+              // Publish the current catalog identity for lyrics independently
+              // of OSD/artwork mode. The worker runs only on explicit demand.
+              std::string lyricsRoot,lyricsRelative;
+              if(!isStream && playing->CatalogArtwork(lyricsRoot,lyricsRelative)) {
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+                mp3lyrics::Signature identity;
+                if(si && si->Total>0 && si->Total<=3600) {
+                  identity.title=playing->CatalogTitle();
+                  identity.artist=playing->CatalogArtist();
+                  identity.album=playing->CatalogAlbum();
+                  identity.durationMs=si->Total*1000;
+                }
+                replayLyrics.Track(lyricsRoot,lyricsRelative,identity,playing->CatalogTrackId());
+#else
+                replayLyrics.Track(lyricsRoot,lyricsRelative,playing->CatalogTrackId());
+#endif
+              }
+#endif
               mp3audio::playbackEvents.Track(playing->CatalogTrackId(),si && si->Title?si->Title:playing->Name(),
                 si?si->Artist:nullptr,playing->FullPath(),si && si->Total>=0?static_cast<int>(std::min<long long>(2147483647LL,1000LL*si->Total)):-1,isStream);
               output->Init();
@@ -1964,22 +1984,6 @@ void cMP3Player::Action(void)
 #ifdef HAVE_MUSIC_LIBRARY
                 catalogArtwork=playing->CatalogArtwork(artworkRoot,artworkRelative,&artworkSource);
                 if(catalogArtwork) {
-                  if(modernRequested) {
-#ifdef HAVE_MUSIC_ONLINE_METADATA
-                    mp3lyrics::Signature identity;
-                    // Catalog metadata is immutable and already present;
-                    // duration comes from the active decoder. No DB/tag read.
-                    if(!isStream && si && si->Total>0 && si->Total<=3600) {
-                      identity.title=playing->CatalogTitle();
-                      identity.artist=playing->CatalogArtist();
-                      identity.album=playing->CatalogAlbum();
-                      identity.durationMs=si->Total*1000;
-                    }
-                    replayLyrics.Track(artworkRoot,artworkRelative,identity);
-#else
-                    replayLyrics.Track(artworkRoot,artworkRelative);
-#endif
-                  }
                   // Never leave a previous track's cover visible while its
                   // successor is being prepared. The worker replaces this
                   // static fallback only after successful conversion.
@@ -2306,6 +2310,27 @@ void cMP3Player::DoSkip(int secs)
 }
 
 #ifdef HAVE_MUSIC_LIBRARY
+void ReadReplayLyrics(MP3LyricsPageV1 &page)
+{
+  const auto current=mp3audio::playbackEvents.Snapshot();
+  if(current.trackId!=page.trackId || current.mode==MP3_STATE_STOPPED ||
+     current.mode==MP3_STATE_STARTING || current.stream) return;
+  const auto snapshot=replayLyrics.RequestCurrent(page.trackId,MP3Setup.PreferTimedLyrics!=0);
+  if(!snapshot.id) return;
+  page.revision=snapshot.id;
+  if(snapshot.pending) {page.state=1;return;}
+  if(!snapshot.result) {page.status=MP3_CATALOG_FAILED;return;}
+  const auto &result=*snapshot.result;
+  page.state=2;page.kind=static_cast<uint32_t>(result.lyrics.kind);
+  page.origin=static_cast<uint32_t>(result.origin);
+  page.total=static_cast<uint32_t>(result.lyrics.lines.size());
+  for(uint32_t n=page.offset;n<page.total && page.count<page.limit;++n) {
+    const auto &line=result.lyrics.lines[n];
+    auto &out=page.lines[page.count++];
+    out.timeMs=result.lyrics.kind==mp3lyrics::Kind::Timed?line.ms:-1;
+    std::memcpy(out.text,line.text.c_str(),line.text.size()+1);
+  }
+}
 void cMP3Player::LyricsVisible(bool visible,bool preferTimed)
 {
   replayLyrics.View(visible,preferTimed);

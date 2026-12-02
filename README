@@ -695,6 +695,11 @@ The alias is an identity, not an authorization credential; no source path is
 needed by the external client. Legacy callers keep their original rows.
 MP3-CatalogPlay-v1 resolves a track ID, exact album identity or playlist ID
 on its own query worker; explicitly select replacement or enqueue.
+MP3_CAP_LYRICS_PAGE exposes MP3-LyricsPage-v1 for the current catalog track
+when native lyrics are enabled. It reuses the native lyrics worker and existing
+local/online preferences, returns complete paged lines and a pending/ready
+state, and emits MP3_EVENT_LYRICS when resolution finishes. No paths or new
+worker. A request never prefetches lyrics for a future track.
 MP3_CAP_QUEUE_PAGE exposes MP3-QueuePage-v1 for bounded native queue reads.
 Pages retain queue order, positive catalog IDs, selected position and revision;
 classic rows have no path/URL metadata. It does not change or play the queue.

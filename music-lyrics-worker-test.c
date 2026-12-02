@@ -177,5 +177,29 @@ int main(int argc,char **argv) {
   session.View(true);
   assert(session.Get().id);
   session.Stop();
+  std::atomic<int> hints{0};
+  Session remote([](const std::string&,const std::string &name,bool,const Cancelled &) {
+    Result r;r.lyrics=Parse(name,false);return r;
+  });
+  remote.SetCompletionHint([&]{++hints;});
+  remote.Track("/","remote"
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    ,Signature{}
+#endif
+    ,42);
+  assert(!remote.Get().id && !remote.RequestCurrent(41,true).id);
+  const auto demand=remote.RequestCurrent(42,true);assert(demand.id);
+  for(int n=0;n<300 && (remote.Get().pending || !hints);++n)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  assert(hints==1 && remote.RequestCurrent(42,true).result && remote.Get().id==demand.id);
+  remote.View(true);remote.View(false);
+  assert(remote.Get().id==demand.id);
+  remote.Track("/","next"
+#ifdef HAVE_MUSIC_ONLINE_METADATA
+    ,Signature{}
+#endif
+    ,43);
+  assert(!remote.RequestCurrent(42,true).id && !remote.Get().id);
+  remote.Stop();
   std::puts("music local lyrics resolution, file bounds, on-demand session and stale worker results passed");
 }
