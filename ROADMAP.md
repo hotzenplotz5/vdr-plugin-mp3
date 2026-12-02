@@ -630,4 +630,7 @@ Queue CI #46824779098: 14/15 jobs passed, native VDR fixture failed at
 queue page status/revision assertion. The test SVDRP handler called the
 main-thread-only service directly; it now uses the same existing Invoke
 main-thread dispatch helper as catalog/control. Lyrics fixture uses it too.
-No production service thread-affinity change. Revalidation pending.
+No production service thread-affinity change.
+
+CI [46826411386](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46826411386) on `dd8555c233c626d44a7a64966e032d4396db71ff` passed 15/15 jobs. Actual [native VDR 2.8.4 log](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/46826411386/job/143272481193) confirms paged queue readback and stable revision, on-demand timed lyrics without OSD, and exact album playback and append to paused queue. Physical VDR and Suite integration acceptance remain separate.
+
