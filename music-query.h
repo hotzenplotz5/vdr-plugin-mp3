@@ -23,7 +23,7 @@ struct Query {
   enum class Kind { Artists, Albums, Genres, Tracks, AlbumPlayback, Playlists, PlaylistPlayback };
   Kind kind=Kind::Tracks;
   std::string source,artist,album,genre,search,albumArtist;
-  bool exactAlbumArtist=false,favoritesOnly=false,albumArtworkIds=false;
+  bool exactAlbumArtist=false,favoritesOnly=false,albumArtworkIds=false,opaqueAlbumSource=false;
   bool traceTiming=false;
   int limit=101,offset=0;
   sqlite3_int64 playlistId=0,trackId=0;
@@ -80,10 +80,16 @@ class QueryWorker {
     if(Cancellation::Check(&cancel)) { result.error="query cancelled"; return result; }
     const Query &q=request.query;
     switch(q.kind) {
-      case Query::Kind::Tracks:
-        result.ok=catalog.List(q.source,q.artist,q.album,q.genre,q.search,q.limit,q.offset,
+      case Query::Kind::Tracks: {
+        std::string source=q.source;
+        if(q.opaqueAlbumSource) {
+          if(!catalog.ResolveAlbumSourceAlias(q.source,source)) break;
+          if(source.empty()) { result.ok=true; break; }
+        }
+        result.ok=catalog.List(source,q.artist,q.album,q.genre,q.search,q.limit,q.offset,
                                result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr,false,q.favoritesOnly,q.playlistId,q.trackId);
         break;
+      }
       case Query::Kind::AlbumPlayback:
         result.ok=catalog.List(q.source,"",q.album,"","",4097,0,result.tracks,
                                q.exactAlbumArtist?&q.albumArtist:nullptr,true);

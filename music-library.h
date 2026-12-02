@@ -4,6 +4,7 @@
 
 #include <sqlite3.h>
 #include <string>
+#include <cstdint>
 #include <vector>
 #include "music-fold.h"
 #include "music-replaygain.h"
@@ -21,6 +22,24 @@ struct Track {
   bool favorite=false;
   ReplayGain replayGain;
 };
+
+// Stable source alias for external album identity. Not a credential or
+// filesystem path. Resolve against exact native source keys and reject
+// an ambiguous alias rather than ever selecting the wrong source.
+inline std::string AlbumSourceAlias(const std::string &source) {
+  std::uint64_t first=14695981039346656037ULL,second=7809847782465536322ULL;
+  for(unsigned char c:source) { first=(first^c)*1099511628211ULL; second=(second^c)*1099511628211ULL; }
+  const char hex[]="0123456789abcdef";
+  std::string out;
+  for(std::uint64_t value:{first,second})
+    for(int shift=60;shift>=0;shift-=4) out+=hex[(value>>shift)&15U];
+  return out;
+}
+inline bool ValidAlbumSourceAlias(const std::string &alias) {
+  if(alias.size()!=32) return false;
+  for(char c:alias) if(!((c>='0'&&c<='9')||(c>='a'&&c<='f'))) return false;
+  return true;
+}
 
 enum class GroupKind { Artist, Album, Genre, Playlist };
 struct Group {
@@ -342,6 +361,36 @@ public:
     ok=rc==SQLITE_ROW || rc==SQLITE_DONE;
     if(!ok) Fail(sqlite3_errmsg(db));
     sqlite3_finalize(s);
+    return ok;
+  }
+  // Seek distinct source keys through the existing source-leading index:
+  // one indexed seek per source, not a row-by-row walk over music tracks.
+  // Empty output is a valid stale/missing identity; collisions are errors.
+  bool ResolveAlbumSourceAlias(const std::string &alias,std::string &source) {
+    error.clear(); source.clear();
+    if(!db || !ValidAlbumSourceAlias(alias)) return Fail("invalid album source alias");
+    sqlite3_stmt *s=nullptr;
+    if(sqlite3_prepare_v2(db,"SELECT source FROM tracks WHERE source>?1 ORDER BY source LIMIT 1",-1,&s,nullptr)!=SQLITE_OK)
+      return Fail(sqlite3_errmsg(db));
+    std::string cursor;
+    bool ok=true;
+    for(;;) {
+      if(busyCancel && busyCancel(busyContext)) { ok=Fail("query cancelled"); break; }
+      if(sqlite3_bind_text(s,1,cursor.c_str(),-1,SQLITE_TRANSIENT)!=SQLITE_OK) { ok=Fail(sqlite3_errmsg(db)); break; }
+      const int rc=sqlite3_step(s);
+      if(rc==SQLITE_DONE) break;
+      if(rc!=SQLITE_ROW) { ok=Fail(sqlite3_errmsg(db)); break; }
+      const auto *value=sqlite3_column_text(s,0);
+      if(!value) { ok=Fail("invalid album source"); break; }
+      cursor.assign(reinterpret_cast<const char*>(value),static_cast<std::size_t>(sqlite3_column_bytes(s,0)));
+      if(AlbumSourceAlias(cursor)==alias) {
+        if(!source.empty()) { ok=Fail("ambiguous album source alias"); break; }
+        source=cursor;
+      }
+      if(sqlite3_reset(s)!=SQLITE_OK) { ok=Fail(sqlite3_errmsg(db)); break; }
+    }
+    sqlite3_finalize(s);
+    if(!ok) source.clear();
     return ok;
   }
   // Each batch is atomic; failed or cancelled scans never delete catalog rows.

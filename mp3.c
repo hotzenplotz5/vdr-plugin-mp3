@@ -4400,7 +4400,7 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       if(data.size!=sizeof(data)) return false;
       data.flags=MP3_CAP_PLAYBACK_STATE|MP3_CAP_PLAYBACK_CONTROL|MP3_CAP_EVENTS;
 #ifdef HAVE_MUSIC_LIBRARY
-      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID;
+      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID|MP3_CAP_ALBUM_SOURCE_ALIAS;
 #endif
     }
     return true;

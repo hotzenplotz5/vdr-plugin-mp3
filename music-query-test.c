@@ -129,6 +129,57 @@ int main()
   id=reader.Submit(path,q); assert(id);
   reader.Cancel(id);
   assert(!reader.Take(id,result) && !reader.HasCompletion());
+  // Same title and album artist in a second source must not merge.
+  // Source aliases are independent of cover track identity and page order.
+  {
+    Track duplicate=t; duplicate.source="/private/other"; duplicate.path="c.flac";
+    duplicate.artist="Other"; duplicate.number=1;
+    assert(catalog.Upsert(duplicate));
+    ServiceCatalog service;
+    MP3CatalogResultV1 response{};
+    std::vector<MP3CatalogRowV1> rows;
+    auto submit=[&](MP3CatalogQueryV1 &input) {
+      service.Submit(path,input);
+      assert(input.status==MP3_CATALOG_ACCEPTED && input.requestId);
+      const auto deadline=std::chrono::steady_clock::now()+timeout;
+      while(!service.HasCompletion() && std::chrono::steady_clock::now()<deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      assert(service.Take(response,rows) && response.requestId==input.requestId);
+      assert(response.status==MP3_CATALOG_ACCEPTED);
+    };
+    MP3CatalogQueryV1 input{};
+    input.size=sizeof(input); input.kind=MP3_CATALOG_ALBUMS; input.limit=8;
+    input.flags=MP3_CATALOG_ALBUM_SOURCE_ALIAS|MP3_CATALOG_ALBUM_ARTWORK_ID;
+    submit(input);
+    assert(rows.size()==2);
+    std::string localAlias,otherAlias;
+    for(const auto &row:rows) {
+      assert(row.flags&MP3_CATALOG_ALBUM_SOURCE_ALIAS);
+      assert(row.flags&MP3_CATALOG_ALBUM_ARTWORK_ID);
+      assert(std::string(row.title)=="Sampler");
+      assert(std::string(row.albumArtist)=="Various Artists");
+      assert(ValidAlbumSourceAlias(row.source));
+      if(row.count==2) { localAlias=row.source; assert(row.id==1); }
+      else { assert(row.count==1); otherAlias=row.source; }
+    }
+    assert(localAlias==AlbumSourceAlias("local") && otherAlias==AlbumSourceAlias(duplicate.source));
+    assert(localAlias!=otherAlias);
+    input={}; input.size=sizeof(input); input.kind=MP3_CATALOG_TRACKS; input.limit=1;
+    input.flags=MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_ALBUM_SOURCE_ALIAS;
+    std::strcpy(input.album,"Sampler"); std::strcpy(input.albumArtist,"Various Artists");
+    std::strcpy(input.source,localAlias.c_str());
+    submit(input);
+    assert(rows.size()==1 && rows[0].id==1 && response.flags&MP3_CATALOG_MORE);
+    input.offset=1; submit(input);
+    assert(rows.size()==1 && rows[0].id==2 && !(response.flags&MP3_CATALOG_MORE));
+    input.offset=0; std::strcpy(input.source,otherAlias.c_str()); submit(input);
+    assert(rows.size()==1 && std::string(rows[0].source)==duplicate.source);
+    std::strcpy(input.source,AlbumSourceAlias("missing source").c_str()); submit(input);
+    assert(rows.empty());
+    std::strcpy(input.source,"/private/other");
+    service.Submit(path,input); assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    service.Stop();
+  }
   // Hold an exclusive lock on the catalog. Exercise cancellation during
   // connection setup, not just a progress callback inside SELECT.
   catalog.Close();

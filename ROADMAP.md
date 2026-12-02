@@ -583,3 +583,14 @@ scanner or artwork service; the ID is consumed by existing MP3-CatalogArtwork-v1
 Focused query and native service regression cover full release count, exact
 candidate despite artist filtering, unflagged legacy behavior and invalid
 flag rejection. CI pending.
+
+### Native exact album source aliases for external consumers (2026-12-02)
+
+MP3_CAP_ALBUM_SOURCE_ALIAS and opt-in catalog flag preserve the native tuple
+(source, album, effective album artist) without a source path in the public
+consumer identity. The existing query worker resolves distinct source keys
+with indexed seeks, detects ambiguous aliases and reuses exact album filters.
+Album row IDs retain their existing cover-only meaning; old callers and native
+OSD behavior are unchanged. Tests distinguish identical release names/artists
+across two sources and cover pagination and missing alias. No additional DB,
+index, worker, dependency or struct layout. CI and physical acceptance pending.

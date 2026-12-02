@@ -13,7 +13,7 @@ class ServiceCatalog {
   QueryWorker reader;
   std::uint64_t active=0;
   unsigned kind=0,limit=0;
-  bool albumArtworkIds=false;
+  bool albumArtworkIds=false,albumSourceAlias=false;
   template<std::size_t N> static bool Terminated(const char (&value)[N]) {
     return std::memchr(value,0,N)!=nullptr;
   }
@@ -32,8 +32,8 @@ public:
     if(db.empty()) { in.status=MP3_CATALOG_DISABLED; return; }
     if(active) { in.status=MP3_CATALOG_BUSY; return; }
     const uint32_t allowedFlags=in.kind==MP3_CATALOG_TRACKS
-      ? MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_FAVORITES_ONLY
-      : in.kind==MP3_CATALOG_ALBUMS ? MP3_CATALOG_ALBUM_ARTWORK_ID : 0;
+      ? MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_FAVORITES_ONLY|MP3_CATALOG_ALBUM_SOURCE_ALIAS
+      : in.kind==MP3_CATALOG_ALBUMS ? MP3_CATALOG_ALBUM_ARTWORK_ID|MP3_CATALOG_ALBUM_SOURCE_ALIAS : 0;
     if(in.limit<1 || in.limit>128 || in.offset>INT_MAX-128 || in.playlistId<0 ||
        (in.flags&~allowedFlags) ||
        !Terminated(in.source) || !Terminated(in.artist) || !Terminated(in.album) ||
@@ -58,10 +58,15 @@ public:
     q.exactAlbumArtist=(in.flags&MP3_CATALOG_EXACT_ALBUM_ARTIST)!=0;
     q.favoritesOnly=(in.flags&MP3_CATALOG_FAVORITES_ONLY)!=0;
     q.albumArtworkIds=(in.flags&MP3_CATALOG_ALBUM_ARTWORK_ID)!=0;
+    const bool alias=(in.flags&MP3_CATALOG_ALBUM_SOURCE_ALIAS)!=0;
+    if(alias && in.kind==MP3_CATALOG_TRACKS) {
+      if(!q.exactAlbumArtist || q.album.empty() || !ValidAlbumSourceAlias(q.source)) return;
+      q.opaqueAlbumSource=true;
+    }
     q.limit=static_cast<int>(in.limit+1); q.offset=static_cast<int>(in.offset);
     active=reader.Submit(db,q);
     if(!active) { in.status=MP3_CATALOG_FAILED; return; }
-    kind=in.kind; limit=in.limit; albumArtworkIds=q.albumArtworkIds;
+    kind=in.kind; limit=in.limit; albumArtworkIds=q.albumArtworkIds; albumSourceAlias=alias;
     in.requestId=active; in.status=MP3_CATALOG_ACCEPTED;
   }
   bool HasCompletion() const { return reader.HasCompletion(); }
@@ -91,8 +96,16 @@ public:
       } else {
         const auto &g=result.groups[i]; row.id=g.id; row.count=g.count;
         if(kind==MP3_CATALOG_ALBUMS && albumArtworkIds) row.flags|=MP3_CATALOG_ALBUM_ARTWORK_ID;
-        Copy(row.title,g.name,row.flags); Copy(row.source,g.source,row.flags);
-        Copy(row.albumArtist,g.artist,row.flags); Copy(row.path,g.artworkTrack,row.flags);
+        Copy(row.title,g.name,row.flags);
+        Copy(row.albumArtist,g.artist,row.flags);
+        if(kind==MP3_CATALOG_ALBUMS && albumSourceAlias) {
+          Copy(row.source,AlbumSourceAlias(g.source),row.flags);
+          // A truncated title/artist cannot identify the original album.
+          // The unrelated cover path is copied only after this decision.
+          if(!g.source.empty() && !(row.flags&MP3_CATALOG_TRUNCATED))
+            row.flags|=MP3_CATALOG_ALBUM_SOURCE_ALIAS;
+        } else Copy(row.source,g.source,row.flags);
+        Copy(row.path,g.artworkTrack,row.flags);
       }
       out.flags|=row.flags;
     }
