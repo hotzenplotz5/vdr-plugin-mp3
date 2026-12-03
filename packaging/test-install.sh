@@ -55,7 +55,7 @@ vdr -L /usr/lib/vdr/plugins -P mp3 -P mplayer --version | tee /tmp/vdr-package-v
 grep -E '^mp3 \(' /tmp/vdr-package-versions
 grep -E '^mplayer \(' /tmp/vdr-package-versions
 if [[ "${TARGET_PROFILE:-}" == seahawk ]]; then
-    grep -E '^vdr \(2\.8\.4/' /tmp/vdr-package-versions
+    grep -F "vdr (${EXPECTED_VDR_VERSION:-2.8.3}/" /tmp/vdr-package-versions
 fi
 vdr -L /usr/lib/vdr/plugins -P mp3 --help >/tmp/vdr-package-help
 for option in --library-db --online-cover-cache --online-enrichment-db; do

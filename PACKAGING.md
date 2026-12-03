@@ -140,8 +140,13 @@ Recipe (after the existing Git import is current):
 lp:~hotzenplotz5/vdr-suite/+git/vdr-plugin-mp3 master
 ```
 
-Source and amd64 binary builds against the exact target ABI still need
-verification. Optional native Skin Designer integration, MLD and hardware
+The existing Seahawk CI jobs now default to VDR 2.8.3 and build a native
+source snapshot directly from committed debian/. Explicit 2.8.4 validation
+remains selectable with the workflow's vdr_version input. Ubuntu stock jobs
+retain manual quilt source preparation. The 581e340 stock builds passed;
+retry Resolute job 144571444538 resolved 2.8.3-0yavdr0~resolute but the old
+2.8.4 expectation stopped the build. New CI and actual PPA publication
+still need verification. Optional native Skin Designer integration, MLD and hardware
 output acceptance remain separate tasks.
 
 ## Library activation

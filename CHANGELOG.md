@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-03: align Seahawk package CI with the requested 2.8.3 target and exercise the committed native Debian source layout; retain explicit 2.8.4 selection and existing standalone tests. CI pending.
+
 - 2026-12-03: add an exact metadata-only TRACK_HISTORY native catalog query for clients' own listening projections, preserving native album source alias and effective artist without exposing file paths. Existing ABI layouts unchanged; regression extended, CI pending.
 
 - 2026-12-03: adopt the exported yaVDR Debian packaging for direct Launchpad daily builds on master; preserve both binary packages and native defaults outside Debian builds. Source preparation reuses committed packaging; target 2.8.3 build and publication pending.

@@ -5,14 +5,20 @@ on:
     branches: [master]
     paths:
       - 'packaging/**'
+      - 'debian/**'
       - '.github/workflows/debian-packages.yml'
       - 'Makefile'
   workflow_dispatch:
     inputs:
       vdr_ppa:
-        description: 'Optional exact target VDR PPA (ppa:owner/name); empty uses Ubuntu'
+        description: 'Override Seahawk target PPA; empty selects the expected VDR archive'
         type: string
         default: ''
+      vdr_version:
+        description: 'Expected VDR version in the selected Seahawk PPA'
+        type: choice
+        options: ['2.8.3', '2.8.4']
+        default: '2.8.3'
       dependency_ppa:
         description: 'Optional dependency PPA for the selected VDR PPA'
         type: string
@@ -50,6 +56,7 @@ jobs:
       TARGET_SERIES: ${{ matrix.series }}
       TARGET_PROFILE: ${{ matrix.profile }}
       VDR_PPA: ${{ inputs.vdr_ppa }}
+      EXPECTED_VDR_VERSION: ${{ inputs.vdr_version || '2.8.3' }}
       DEPENDENCY_PPA: ${{ inputs.dependency_ppa }}
     steps:
       - name: Install source preparation and build tools
@@ -80,30 +87,23 @@ jobs:
           rm /etc/apt/apt.conf.d/99-ci-bootstrap-ca
           if [[ "$TARGET_PROFILE" == seahawk ]]; then
             apt-get install -y --no-install-recommends software-properties-common python3-launchpadlib
+            # Select the requested ABI directly, not by a transient HTTP probe.
             if [[ -z "$VDR_PPA" ]]; then
-              # Try the exact version archive first. The older named archive
-              # can only be used if it actually publishes VDR 2.8.4.
-              for candidate in vdr-2.8.4 vdr-2.8.3; do
-                if curl -fsS --max-time 30 -o /dev/null "https://ppa.launchpadcontent.net/seahawk1986-hotmail/$candidate/ubuntu/dists/$TARGET_SERIES/Release"; then
-                  VDR_PPA="ppa:seahawk1986-hotmail/$candidate"
-                  break
-                fi
-              done
-              [[ -n "$VDR_PPA" ]] || { echo "No target VDR PPA accessible"; exit 1; }
+              VDR_PPA="ppa:seahawk1986-hotmail/vdr-$EXPECTED_VDR_VERSION"
             fi
-            if [[ -z "$DEPENDENCY_PPA" ]] && curl -fsS --max-time 30 -o /dev/null "https://ppa.launchpadcontent.net/seahawk1986-hotmail/$TARGET_SERIES-main/ubuntu/dists/$TARGET_SERIES/Release"; then
+            if [[ -z "$DEPENDENCY_PPA" ]] && curl -fsS --retry 2 --max-time 30 -o /dev/null "https://ppa.launchpadcontent.net/seahawk1986-hotmail/$TARGET_SERIES-main/ubuntu/dists/$TARGET_SERIES/Release"; then
               DEPENDENCY_PPA="ppa:seahawk1986-hotmail/$TARGET_SERIES-main"
             fi
             for ppa in "$DEPENDENCY_PPA" "$VDR_PPA"; do
               [[ -z "$ppa" ]] && continue
               [[ "$ppa" =~ ^ppa:[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$ ]]
-              add-apt-repository -y "$ppa"
+              add-apt-repository -y --no-update "$ppa"
             done
             apt-get update
             apt-cache policy vdr-dev
             candidate_version=$(apt-cache policy vdr-dev | awk '/Candidate:/ {print $2}')
-            [[ "$candidate_version" == 2.8.4 || "$candidate_version" == 2.8.4-* || "$candidate_version" == 2.8.4+* ]] || {
-              echo "Expected VDR 2.8.4; actual candidate: $candidate_version"
+            [[ "$candidate_version" == "$EXPECTED_VDR_VERSION" || "$candidate_version" == "$EXPECTED_VDR_VERSION"-* || "$candidate_version" == "$EXPECTED_VDR_VERSION"+* ]] || {
+              echo "Expected VDR $EXPECTED_VDR_VERSION; actual candidate: $candidate_version"
               exit 1
             }
           fi
@@ -112,13 +112,27 @@ jobs:
           dpkg-query -W vdr-dev libtag1-dev libsndfile1-dev
           echo "TARGET_VDR_DEV=$(dpkg-query -W -f='${Version}' vdr-dev)"
       - uses: actions/checkout@v4
-      - name: Stage pinned yaVDR packaging and build unsigned source
+        with:
+          fetch-depth: 0
+      - name: Stage yaVDR packaging and build unsigned source
         shell: bash
         run: |
           set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          python3 packaging/prepare-debian.py --series "$TARGET_SERIES" --output "$RUNNER_TEMP/package" | tee "$RUNNER_TEMP/stage.log"
-          source_dir="$(sed -n 's/^SOURCE_DIR=//p' "$RUNNER_TEMP/stage.log")"
+          if [[ "$TARGET_PROFILE" == seahawk ]]; then
+            # Exercise the root native Debian source used by the daily recipe.
+            source_dir="$RUNNER_TEMP/package/source"
+            mkdir -p "$source_dir"
+            git archive HEAD | tar -x -C "$source_dir"
+            base="$(cd "$source_dir" && dpkg-parsechangelog -SVersion)"
+            revision="$(git rev-list --first-parent --count HEAD)"
+            version="$base+daily3+$(date -u +%Y%m%d%H%M)+r$revision+g${GITHUB_SHA:0:7}"
+            (cd "$source_dir" && DEBFULLNAME=hotzenplotz5 DEBEMAIL=hotzenplotz5@gmx.de dch --force-distribution --distribution "$TARGET_SERIES" --newversion "$version" "Test daily snapshot $GITHUB_SHA.")
+            printf 'SOURCE_DIR=%s\nVERSION=%s\n' "$source_dir" "$version" >"$RUNNER_TEMP/stage.log"
+          else
+            python3 packaging/prepare-debian.py --series "$TARGET_SERIES" --output "$RUNNER_TEMP/package" | tee "$RUNNER_TEMP/stage.log"
+            source_dir="$(sed -n 's/^SOURCE_DIR=//p' "$RUNNER_TEMP/stage.log")"
+          fi
           test -d "$source_dir/debian"
           cd "$source_dir"
           dpkg-buildpackage -S -us -uc
@@ -156,7 +170,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/package-artifacts"
           cd "$RUNNER_TEMP/package"
-          cp ./*.dsc ./*.orig.tar.gz ./*.debian.tar.* ./*.changes ./*.buildinfo "$GITHUB_WORKSPACE/package-artifacts/"
+          cp ./*.dsc ./*.tar.* ./*.changes ./*.buildinfo "$GITHUB_WORKSPACE/package-artifacts/"
           cp rebuild/*.deb rebuild/*.changes rebuild/*.buildinfo "$GITHUB_WORKSPACE/package-artifacts/"
           cp "$RUNNER_TEMP/stage.log" "$GITHUB_WORKSPACE/package-artifacts/"
       - uses: actions/upload-artifact@v4

@@ -667,3 +667,6 @@ The successful export [47066631847](https://github.com/hotzenplotz5/vdr-plugin-m
 ## MUSIC.H5 native identity projection (2026-12-03)
 
 TRACK_HISTORY capability uses the existing exact-track native catalog worker and returns metadata with the existing opaque album group identity. No file paths, source access or history ownership are introduced; Suite remains an optional consumer. Existing query/service adapter regression exercises album alias parity, exact ID, missing rows, and invalid flags. CI pending.
+
+## Daily ABI validation follow-up (2026-12-03)
+On 581e340, stock Noble and Resolute package CI passed (run 47166722808), 14/15 standalone jobs passed (47166722933). Initial Seahawk and Skin Designer download errors were HTTP 503; retry Resolute job 144571444538 actually resolved vdr-dev 2.8.3-0yavdr0~resolute but the old workflow expected 2.8.4. Align the existing Seahawk package jobs with 2.8.3 and test root native source, retain explicit 2.8.4 selection. New CI and Launchpad publication pending.
