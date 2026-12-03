@@ -47,7 +47,11 @@
 
 #define MPLAYER_VOL_STEP 3.0
 
+#ifdef VDR_DEBIAN_FHS
+const char *MPlayerCmd = "/usr/share/vdr-plugin-mplayer/mplayer";
+#else
 const char *MPlayerCmd = "mplayer.sh";
+#endif
 int MPlayerAid=-1;
 const char *globalResumeDir = 0;
 

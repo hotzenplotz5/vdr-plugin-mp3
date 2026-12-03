@@ -39,7 +39,11 @@
 
 // ----------------------------------------------------------------
 
+#ifdef VDR_DEBIAN_FHS
+const char *mountscript = "/usr/share/vdr-plugin-mp3/mount";
+#else
 const char *mountscript = "mount.sh";
+#endif
 
 char *Quote(const char *str)
 {

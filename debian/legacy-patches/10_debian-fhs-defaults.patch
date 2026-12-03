@@ -1,0 +1,49 @@
+#! /bin/sh /usr/share/dpatch/dpatch-run
+
+## 10_debian-fhs-defaults by Thomas Schmidt <thomas.schmidt@in.stud.tu-ilmenau.de>
+##
+## All lines beginning with `## DP:' are a description of the patch.
+## DP: Change several default-paths for Debian FHS conformance
+
+@DPATCH@
+Index: vdr-plugin-mp3-0.10.5/data-mp3.c
+===================================================================
+--- vdr-plugin-mp3-0.10.5.orig/data-mp3.c	2025-01-03 08:06:15.306258860 +0100
++++ vdr-plugin-mp3-0.10.5/data-mp3.c	2025-01-03 08:06:15.299258938 +0100
+@@ -36,8 +36,8 @@
+ #define di(x) ; 
+ #endif
+ 
+-const char *imagecache = "/var/cache/images/mp3";
+-const char *imageconv  = "image_convert.sh";
++const char *imagecache = "/var/cache/vdr-plugin-mp3/images";
++const char *imageconv  = "/usr/share/vdr-plugin-mp3/image_convert";
+ const char *def_usr_img = 0;
+ 
+ // image suffixes to search
+Index: vdr-plugin-mp3-0.10.5/data.c
+===================================================================
+--- vdr-plugin-mp3-0.10.5.orig/data.c	2025-01-03 08:06:15.306258860 +0100
++++ vdr-plugin-mp3-0.10.5/data.c	2025-01-03 08:06:15.300258927 +0100
+@@ -39,7 +39,7 @@
+ 
+ // ----------------------------------------------------------------
+ 
+-const char *mountscript = "mount.sh";
++const char *mountscript = "/usr/share/vdr-plugin-mp3/mount";
+ 
+ char *Quote(const char *str)
+ {
+Index: vdr-plugin-mp3-0.10.5/player-mplayer.c
+===================================================================
+--- vdr-plugin-mp3-0.10.5.orig/player-mplayer.c	2025-01-03 08:06:15.306258860 +0100
++++ vdr-plugin-mp3-0.10.5/player-mplayer.c	2025-01-03 08:06:15.300258927 +0100
+@@ -47,7 +47,7 @@
+ 
+ #define MPLAYER_VOL_STEP 3.0
+ 
+-const char *MPlayerCmd = "mplayer.sh";
++const char *MPlayerCmd = "/usr/share/vdr-plugin-mplayer/mplayer";
+ int MPlayerAid=-1;
+ const char *globalResumeDir = 0;
+ 

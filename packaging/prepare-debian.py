@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Create a self-contained Debian source tree from a committed fork snapshot.
 
-Fetch the original yaVDR packaging only at source-preparation time, pin
-its digest, and preserve original helpers, conffiles and copyright.
-The resulting source package needs neither git nor network to build.
+Use committed Debian packaging when available; older snapshots fall back
+to the digest-pinned original yaVDR archive. Preserve original helpers,
+conffiles and copyright. Binary builds need neither git nor network.
 """
 import argparse
 import datetime
@@ -48,7 +48,11 @@ def stage(args):
     release_header = subprocess.check_output(
         ["git", "-C", str(ROOT), "show", revision + ":version.h"], text=True)
     release = re.search(r'^#define PLUGIN_RELEASE "([0-9.]+)"', release_header, re.M).group(1)
-    upstream = f"{release}+git{stamp:%Y%m%d%H%M%S}.{revision[:12]}"
+    committed_packaging = subprocess.run(
+        ["git", "-C", str(ROOT), "cat-file", "-e", revision + ":debian/control"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    prefix = f"{release}+snapshot+build" if committed_packaging else f"{release}+git"
+    upstream = f"{prefix}{stamp:%Y%m%d%H%M%S}.{revision[:12]}"
     version = f"{upstream}-1~{args.series}1"
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -56,34 +60,52 @@ def stage(args):
     orig = out / f"vdr-plugin-mp3_{upstream}.orig.tar.gz"
     if dest.exists() or orig.exists():
         raise RuntimeError("source destination already exists; use a clean output directory")
-    if args.template:
-        template = args.template.read_bytes()
-    else:
-        with urllib.request.urlopen(BASE + TEMPLATE, timeout=45) as response:
-            template = response.read(1024 * 1024 + 1)
-    if hashlib.sha256(template).hexdigest() != SHA256:
-        raise RuntimeError("yaVDR packaging template digest mismatch")
+    template = None
+    if args.template or not committed_packaging:
+        if args.template:
+            template = args.template.read_bytes()
+        else:
+            with urllib.request.urlopen(BASE + TEMPLATE, timeout=45) as response:
+                template = response.read(1024 * 1024 + 1)
+        if hashlib.sha256(template).hexdigest() != SHA256:
+            raise RuntimeError("yaVDR packaging template digest mismatch")
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         work = pathlib.Path(tmp)
         source = work / dest.name
         source.mkdir()
         archive = subprocess.check_output(["git", "-C", str(ROOT), "archive", revision])
         extract(archive, source)
-        # Reapply the traditional Debian FHS defaults against exact current
-        # source anchors; do not apply the outdated Makefile patch.
-        replace(source / "data-mp3.c", 'const char *imagecache = "/var/cache/images/mp3";',
-                'const char *imagecache = "/var/cache/vdr-plugin-mp3/images";')
-        replace(source / "data-mp3.c", 'const char *imageconv  = "image_convert.sh";',
-                'const char *imageconv  = "/usr/share/vdr-plugin-mp3/image_convert";')
-        replace(source / "data.c", 'const char *mountscript = "mount.sh";',
-                'const char *mountscript = "/usr/share/vdr-plugin-mp3/mount";')
-        replace(source / "player-mplayer.c", 'const char *MPlayerCmd = "mplayer.sh";',
-                'const char *MPlayerCmd = "/usr/share/vdr-plugin-mplayer/mplayer";')
+        if committed_packaging:
+            shutil.move(str(source / "debian"), work / "debian")
+        else:
+            # Reapply the traditional Debian FHS defaults against exact current
+            # source anchors; do not apply the outdated Makefile patch.
+            replace(source / "data-mp3.c", 'const char *imagecache = "/var/cache/images/mp3";',
+                    'const char *imagecache = "/var/cache/vdr-plugin-mp3/images";')
+            replace(source / "data-mp3.c", 'const char *imageconv  = "image_convert.sh";',
+                    'const char *imageconv  = "/usr/share/vdr-plugin-mp3/image_convert";')
+            replace(source / "data.c", 'const char *mountscript = "mount.sh";',
+                    'const char *mountscript = "/usr/share/vdr-plugin-mp3/mount";')
+            replace(source / "player-mplayer.c", 'const char *MPlayerCmd = "mplayer.sh";',
+                    'const char *MPlayerCmd = "/usr/share/vdr-plugin-mplayer/mplayer";')
         # The staged source is the orig tarball; no build-time patch/download.
         subprocess.run(["tar", "--sort=name", f"--mtime=@{epoch}", "--owner=0",
                         "--group=0", "--numeric-owner", "-czf", str(orig),
                         "-C", str(work), source.name], check=True,
                        env={**__import__("os").environ, "GZIP": "-n"})
+        if committed_packaging:
+            deb = source / "debian"
+            shutil.move(str(work / "debian"), deb)
+            (deb / "source/format").write_text("3.0 (quilt)\n")
+            old = (deb / "changelog").read_text()
+            (deb / "changelog").write_text(
+                f"vdr-plugin-mp3 ({version}) {args.series}; urgency=medium\n\n"
+                f"  * Development snapshot {revision}.\n\n"
+                f" -- {MAINTAINER}  {stamp:%a, %d %b %Y %H:%M:%S +0000}\n\n" + old)
+            shutil.move(str(source), dest)
+            print(f"SOURCE_DIR={dest}")
+            print(f"VERSION={version}")
+            return dest
         extract(template, source)
         deb = source / "debian"
         required = ("rules", "control", "copyright", "changelog", "mount.sh",

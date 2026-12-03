@@ -659,3 +659,6 @@ The opt-in TRACK_AUDIO exact query returns the existing native catalog's validat
 ## MUSIC.H native catalog discovery (2026-12-03)
 
 Additive capability bits GROUP_GENRE and RANDOM_ALBUMS: existing background catalog worker supports genre-filtered artist/album groups and a bounded one-page random album sample. Filtered album results preserve full source/album/effective artist identity and complete release counts. SQL runs in the native cancellable worker; no Suite dependency, new scanner or database. Existing standalone service regression extended for matching/missing genre, source identity, combined filters and sample bounds; CI and runtime acceptance pending.
+
+## Launchpad root packaging adoption (2026-12-03)
+The successful export [47066631847](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/47066631847) from the previously prepared yaVDR template yielded 31 files. Adopt those on master with native snapshot format, Debian-only FHS compile defaults and manual quilt source preparation from the committed packaging. Existing license and helpers retained. Direct source and binary validation against Resolute VDR 2.8.3 and PPA publication remain pending.

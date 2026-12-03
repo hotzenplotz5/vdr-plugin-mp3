@@ -1,14 +1,14 @@
 # Ubuntu/yaVDR development packages
 
-This is pre-release packaging, not an installation approval or a published
-PPA. Both original binary names (`vdr-plugin-mp3`, `vdr-plugin-mplayer`)
+This is pre-release packaging, not an installation approval. Daily PPA
+publication is not yet verified. Both original binary names (`vdr-plugin-mp3`, `vdr-plugin-mplayer`)
 remain separate. The release number in version.h is unchanged.
 
 ## Reproduce from a committed revision
 
 Use a clean non-production checkout and a disposable build environment
 with matching target-series `vdr-dev`, debhelper, pkg-config, gettext,
-compiler and all dependencies from packaging/debian/control.
+compiler and all dependencies from debian/control.
 
 ```sh
 python3 packaging/prepare-debian.py --series noble --output ../mp3-package-noble
@@ -16,11 +16,10 @@ python3 packaging/prepare-debian.py --series resolute --output ../mp3-package-re
 ```
 
 The helper prints SOURCE_DIR and VERSION. It reads a committed revision
-(`--ref SHA` defaults to HEAD), verifies the original yaVDR archive
-digest, adapts the FHS defaults and build rules and stages an independent
-Debian quilt source tree with an orig tarball. With `--template FILE`,
-source preparation also works without network access; the exact pinned
-archive hash is required. Do not edit the staged source independently
+(`--ref SHA` defaults to HEAD), uses committed debian/ when present and
+stages an independent Debian quilt source tree with an orig tarball.
+For historical revisions without debian/, the exact pinned original
+yaVDR archive is still required; `--template FILE` supplies an offline copy. Do not edit the staged source independently
 of its orig tarball. No git or network is needed within the binary build.
 
 In the printed SOURCE_DIR, create the complete unsigned source package:
@@ -130,14 +129,24 @@ PPA via dput. Do not upload the binary .deb files to Launchpad or share
 the private signing key. No archive, recipe or upload has been created
 or changed by this packaging batch.
 
-The staging script is a manual source-preparation route, not a direct
-Launchpad Git recipe (the generated debian/ tree must exist before
-source build). Optional native Skin Designer integration, MLD and
-hardware output acceptance remain separate tasks.
+The committed root debian/ also supports direct Git recipes, using
+3.0 (native) and a development snapshot base version without a Debian
+revision. The manual source-preparation path above remains available.
+For the daily PPA, select Resolute and the actual Seahawk VDR 2.8.3 PPA.
+Recipe (after the existing Git import is current):
+
+```text
+# git-build-recipe format 0.4 deb-version {debversion}+daily3+{time}+r{revno}+g{git-commit}
+lp:~hotzenplotz5/vdr-suite/+git/vdr-plugin-mp3 master
+```
+
+Source and amd64 binary builds against the exact target ABI still need
+verification. Optional native Skin Designer integration, MLD and hardware
+output acceptance remain separate tasks.
 
 ## Library activation
 
-See packaging/debian/README.Debian. Set
+See debian/README.Debian. Set
 `--library-db=/var/lib/vdr-plugin-mp3/music.db` in the existing
 MP3 plugin configuration to enable the catalog manually. No automatic
 database migration is performed by package scripts; back up local

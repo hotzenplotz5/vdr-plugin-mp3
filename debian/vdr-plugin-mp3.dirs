@@ -1,0 +1,5 @@
+etc/vdr/plugins/
+usr/share/vdr-plugin-mp3/
+var/cache/vdr-plugin-mp3/images/
+
+var/lib/vdr-plugin-mp3

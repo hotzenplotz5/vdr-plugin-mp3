@@ -38,8 +38,13 @@
 #define di(x) ; 
 #endif
 
+#ifdef VDR_DEBIAN_FHS
+const char *imagecache = "/var/cache/vdr-plugin-mp3/images";
+const char *imageconv  = "/usr/share/vdr-plugin-mp3/image_convert";
+#else
 const char *imagecache = "/var/cache/images/mp3";
 const char *imageconv  = "image_convert.sh";
+#endif
 const char *def_usr_img = 0;
 
 // image suffixes to search

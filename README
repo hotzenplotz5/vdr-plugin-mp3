@@ -744,9 +744,10 @@ channel fixture replaces that assumption. Final package CI pending. Package
 CI now checks all three opt-in SQLite files survive reinstall and uses
 the local TLS/CAA fixture against installed target binaries. No online
 state is created or activated by package scripts.
-The yaVDR packaging template is pinned in packaging/prepare-debian.py;
-the generated source is self-contained. See PACKAGING.md for source
-preparation, target ABI checks, artifacts and publication status.
+The reviewed yaVDR packaging is now committed under debian/ for direct
+Launchpad daily builds. packaging/prepare-debian.py also stages manual
+quilt source packages from these files; historical snapshots still use
+the pinned template. See PACKAGING.md for target ABI and publication status.
 Noble and Resolute stock amd64 builds passed run 46236275108.
 Run 46236613613 passed all four stock and Seahawk 2.8.4 builds,
 archive upgrades and installed plugin loading in disposable containers.

@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-03: adopt the exported yaVDR Debian packaging for direct Launchpad daily builds on master; preserve both binary packages and native defaults outside Debian builds. Source preparation reuses committed packaging; target 2.8.3 build and publication pending.
+
 - 2026-12-03: opt-in native genre-filtered artist/album groups and random album samples through the existing catalog worker; preserve exact album identities and ABI layouts. Standalone regression extended; CI pending.
 
 - 2026-12-03: additive exact TRACK_AUDIO catalog query with native ReplayGain/R128 metadata and explicit presence flags; same async reader, source validation and v1 struct layout. Unit regression covers signed/zero/missing values. CI pending.

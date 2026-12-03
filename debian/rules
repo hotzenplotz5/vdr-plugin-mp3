@@ -1,0 +1,41 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Based on Debian VDR Team / yaVDR packaging, adapted for the fork.
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/buildflags.mk
+export CPPFLAGS CXXFLAGS LDFLAGS
+CPPFLAGS += -DVDR_DEBIAN_FHS
+CXXFLAGS += -fPIC -pthread $(shell pkg-config --variable=cxxflags vdr)
+MAKE_OPTIONS = VDRDIR=/usr/include/vdr VDRINCDIR=/usr/include/vdr LIBDIR=. LOCALEDIR=locale WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITH_MUSIC_UTF8PROC=1 WITH_MUSIC_ONLINE_COVERS=1 WITH_MUSIC_ONLINE_METADATA=1
+
+%:
+	dh $@ --with vdrplugin
+
+override_dh_auto_build:
+	cp -a po po.sav
+	dh_auto_build -- all $(MAKE_OPTIONS)
+
+override_dh_auto_install:
+	# Upstream has no install target; dh_install stages the binaries below.
+
+override_dh_install:
+	install -D -m 755 debian/mount.sh debian/vdr-plugin-mp3/usr/share/vdr-plugin-mp3/mount
+	install -D -m 755 examples/image_convert.sh.example debian/vdr-plugin-mp3/usr/share/vdr-plugin-mp3/image_convert
+	install -D -m 644 examples/mp3sources.conf.example debian/vdr-plugin-mp3/etc/vdr/plugins/mp3sources.conf
+	install -D -m 755 debian/mount.sh debian/vdr-plugin-mplayer/usr/share/vdr-plugin-mplayer/mount
+	install -D -m 755 debian/mplayer.sh debian/vdr-plugin-mplayer/usr/share/vdr-plugin-mplayer/mplayer
+	for p in mp3 mplayer; do \
+	  for mo in locale/*/LC_MESSAGES/vdr-$$p.mo; do \
+	    install -D -m 644 "$$mo" "debian/vdr-plugin-$$p/usr/share/$$mo"; \
+	  done; \
+	done
+	dh_install
+	install -D -m 644 service.h debian/vdr-plugin-mp3/usr/include/vdr/plugins/mp3/service.h
+	install -D -m 644 examples/skindesigner/plug-mp3-albums.xml debian/vdr-plugin-mp3/usr/share/doc/vdr-plugin-mp3/examples/skindesigner/plug-mp3-albums.xml
+	install -D -m 644 examples/skindesigner/plug-mp3-trackdetails.xml debian/vdr-plugin-mp3/usr/share/doc/vdr-plugin-mp3/examples/skindesigner/plug-mp3-trackdetails.xml
+
+override_dh_auto_clean:
+	$(MAKE) -o .dependencies clean $(MAKE_OPTIONS)
+	rm -rf locale libvdr-*.so.*
+	if test -d po.sav; then cp -a po.sav/. po/; rm -rf po.sav; fi
+	rm -f po/mp3-mplayer.pot
