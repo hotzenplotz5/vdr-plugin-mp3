@@ -23,7 +23,7 @@ struct Query {
   enum class Kind { Artists, Albums, Genres, Tracks, AlbumPlayback, Playlists, PlaylistPlayback };
   Kind kind=Kind::Tracks;
   std::string source,artist,album,genre,search,albumArtist;
-  bool exactAlbumArtist=false,favoritesOnly=false,albumArtworkIds=false,opaqueAlbumSource=false;
+  bool exactAlbumArtist=false,favoritesOnly=false,albumArtworkIds=false,opaqueAlbumSource=false,randomAlbums=false;
   bool traceTiming=false;
   int limit=101,offset=0;
   sqlite3_int64 playlistId=0,trackId=0;
@@ -115,10 +115,10 @@ class QueryWorker {
         }
         break;
       case Query::Kind::Artists:
-        result.ok=catalog.Groups(GroupKind::Artist,q.source,q.limit,q.offset,result.groups);
+        result.ok=catalog.Groups(GroupKind::Artist,q.source,q.limit,q.offset,result.groups,"",false,q.genre);
         break;
       case Query::Kind::Albums:
-        result.ok=catalog.Groups(GroupKind::Album,q.source,q.limit,q.offset,result.groups,q.artist,q.albumArtworkIds);
+        result.ok=catalog.Groups(GroupKind::Album,q.source,q.limit,q.offset,result.groups,q.artist,q.albumArtworkIds,q.genre,q.randomAlbums);
         break;
       case Query::Kind::Genres:
         result.ok=catalog.Groups(GroupKind::Genre,q.source,q.limit,q.offset,result.groups);

@@ -654,3 +654,8 @@ Maintainer selects ppa:hotzenplotz5/vdr-suite-daily, master, Resolute. Source pr
 
 ## External independent audio ReplayGain (2026-12-03)
 The opt-in TRACK_AUDIO exact query returns the existing native catalog's validated track/album gain and peak data using documented fixed-point row semantics and presence flags. No new library schema or native playback changes. Native catalog test covers negative and zero gain, peaks and absent values. CI and Suite consumer acceptance pending.
+
+
+## MUSIC.H native catalog discovery (2026-12-03)
+
+Additive capability bits GROUP_GENRE and RANDOM_ALBUMS: existing background catalog worker supports genre-filtered artist/album groups and a bounded one-page random album sample. Filtered album results preserve full source/album/effective artist identity and complete release counts. SQL runs in the native cancellable worker; no Suite dependency, new scanner or database. Existing standalone service regression extended for matching/missing genre, source identity, combined filters and sample bounds; CI and runtime acceptance pending.

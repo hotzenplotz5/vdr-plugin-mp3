@@ -34,7 +34,7 @@ public:
     if(active) { in.status=MP3_CATALOG_BUSY; return; }
     const uint32_t allowedFlags=in.kind==MP3_CATALOG_TRACKS
       ? MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_FAVORITES_ONLY|MP3_CATALOG_ALBUM_SOURCE_ALIAS
-      : in.kind==MP3_CATALOG_ALBUMS ? MP3_CATALOG_ALBUM_ARTWORK_ID|MP3_CATALOG_ALBUM_SOURCE_ALIAS : 0;
+      : in.kind==MP3_CATALOG_ALBUMS ? MP3_CATALOG_ALBUM_ARTWORK_ID|MP3_CATALOG_ALBUM_SOURCE_ALIAS|MP3_CATALOG_RANDOM_ALBUMS : 0;
     const bool exactTrack=in.kind==MP3_CATALOG_TRACK_BY_ID || in.kind==MP3_CATALOG_TRACK_AUDIO;
     if(in.limit<1 || in.limit>128 || in.offset>INT_MAX-128 || (!exactTrack && in.playlistId<0) ||
        (in.flags&~allowedFlags) ||
@@ -58,7 +58,7 @@ public:
          in.album[0] || in.albumArtist[0] || in.genre[0] || in.search[0]) return;
       q.trackId=in.trackId;
     } else if(in.kind!=MP3_CATALOG_TRACKS && ((in.artist[0] && in.kind!=MP3_CATALOG_ALBUMS) || in.album[0] || in.albumArtist[0] ||
-       in.genre[0] || in.search[0] || in.playlistId)) return;
+       (in.genre[0] && in.kind!=MP3_CATALOG_ALBUMS && in.kind!=MP3_CATALOG_ARTISTS) || in.search[0] || in.playlistId)) return;
     if(in.kind==MP3_CATALOG_PLAYLISTS && in.source[0]) return;
     if(in.albumArtist[0] && !(in.flags&MP3_CATALOG_EXACT_ALBUM_ARTIST)) return;
     q.source=in.source; q.artist=in.artist; q.album=in.album; q.albumArtist=in.albumArtist;
@@ -71,7 +71,9 @@ public:
       if(!q.exactAlbumArtist || q.album.empty() || !ValidAlbumSourceAlias(q.source)) return;
       q.opaqueAlbumSource=true;
     }
-    q.limit=static_cast<int>(in.limit+1); q.offset=static_cast<int>(in.offset);
+    q.randomAlbums=(in.flags&MP3_CATALOG_RANDOM_ALBUMS)!=0;
+    if(q.randomAlbums && in.offset) return;
+    q.limit=static_cast<int>(in.limit+(q.randomAlbums?0:1)); q.offset=static_cast<int>(in.offset);
     active=reader.Submit(db,q);
     if(!active) { in.status=MP3_CATALOG_FAILED; return; }
     kind=in.kind; limit=in.limit; albumArtworkIds=q.albumArtworkIds; albumSourceAlias=alias;

@@ -485,16 +485,20 @@ public:
   // Albums are grouped by source and effective album artist to avoid
   // merging unrelated albums with the same name. Compilation tags win.
   bool Groups(GroupKind kind, const std::string &source, int limit, int offset,
-              std::vector<Group> &out,const std::string &artist="",bool albumArtworkIds=false) {
+              std::vector<Group> &out,const std::string &artist="",bool albumArtworkIds=false,
+              const std::string &genre="",bool randomAlbums=false) {
     error.clear(); out.clear();
     if(!db) return Fail("catalog not open");
     if(limit<1 || limit>512 || offset<0) return Fail("invalid page");
     if(kind==GroupKind::Playlist && !SupportsPlaylists()) return Fail("scan to upgrade catalog for playlists");
+    if((!genre.empty() && kind!=GroupKind::Artist && kind!=GroupKind::Album) ||
+       (randomAlbums && (kind!=GroupKind::Album || offset!=0))) return Fail("invalid group filter");
     std::string sql;
     const std::string sourceFilter=source.empty()?"":"AND source=?1 ";
     switch(kind) {
       case GroupKind::Artist:
         sql="SELECT artist,'','',count(*) FROM tracks WHERE artist<>'' "+sourceFilter+
+          (genre.empty()?"":"AND genre=?5 ")+
           "GROUP BY artist ORDER BY artist COLLATE NOCASE,artist LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Genre:
         sql="SELECT genre,'','',count(*) FROM tracks WHERE genre<>'' "+sourceFilter+
@@ -502,8 +506,11 @@ public:
       case GroupKind::Album:
         sql="SELECT album,COALESCE(NULLIF(album_artist,''),artist),source,count(*),min(path) FROM tracks "
           "WHERE album<>'' "+sourceFilter+"GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "+
-          (artist.empty()?"":"HAVING MAX(CASE WHEN artist=?4 OR COALESCE(NULLIF(album_artist,''),artist)=?4 THEN 1 ELSE 0 END)=1 ")+
-          "ORDER BY album COLLATE NOCASE,album,COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,COALESCE(NULLIF(album_artist,''),artist),source LIMIT ?2 OFFSET ?3"; break;
+          ((!artist.empty() || !genre.empty()) ? std::string("HAVING MAX(CASE WHEN 1=1 ")+
+            (artist.empty()?"":"AND (artist=?4 OR COALESCE(NULLIF(album_artist,''),artist)=?4) ")+
+            (genre.empty()?"":"AND genre=?5 ")+"THEN 1 ELSE 0 END)=1 " : "")+
+          (randomAlbums?"ORDER BY RANDOM() ":"ORDER BY album COLLATE NOCASE,album,COALESCE(NULLIF(album_artist,''),artist) COLLATE NOCASE,COALESCE(NULLIF(album_artist,''),artist),source ")+
+          "LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Playlist:
         sql="SELECT name,'','',count(playlist_tracks.track_id),playlists.id FROM playlists "
           "LEFT JOIN playlist_tracks ON playlist_id=playlists.id WHERE ?1='' "
@@ -515,6 +522,7 @@ public:
     bool ok=sqlite3_bind_text(s,1,source.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK
       && sqlite3_bind_int(s,2,limit)==SQLITE_OK && sqlite3_bind_int(s,3,offset)==SQLITE_OK;
     if(ok && kind==GroupKind::Album && !artist.empty())ok=sqlite3_bind_text(s,4,artist.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
+    if(ok && !genre.empty())ok=sqlite3_bind_text(s,5,genre.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     int rc=SQLITE_ERROR;
     if(ok) while((rc=sqlite3_step(s))==SQLITE_ROW) {
       Group g;

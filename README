@@ -918,3 +918,9 @@ MP3-13 experimental native Now Playing:
 Exact-track results may carry a configured local source root and complete relative path; this is provider evidence only, not a file-access grant. Native VDR service regression covers both fixture tracks and a missing ID.
 
 External catalog consumers may opt into MP3_CAP_TRACK_AUDIO_QUERY / MP3_CATALOG_TRACK_AUDIO for the same exact local source evidence plus native ReplayGain track/album gain and peak values. The native player, existing catalog row layouts and old query kinds are unchanged. Values come from the existing library, not from a new scan or normalization algorithm.
+
+
+Development native service extensions: MP3-CatalogQuery-v1 optionally accepts
+exact genre filters for artist and album groups, and a one-page random album
+sample. Discover support through MP3-Capabilities-v1. Existing album identities,
+cover candidates and complete release counts are preserved; no ABI layout changes.

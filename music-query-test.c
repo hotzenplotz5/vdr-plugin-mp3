@@ -180,7 +180,7 @@ int main()
   // Source aliases are independent of cover track identity and page order.
   {
     Track duplicate=t; duplicate.source="/private/other"; duplicate.path="c.flac";
-    duplicate.artist="Other"; duplicate.number=1;
+    duplicate.artist="Other"; duplicate.number=1; duplicate.genre="Rock";
     assert(catalog.Upsert(duplicate));
     ServiceCatalog service;
     MP3CatalogResultV1 response{};
@@ -211,6 +211,22 @@ int main()
     }
     assert(localAlias==AlbumSourceAlias("local") && otherAlias==AlbumSourceAlias(duplicate.source));
     assert(localAlias!=otherAlias);
+    std::strcpy(input.genre,"Jazz"); submit(input);
+    assert(rows.size()==1 && rows[0].count==2 && std::string(rows[0].source)==localAlias);
+    std::strcpy(input.genre,"Rock"); submit(input);
+    assert(rows.size()==1 && rows[0].count==1 && std::string(rows[0].source)==otherAlias);
+    std::strcpy(input.artist,"Künstler"); submit(input); assert(rows.empty());
+    input.artist[0]=0; input.genre[0]=0;
+    input.flags|=MP3_CATALOG_RANDOM_ALBUMS; input.limit=1; submit(input);
+    assert(rows.size()==1 && !(response.flags&MP3_CATALOG_MORE));
+    assert(std::string(rows[0].source)==localAlias || std::string(rows[0].source)==otherAlias);
+    input.offset=1; service.Submit(path,input);
+    assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    input.offset=0; input.limit=8; submit(input);
+    assert(rows.size()==2 && std::string(rows[0].source)!=std::string(rows[1].source));
+    input={}; input.size=sizeof(input); input.kind=MP3_CATALOG_ARTISTS; input.limit=8;
+    std::strcpy(input.genre,"Rock"); submit(input);
+    assert(rows.size()==1 && std::string(rows[0].title)=="Other");
     input={}; input.size=sizeof(input); input.kind=MP3_CATALOG_TRACKS; input.limit=1;
     input.flags=MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_ALBUM_SOURCE_ALIAS;
     std::strcpy(input.album,"Sampler"); std::strcpy(input.albumArtist,"Various Artists");
