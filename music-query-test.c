@@ -211,6 +211,16 @@ int main()
     }
     assert(localAlias==AlbumSourceAlias("local") && otherAlias==AlbumSourceAlias(duplicate.source));
     assert(localAlias!=otherAlias);
+    auto albumQuery=input;
+    MP3CatalogQueryV1 history{};history.size=sizeof(history);history.kind=MP3_CATALOG_TRACK_HISTORY;history.limit=1;history.trackId=1;
+    submit(history);
+    assert(rows.size()==1 && rows[0].id==1 && rows[0].path[0]==0 && !(rows[0].flags&MP3_CATALOG_LOCAL_SOURCE));
+    assert(rows[0].flags&MP3_CATALOG_ALBUM_SOURCE_ALIAS);
+    assert(std::string(rows[0].source)==localAlias && std::string(rows[0].album)=="Sampler" && std::string(rows[0].albumArtist)=="Various Artists");
+    history.trackId=999;submit(history);assert(rows.empty());
+    history.trackId=1;history.flags=MP3_CATALOG_ALBUM_ARTWORK_ID;service.Submit(path,history);
+    assert(history.status==MP3_CATALOG_INVALID && !history.requestId);
+    input=albumQuery;
     std::strcpy(input.genre,"Jazz"); submit(input);
     assert(rows.size()==1 && rows[0].count==2 && std::string(rows[0].source)==localAlias);
     std::strcpy(input.genre,"Rock"); submit(input);

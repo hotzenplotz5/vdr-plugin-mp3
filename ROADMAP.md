@@ -662,3 +662,8 @@ Additive capability bits GROUP_GENRE and RANDOM_ALBUMS: existing background cata
 
 ## Launchpad root packaging adoption (2026-12-03)
 The successful export [47066631847](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/47066631847) from the previously prepared yaVDR template yielded 31 files. Adopt those on master with native snapshot format, Debian-only FHS compile defaults and manual quilt source preparation from the committed packaging. Existing license and helpers retained. Direct source and binary validation against Resolute VDR 2.8.3 and PPA publication remain pending.
+
+
+## MUSIC.H5 native identity projection (2026-12-03)
+
+TRACK_HISTORY capability uses the existing exact-track native catalog worker and returns metadata with the existing opaque album group identity. No file paths, source access or history ownership are introduced; Suite remains an optional consumer. Existing query/service adapter regression exercises album alias parity, exact ID, missing rows, and invalid flags. CI pending.

@@ -35,7 +35,7 @@ public:
     const uint32_t allowedFlags=in.kind==MP3_CATALOG_TRACKS
       ? MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_FAVORITES_ONLY|MP3_CATALOG_ALBUM_SOURCE_ALIAS
       : in.kind==MP3_CATALOG_ALBUMS ? MP3_CATALOG_ALBUM_ARTWORK_ID|MP3_CATALOG_ALBUM_SOURCE_ALIAS|MP3_CATALOG_RANDOM_ALBUMS : 0;
-    const bool exactTrack=in.kind==MP3_CATALOG_TRACK_BY_ID || in.kind==MP3_CATALOG_TRACK_AUDIO;
+    const bool exactTrack=in.kind==MP3_CATALOG_TRACK_BY_ID || in.kind==MP3_CATALOG_TRACK_AUDIO || in.kind==MP3_CATALOG_TRACK_HISTORY;
     if(in.limit<1 || in.limit>128 || in.offset>INT_MAX-128 || (!exactTrack && in.playlistId<0) ||
        (in.flags&~allowedFlags) ||
        !Terminated(in.source) || !Terminated(in.artist) || !Terminated(in.album) ||
@@ -44,7 +44,8 @@ public:
     switch(in.kind) {
       case MP3_CATALOG_TRACKS:
       case MP3_CATALOG_TRACK_BY_ID:
-      case MP3_CATALOG_TRACK_AUDIO: q.kind=Query::Kind::Tracks; break;
+      case MP3_CATALOG_TRACK_AUDIO:
+      case MP3_CATALOG_TRACK_HISTORY: q.kind=Query::Kind::Tracks; break;
       case MP3_CATALOG_ARTISTS: q.kind=Query::Kind::Artists; break;
       case MP3_CATALOG_ALBUMS: q.kind=Query::Kind::Albums; break;
       case MP3_CATALOG_GENRES: q.kind=Query::Kind::Genres; break;
@@ -90,7 +91,7 @@ public:
     if(result.supportsFavorites) out.flags|=MP3_CATALOG_SUPPORTS_FAVORITES;
     if(result.supportsPlaylists) out.flags|=MP3_CATALOG_SUPPORTS_PLAYLISTS;
     Copy(out.error,result.error,out.flags);
-    const bool tracks=kind==MP3_CATALOG_TRACKS || kind==MP3_CATALOG_TRACK_BY_ID || kind==MP3_CATALOG_TRACK_AUDIO;
+    const bool tracks=kind==MP3_CATALOG_TRACKS || kind==MP3_CATALOG_TRACK_BY_ID || kind==MP3_CATALOG_TRACK_AUDIO || kind==MP3_CATALOG_TRACK_HISTORY;
     const auto available=tracks?result.tracks.size():result.groups.size();
     if(available>limit) out.flags|=MP3_CATALOG_MORE;
     rows.clear(); rows.resize(std::min<std::size_t>(available,limit));
@@ -100,7 +101,9 @@ public:
         const auto &t=result.tracks[i];
         row.id=t.id; row.durationMs=t.durationMs; row.favorite=t.favorite;
         row.disc=t.disc; row.number=t.number; row.year=t.year;
-        Copy(row.source,t.source,row.flags); Copy(row.path,t.path,row.flags);
+        if(kind!=MP3_CATALOG_TRACK_HISTORY) {
+          Copy(row.source,t.source,row.flags); Copy(row.path,t.path,row.flags);
+        }
         if(kind==MP3_CATALOG_TRACK_AUDIO) {
           // Reuse the native catalog's validated ReplayGain/R128 values.
           const auto &gain=t.replayGain;
@@ -117,7 +120,20 @@ public:
              !SplitTrackPath(t.path,dir,name)) { row.source[0]=0; row.path[0]=0; }
         }
         Copy(row.title,t.title,row.flags); Copy(row.artist,t.artist,row.flags);
-        Copy(row.album,t.album,row.flags); Copy(row.albumArtist,t.albumArtist,row.flags);
+        Copy(row.album,t.album,row.flags);
+        if(kind==MP3_CATALOG_TRACK_HISTORY) {
+          const auto& effectiveArtist=t.albumArtist.empty()?t.artist:t.albumArtist;
+          Copy(row.albumArtist,effectiveArtist,row.flags);
+          // Identity comes from the same native group key as Albums. Do
+          // not expose a path or manufacture an identity from truncations.
+          if(!t.source.empty() && t.source.find('\0')==std::string::npos &&
+             !t.album.empty() && t.album.find('\0')==std::string::npos &&
+             effectiveArtist.find('\0')==std::string::npos &&
+             !(row.flags&MP3_CATALOG_TRUNCATED)) {
+            Copy(row.source,AlbumSourceAlias(t.source),row.flags);
+            row.flags|=MP3_CATALOG_ALBUM_SOURCE_ALIAS;
+          }
+        } else Copy(row.albumArtist,t.albumArtist,row.flags);
         Copy(row.genre,t.genre,row.flags);
       } else {
         const auto &g=result.groups[i]; row.id=g.id; row.count=g.count;

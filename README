@@ -925,3 +925,9 @@ Development native service extensions: MP3-CatalogQuery-v1 optionally accepts
 exact genre filters for artist and album groups, and a one-page random album
 sample. Discover support through MP3-Capabilities-v1. Existing album identities,
 cover candidates and complete release counts are preserved; no ABI layout changes.
+
+
+Development native service: TRACK_HISTORY is an opt-in exact track metadata
+projection for external clients' own playback history. It returns the native
+album group alias and effective album artist where exact, never a source or
+relative file path. This query does not create, own or mutate playback history.

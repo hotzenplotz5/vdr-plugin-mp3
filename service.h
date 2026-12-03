@@ -45,7 +45,7 @@ enum MP3CapabilityV1 {
   MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
   MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256,
   MP3_CAP_FILTERED_ALBUMS=512, MP3_CAP_ALBUM_ARTWORK_ID=1024, MP3_CAP_ALBUM_SOURCE_ALIAS=2048,
-  MP3_CAP_ALBUM_ALIAS_PLAY=4096, MP3_CAP_QUEUE_PAGE=8192, MP3_CAP_LYRICS_PAGE=16384, MP3_CAP_EXACT_TRACK_QUERY=32768, MP3_CAP_TRACK_AUDIO_QUERY=65536, MP3_CAP_GROUP_GENRE=131072, MP3_CAP_RANDOM_ALBUMS=262144
+  MP3_CAP_ALBUM_ALIAS_PLAY=4096, MP3_CAP_QUEUE_PAGE=8192, MP3_CAP_LYRICS_PAGE=16384, MP3_CAP_EXACT_TRACK_QUERY=32768, MP3_CAP_TRACK_AUDIO_QUERY=65536, MP3_CAP_GROUP_GENRE=131072, MP3_CAP_RANDOM_ALBUMS=262144, MP3_CAP_TRACK_HISTORY=524288
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -158,11 +158,16 @@ struct MP3LyricsPageV1 {
 // opt-in kind, durationMs/count carry track/album peak millionths, disc/number
 // carry track/album gain millidecibels. Presence flags distinguish zero gain
 // from absent tags. All other row fields and v1 struct sizes are unchanged.
+// MP3_CAP_TRACK_HISTORY: TRACK_HISTORY is an exact metadata-only track
+// projection. It never returns a source path or relative file path. Where
+// available, source is the native opaque album source alias, albumArtist is
+// the effective album artist, and ALBUM_SOURCE_ALIAS marks exact identity.
 enum MP3CatalogKindV1 {
   MP3_CATALOG_TRACKS=1, MP3_CATALOG_ARTISTS=2, MP3_CATALOG_ALBUMS=3,
   MP3_CATALOG_GENRES=4, MP3_CATALOG_PLAYLISTS=5,
   MP3_CATALOG_TRACK_BY_ID=6, // opt-in exact catalog read; no playback mutation
-  MP3_CATALOG_TRACK_AUDIO=7 // exact source and ReplayGain, opt-in field semantics
+  MP3_CATALOG_TRACK_AUDIO=7, // exact source and ReplayGain, opt-in field semantics
+  MP3_CATALOG_TRACK_HISTORY=8 // exact metadata and opaque album identity
 };
 enum MP3CatalogStatusV1 {
   MP3_CATALOG_ACCEPTED=0, MP3_CATALOG_DISABLED=1, MP3_CATALOG_INVALID=2,
