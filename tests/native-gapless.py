@@ -1121,11 +1121,22 @@ with log_path.open("w") as log:
                             ok("HITK Down",250)
                             wait("setup selection after "+current,lambda:ok("PLUG mp3testoutput OSD")!=current,3)
                         raise AssertionError("setup item not found: "+fragment)
+                    # The package matrix also runs against yaVDR VDR 2.8.3.
+                    # Derive the exact setup title from the tested executable,
+                    # rather than accepting a generic or hard-coded OSD title.
+                    version_line=subprocess.check_output(
+                        [str(vdr/"vdr"),"--version"],text=True,
+                        env={**os.environ,"LC_ALL":"C.UTF-8"}).splitlines()[0]
+                    import re
+                    version_match=re.match(r"^vdr \(([0-9]+\.[0-9]+\.[0-9]+)(?:/[^)]+)?\)",version_line)
+                    assert version_match,version_line
+                    setup_title="Setup - VDR "+version_match.group(1)
+                    print("NATIVE_SETUP_TITLE="+setup_title,flush=True)
                     def open_native_setup():
                         ok("HITK Menu",250)
                         choose_item("VDR","Setup")
                         ok("HITK Ok",250)
-                        choose_item("Setup - VDR 2.8.4","Plugins")
+                        choose_item(setup_title,"Plugins")
                         ok("HITK Ok",250)
                         choose_item("Setup - Plugins","mp3 (")
                         ok("HITK Ok",250)
