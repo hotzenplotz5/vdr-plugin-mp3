@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-03: additive exact TRACK_AUDIO catalog query with native ReplayGain/R128 metadata and explicit presence flags; same async reader, source validation and v1 struct layout. Unit regression covers signed/zero/missing values. CI pending.
+
 - 2026-12-03: prepare complete root Debian packaging for the maintainer's Launchpad daily archive using the existing digest-pinned yaVDR template and source preparation; no changes to native runtime or release version. Export CI pending; no Launchpad recipe is ready yet.
 
 - 2026-12-02: opt-in exact native track-ID lookup in the existing asynchronous catalog query service. Reuses the indexed native track query, retains v1 ABI layout and does not change native playback or open files. Standalone adapter regression added; CI pending.

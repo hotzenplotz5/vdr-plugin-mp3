@@ -16,8 +16,12 @@ int main()
   t.source="local"; t.path="a.flac"; t.title="Grüße"; t.artist="Künstler";
   t.album="Sampler"; t.albumArtist="Various Artists"; t.genre="Jazz";
   t.number=2; t.disc=1;
+  t.replayGain.trackGain=GainNumber(-6.25,false);
+  t.replayGain.trackPeak=GainNumber(0.75,true);
+  t.replayGain.albumGain=GainNumber(0,false);
+  t.replayGain.albumPeak=GainNumber(1.25,true);
   assert(catalog.Upsert(t));
-  t.path="b.flac"; t.artist="Other"; t.number=3;
+  t.path="b.flac"; t.artist="Other"; t.number=3; t.replayGain={};
   assert(catalog.Upsert(t));
   QueryWorker reader;
   const auto timeout=std::chrono::seconds(5);
@@ -113,6 +117,21 @@ int main()
     assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
     input.search[0]=0; input.flags=MP3_CATALOG_FAVORITES_ONLY; service.Submit(path,input);
     assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    input={}; input.size=sizeof(input); input.kind=MP3_CATALOG_TRACK_AUDIO; input.limit=1;
+    for(int64_t trackId:{1,2}) {
+      input.trackId=trackId; service.Submit(path,input);
+      assert(input.status==MP3_CATALOG_ACCEPTED && input.requestId);
+      const auto deadline=std::chrono::steady_clock::now()+timeout;
+      while(!service.HasCompletion() && std::chrono::steady_clock::now()<deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      assert(service.Take(response,rows) && rows.size()==1 && response.kind==MP3_CATALOG_TRACK_AUDIO);
+      const auto &row=rows[0]; const unsigned mask=MP3_CATALOG_TRACK_GAIN|MP3_CATALOG_TRACK_PEAK|MP3_CATALOG_ALBUM_GAIN|MP3_CATALOG_ALBUM_PEAK;
+      assert(row.id==trackId);
+      if(trackId==1) {
+        assert((row.flags&mask)==mask && row.disc==-6250 && row.number==0);
+        assert(row.durationMs==750000 && row.count==1250000);
+      } else assert(!(row.flags&mask) && row.disc==0 && row.number==0 && row.durationMs==0 && row.count==0);
+    }
     service.Stop();
   }
   q.artist.clear();

@@ -35,7 +35,7 @@ public:
     const uint32_t allowedFlags=in.kind==MP3_CATALOG_TRACKS
       ? MP3_CATALOG_EXACT_ALBUM_ARTIST|MP3_CATALOG_FAVORITES_ONLY|MP3_CATALOG_ALBUM_SOURCE_ALIAS
       : in.kind==MP3_CATALOG_ALBUMS ? MP3_CATALOG_ALBUM_ARTWORK_ID|MP3_CATALOG_ALBUM_SOURCE_ALIAS : 0;
-    const bool exactTrack=in.kind==MP3_CATALOG_TRACK_BY_ID;
+    const bool exactTrack=in.kind==MP3_CATALOG_TRACK_BY_ID || in.kind==MP3_CATALOG_TRACK_AUDIO;
     if(in.limit<1 || in.limit>128 || in.offset>INT_MAX-128 || (!exactTrack && in.playlistId<0) ||
        (in.flags&~allowedFlags) ||
        !Terminated(in.source) || !Terminated(in.artist) || !Terminated(in.album) ||
@@ -43,7 +43,8 @@ public:
     Query q;
     switch(in.kind) {
       case MP3_CATALOG_TRACKS:
-      case MP3_CATALOG_TRACK_BY_ID: q.kind=Query::Kind::Tracks; break;
+      case MP3_CATALOG_TRACK_BY_ID:
+      case MP3_CATALOG_TRACK_AUDIO: q.kind=Query::Kind::Tracks; break;
       case MP3_CATALOG_ARTISTS: q.kind=Query::Kind::Artists; break;
       case MP3_CATALOG_ALBUMS: q.kind=Query::Kind::Albums; break;
       case MP3_CATALOG_GENRES: q.kind=Query::Kind::Genres; break;
@@ -87,7 +88,7 @@ public:
     if(result.supportsFavorites) out.flags|=MP3_CATALOG_SUPPORTS_FAVORITES;
     if(result.supportsPlaylists) out.flags|=MP3_CATALOG_SUPPORTS_PLAYLISTS;
     Copy(out.error,result.error,out.flags);
-    const bool tracks=kind==MP3_CATALOG_TRACKS || kind==MP3_CATALOG_TRACK_BY_ID;
+    const bool tracks=kind==MP3_CATALOG_TRACKS || kind==MP3_CATALOG_TRACK_BY_ID || kind==MP3_CATALOG_TRACK_AUDIO;
     const auto available=tracks?result.tracks.size():result.groups.size();
     if(available>limit) out.flags|=MP3_CATALOG_MORE;
     rows.clear(); rows.resize(std::min<std::size_t>(available,limit));
@@ -98,7 +99,16 @@ public:
         row.id=t.id; row.durationMs=t.durationMs; row.favorite=t.favorite;
         row.disc=t.disc; row.number=t.number; row.year=t.year;
         Copy(row.source,t.source,row.flags); Copy(row.path,t.path,row.flags);
-        if(kind==MP3_CATALOG_TRACK_BY_ID) {
+        if(kind==MP3_CATALOG_TRACK_AUDIO) {
+          // Reuse the native catalog's validated ReplayGain/R128 values.
+          const auto &gain=t.replayGain;
+          row.durationMs=row.count=0; row.disc=row.number=0;
+          if(gain.trackGain.valid) { row.flags|=MP3_CATALOG_TRACK_GAIN; row.disc=std::lround(gain.trackGain.value*1000); }
+          if(gain.albumGain.valid) { row.flags|=MP3_CATALOG_ALBUM_GAIN; row.number=std::lround(gain.albumGain.value*1000); }
+          if(gain.trackPeak.valid) { row.durationMs=std::llround(gain.trackPeak.value*1000000); if(row.durationMs>0) row.flags|=MP3_CATALOG_TRACK_PEAK; }
+          if(gain.albumPeak.valid) { row.count=std::llround(gain.albumPeak.value*1000000); if(row.count>0) row.flags|=MP3_CATALOG_ALBUM_PEAK; }
+        }
+        if(kind==MP3_CATALOG_TRACK_BY_ID || kind==MP3_CATALOG_TRACK_AUDIO) {
           std::string dir,name;
           if(t.source.empty() || t.source.size()>=sizeof(row.source) || t.source.find('\0')!=std::string::npos ||
              t.path.size()>=sizeof(row.path) || t.path.find('\0')!=std::string::npos ||

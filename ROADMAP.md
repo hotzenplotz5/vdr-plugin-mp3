@@ -651,3 +651,6 @@ Exact-track results may carry a configured local source root and complete relati
 
 ## Launchpad daily packaging (2026-12-03)
 Maintainer selects ppa:hotzenplotz5/vdr-suite-daily, master, Resolute. Source preparation already passed historical package CI 46493144725 at 8e6904e46370ce935ead9525b80f146c7f56f24b (Resolute Seahawk artifact 15413880629 contains both packages and Debian source). Master still lacks a complete root debian directory; add a read-only export of the exact digest-pinned staging result for review before adopting it. Existing helpers, conffiles, copyright, both binaries, FHS defaults and source-only offline build must be retained. No actual recipe or publication yet; validate actual Resolute 2.8.3 ABI separately from historical 2.8.4 CI.
+
+## External independent audio ReplayGain (2026-12-03)
+The opt-in TRACK_AUDIO exact query returns the existing native catalog's validated track/album gain and peak data using documented fixed-point row semantics and presence flags. No new library schema or native playback changes. Native catalog test covers negative and zero gain, peaks and absent values. CI and Suite consumer acceptance pending.

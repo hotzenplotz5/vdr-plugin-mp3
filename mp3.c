@@ -4221,7 +4221,7 @@ void cPluginMp3::MainThreadHook(void)
     MP3CatalogResultV1 result{};
     std::vector<MP3CatalogRowV1> rows;
     if(serviceCatalog.Take(result,rows)) {
-      if(result.kind==MP3_CATALOG_TRACK_BY_ID) {
+      if(result.kind==MP3_CATALOG_TRACK_BY_ID || result.kind==MP3_CATALOG_TRACK_AUDIO) {
         // Match the native configured source, never mount or open on this thread.
         for(auto &row:rows) {
           for(cFileSource *src=MP3Sources.First(); row.source[0] && row.path[0] && src; src=MP3Sources.Next(src)) {
@@ -4423,7 +4423,7 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       if(data.size!=sizeof(data)) return false;
       data.flags=MP3_CAP_PLAYBACK_STATE|MP3_CAP_PLAYBACK_CONTROL|MP3_CAP_EVENTS;
 #ifdef HAVE_MUSIC_LIBRARY
-      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID|MP3_CAP_ALBUM_SOURCE_ALIAS|MP3_CAP_ALBUM_ALIAS_PLAY|MP3_CAP_QUEUE_PAGE|MP3_CAP_EXACT_TRACK_QUERY;
+      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID|MP3_CAP_ALBUM_SOURCE_ALIAS|MP3_CAP_ALBUM_ALIAS_PLAY|MP3_CAP_QUEUE_PAGE|MP3_CAP_EXACT_TRACK_QUERY|MP3_CAP_TRACK_AUDIO_QUERY;
       if((data.flags&MP3_CAP_LIBRARY_ENABLED) && MP3Setup.LyricsEnabled) data.flags|=MP3_CAP_LYRICS_PAGE;
 #endif
     }

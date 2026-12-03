@@ -916,3 +916,5 @@ MP3-13 experimental native Now Playing:
   See ROADMAP.md for implementation and verification status.
 
 Exact-track results may carry a configured local source root and complete relative path; this is provider evidence only, not a file-access grant. Native VDR service regression covers both fixture tracks and a missing ID.
+
+External catalog consumers may opt into MP3_CAP_TRACK_AUDIO_QUERY / MP3_CATALOG_TRACK_AUDIO for the same exact local source evidence plus native ReplayGain track/album gain and peak values. The native player, existing catalog row layouts and old query kinds are unchanged. Values come from the existing library, not from a new scan or normalization algorithm.
