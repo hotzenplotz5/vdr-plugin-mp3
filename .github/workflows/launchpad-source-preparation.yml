@@ -1,0 +1,41 @@
+name: Prepare complete Launchpad source packaging
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/launchpad-source-preparation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Export reviewed original packaging for the master source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 packaging/prepare-debian.py --series resolute --output "$RUNNER_TEMP/launchpad" | tee "$RUNNER_TEMP/stage.log"
+          source_dir="$(sed -n 's/^SOURCE_DIR=//p' "$RUNNER_TEMP/stage.log")"
+          python3 - "$source_dir" <<'PY'
+          import base64
+          import json
+          import pathlib
+          import sys
+          root = pathlib.Path(sys.argv[1])
+          for path in sorted((root / "debian").rglob("*")):
+              if path.is_file() and not path.is_symlink():
+                  print("PACKAGING_FILE " + json.dumps({
+                      "path": str(path.relative_to(root)),
+                      "mode": "100755" if path.stat().st_mode & 0o111 else "100644",
+                      "content": base64.b64encode(path.read_bytes()).decode("ascii"),
+                  }), flush=True)
+          print("PACKAGING_EXPORT_COMPLETE")
+          PY

@@ -648,3 +648,6 @@ streaming. Configured-source validation and the Suite MediaSession gateway
 remain separate. Exact-head CI pending.
 
 Exact-track results may carry a configured local source root and complete relative path; this is provider evidence only, not a file-access grant. Native VDR service regression covers both fixture tracks and a missing ID.
+
+## Launchpad daily packaging (2026-12-03)
+Maintainer selects ppa:hotzenplotz5/vdr-suite-daily, master, Resolute. Source preparation already passed historical package CI 46493144725 at 8e6904e46370ce935ead9525b80f146c7f56f24b (Resolute Seahawk artifact 15413880629 contains both packages and Debian source). Master still lacks a complete root debian directory; add a read-only export of the exact digest-pinned staging result for review before adopting it. Existing helpers, conffiles, copyright, both binaries, FHS defaults and source-only offline build must be retained. No actual recipe or publication yet; validate actual Resolute 2.8.3 ABI separately from historical 2.8.4 CI.
