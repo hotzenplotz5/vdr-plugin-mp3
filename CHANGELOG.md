@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-04: add non-gating Noble/Resolute Seahawk VDR 2.8.4 ABI package jobs alongside the existing 2.8.3 package jobs (commit [bc300f1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/bc300f1334c157ab6e598c4a4f28727b0237366d)). The isolated build uses the matching `vdr-dev` and verifies the native MP3/MPlayer packages; CI results pending and no PPA upload or production installation.
+
 - 2026-12-03: align Seahawk package CI with the requested 2.8.3 target and exercise the committed native Debian source layout; retain explicit 2.8.4 selection and existing standalone tests. CI pending.
 
 - 2026-12-03: add an exact metadata-only TRACK_HISTORY native catalog query for clients' own listening projections, preserving native album source alias and effective artist without exposing file paths. Existing ABI layouts unchanged; regression extended, CI pending.
