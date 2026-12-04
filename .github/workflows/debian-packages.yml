@@ -45,6 +45,16 @@ jobs:
           - series: resolute
             image: 'ubuntu:26.04'
             profile: seahawk
+          # Additional 2.8.4 package evidence; optional, not a new CI gate.
+          - series: noble
+            image: 'ubuntu:24.04'
+            profile: seahawk
+            abi_variant: '2.8.4'
+          - series: resolute
+            image: 'ubuntu:26.04'
+            profile: seahawk
+            abi_variant: '2.8.4'
+    continue-on-error: ${{ matrix.abi_variant == '2.8.4' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -56,7 +66,7 @@ jobs:
       TARGET_SERIES: ${{ matrix.series }}
       TARGET_PROFILE: ${{ matrix.profile }}
       VDR_PPA: ${{ inputs.vdr_ppa }}
-      EXPECTED_VDR_VERSION: ${{ inputs.vdr_version || '2.8.3' }}
+      EXPECTED_VDR_VERSION: ${{ matrix.abi_variant || inputs.vdr_version || '2.8.3' }}
       DEPENDENCY_PPA: ${{ inputs.dependency_ppa }}
     steps:
       - name: Install source preparation and build tools
@@ -176,6 +186,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: vdr-plugin-mp3-${{ matrix.series }}-${{ matrix.profile }}-${{ github.sha }}
+          name: vdr-plugin-mp3-${{ matrix.series }}-${{ matrix.profile }}-${{ matrix.abi_variant || 'default' }}-${{ github.sha }}
           path: package-artifacts/
           if-no-files-found: error
