@@ -2,6 +2,10 @@
 
 Goal: a standalone VDR music center combining the existing player with Muggle-inspired library navigation. VDR-Suite remains an optional client.
 
+## Packaging: Seahawk 2.8.4 ABI builds (2026-12-04)
+- `bc300f1` extends the existing Noble/Resolute package workflow with optional 2.8.4-ABI jobs while keeping 2.8.3 defaults. The added jobs build both MP3 and MPlayer from the current `master` and verify their generated VDR package dependencies in disposable containers.
+- CI for that exact head and availability in a correctly configured PPA remain NOT_VERIFIED; no live VDR upgrade or PPA publication performed.
+
 ## Initial source inspection (2026-11-28)
 Baseline: e48c8008e63bc8c5cb8d1edef78fdc5b11442eac (master).
 - version.h: release 0.10.5; HISTORY records GCC 11 fix in 0.10.4.
