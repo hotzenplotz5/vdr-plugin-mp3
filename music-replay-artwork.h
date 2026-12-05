@@ -185,7 +185,7 @@ class ReplayArtworkWorker {
   // byte matching remains the fallback for embedded/online/changed sources.
   struct CatalogPreview {
     Artwork art; std::vector<unsigned char> png;
-    std::string path; struct stat stamp{};
+    std::string path; struct stat stamp;
   };
   static bool SidecarStamp(const std::string &path,struct stat &st) {
     return ArtworkRegular(path) && lstat(path.c_str(),&st)==0 &&

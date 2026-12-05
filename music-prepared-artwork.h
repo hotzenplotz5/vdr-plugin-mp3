@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <map>
 #include <ctime>
+#include <cstdio>
 
 namespace mp3library {
 // Disk tier of the existing catalog render owner. Only this worker accesses
@@ -58,7 +59,7 @@ class PreparedArtworkCache {
   }
   bool Trim(std::size_t extra) {
     while(!entries.empty() && (entries.size()>=MaxEntries || bytes>Budget-extra)) {
-      auto old=std::min_element(entries.begin(),entries.end(),[](const auto &a,const auto &b){return a.second.used<b.second.used;});
+      auto old=std::min_element(entries.begin(),entries.end(),[](const std::pair<const std::string,Entry> &a,const std::pair<const std::string,Entry> &b){return a.second.used<b.second.used;});
       if(unlinkat(dir,old->first.c_str(),0)!=0 && errno!=ENOENT)return false;
       bytes-=old->second.bytes;entries.erase(old);
     }
@@ -138,7 +139,8 @@ public:
       if(!Transfer(file.fd,reinterpret_cast<unsigned char*>(&saved[0]),saved.size(),false)||saved!=key)return false;
       std::vector<unsigned char> png(static_cast<std::size_t>(header[1]));
       if(!Transfer(file.fd,png.data(),png.size(),false)||Hash(png.data(),png.size())!=header[2])return false;
-      if(auto it=entries.find(name);it!=entries.end())it->second.used=++clock;
+      auto it=entries.find(name);
+      if(it!=entries.end())it->second.used=++clock;
       out.swap(png);return true;
     } catch(...) {return false;}
   }

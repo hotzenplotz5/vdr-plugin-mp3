@@ -698,3 +698,5 @@ Reuse one indexed representative-track statement for the complete album page. Pr
 ## MUSIC-PERF.3 — persistent local prepared artwork tier (2026-12-05)
 
 Extend the existing native catalog render worker and configured --icache root with a versioned derived 512px lossless PNG namespace. Exact canonical file generation, stored identity and payload checksum protect reuse; atomic publication, startup inventory and bounded worker-side eviction (256 MiB/2048 entries). Cache failure falls back to rendering. Local sidecar persistence across new worker instances implemented and restart/invalidation regression added. No database or extra thread, no OSD/replay change. Embedded/online source preparation, complete source-resolution reuse, scan/import preparation and missing-cover caching remain open. CI and real timing pending.
+
+- C++11 source compatibility reviewed against the existing baseline workflow: avoid C++14 generic lambdas, C++17 init-statements and C++11 nonaggregate initialization in the prepared cache. Exact-head build remains pending.
