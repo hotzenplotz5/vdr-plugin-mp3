@@ -132,7 +132,8 @@ inline bool EmbeddedArtwork(const std::string &path,Artwork &out) {
 
 // Local and embedded artwork only; no remote lookup, write or conversion.
 // Call from a dedicated worker, never from the OSD or audio decoder thread.
-inline bool ReadArtwork(const std::string &source,const std::string &relative,Artwork &out) {
+template<class FileReader>
+inline bool ReadArtworkWithReader(const std::string &source,const std::string &relative,Artwork &out,const FileReader &readFile) {
   out=Artwork();
   std::string dir,name;
   char canonical[PATH_MAX+1];
@@ -146,7 +147,7 @@ inline bool ReadArtwork(const std::string &source,const std::string &relative,Ar
   const std::string stem=dot==std::string::npos?name:name.substr(0,dot);
   auto sidecar=[&](const std::string &base,ArtworkOrigin origin) {
     for(const char *ext:{"jpg","jpeg","png","gif"})
-      if(ReadArtworkFile(base+"."+ext,origin,out)) return true;
+      if(readFile(base+"."+ext,origin,out)) return true;
     return false;
   };
   if(!stem.empty() && sidecar(ArtworkJoin(albumDir,stem),ArtworkOrigin::TrackFile)) return true;
@@ -161,6 +162,9 @@ inline bool ReadArtwork(const std::string &source,const std::string &relative,Ar
     if(sidecar(ArtworkJoin(parent,"artist"),ArtworkOrigin::ArtistFile)) return true;
   }
   return sidecar(ArtworkJoin(root,"background"),ArtworkOrigin::BackgroundFile);
+}
+inline bool ReadArtwork(const std::string &source,const std::string &relative,Artwork &out) {
+  return ReadArtworkWithReader(source,relative,out,ReadArtworkFile);
 }
 }
 #endif

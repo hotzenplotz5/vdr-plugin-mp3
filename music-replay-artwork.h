@@ -121,7 +121,7 @@ struct ReplayArtworkResult {
   std::uint64_t id=0;
   std::vector<unsigned char> mpeg,png,pixels; // mpeg is PES; pixels is 512x512 BGRA
   std::string previewPath;
-  bool cacheHit=false;
+  bool cacheHit=false,sourceCacheHit=false;
 };
 class ReplayArtworkWorker {
   struct Request {
@@ -179,15 +179,27 @@ class ReplayArtworkWorker {
   std::vector<unsigned char> cachedImage;
   bool cachedPreview=false,cachedRaw=false;
   // Catalog-only extension of the existing exact-byte render cache.
-  // Never reuse by filename/track ID alone: the source is reread and
-  // validated before every hit, including an edited or replaced cover.
-  struct CatalogPreview { Artwork art; std::vector<unsigned char> png; };
-  std::list<CatalogPreview> catalogPreviews;
-  std::size_t catalogPreviewBytes=0;
-  static constexpr std::size_t CatalogPreviewBudget=32u*1024u*1024u;
-  bool FindCatalogPreview(const Artwork &art,std::vector<unsigned char> &out) {
+  // Same bounded render LRU. A local sidecar can also reuse its prepared
+  // PNG after canonical path and full file-generation validation. Exact
+  // byte matching remains the fallback for embedded/online/changed sources.
+  struct CatalogPreview {
+    Artwork art; std::vector<unsigned char> png;
+    std::string path; struct stat stamp{};
+  };
+  static bool SidecarStamp(const std::string &path,struct stat &st) {
+    return ArtworkRegular(path) && lstat(path.c_str(),&st)==0 &&
+      S_ISREG(st.st_mode) && st.st_size>0 &&
+      static_cast<unsigned long long>(st.st_size)<=MaxArtworkBytes;
+  }
+  static bool SameStamp(const struct stat &a,const struct stat &b) {
+    return a.st_dev==b.st_dev && a.st_ino==b.st_ino && a.st_mode==b.st_mode &&
+      a.st_uid==b.st_uid && a.st_gid==b.st_gid && a.st_size==b.st_size &&
+      a.st_mtim.tv_sec==b.st_mtim.tv_sec && a.st_mtim.tv_nsec==b.st_mtim.tv_nsec &&
+      a.st_ctim.tv_sec==b.st_ctim.tv_sec && a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;
+  }
+  bool FindSidecarPreview(const std::string &path,const struct stat &stamp,std::vector<unsigned char> &out) {
     for(auto it=catalogPreviews.begin();it!=catalogPreviews.end();++it) {
-      if(it->art.mime==art.mime && it->art.bytes==art.bytes) {
+      if(it->path==path && SameStamp(it->stamp,stamp)) {
         out=it->png;
         catalogPreviews.splice(catalogPreviews.begin(),catalogPreviews,it);
         return true;
@@ -195,7 +207,21 @@ class ReplayArtworkWorker {
     }
     return false;
   }
-  void RememberCatalogPreview(const Artwork &art,const std::vector<unsigned char> &out) {
+  std::list<CatalogPreview> catalogPreviews;
+  std::size_t catalogPreviewBytes=0;
+  static constexpr std::size_t CatalogPreviewBudget=32u*1024u*1024u;
+  bool FindCatalogPreview(const Artwork &art,std::vector<unsigned char> &out,const std::string &path,const struct stat &stamp) {
+    for(auto it=catalogPreviews.begin();it!=catalogPreviews.end();++it) {
+      if(it->art.mime==art.mime && it->art.bytes==art.bytes) {
+        out=it->png;
+        if(!path.empty()) { it->path=path; it->stamp=stamp; }
+        catalogPreviews.splice(catalogPreviews.begin(),catalogPreviews,it);
+        return true;
+      }
+    }
+    return false;
+  }
+  void RememberCatalogPreview(const Artwork &art,const std::vector<unsigned char> &out,const std::string &path,const struct stat &stamp) {
     const auto bytes=art.bytes.size()+out.size();
     if(bytes>CatalogPreviewBudget || out.empty()) return;
     while(!catalogPreviews.empty() && (catalogPreviews.size()>=64 ||
@@ -204,7 +230,7 @@ class ReplayArtworkWorker {
       catalogPreviewBytes-=last.art.bytes.size()+last.png.size();
       catalogPreviews.pop_back();
     }
-    catalogPreviews.push_front(CatalogPreview{art,out});
+    catalogPreviews.push_front(CatalogPreview{art,out,path,stamp});
     catalogPreviewBytes+=bytes;
   }
   std::string previewDir;
@@ -354,7 +380,25 @@ class ReplayArtworkWorker {
         // Check the configured canonical source identity again on the worker.
         char actual[PATH_MAX+1];
         const bool validRoot=realpath(request.root.c_str(),actual) && request.root==actual;
-        bool found=validRoot && ReadArtwork(request.root,request.relative,art);
+        std::string sidecarPath;
+        struct stat sidecarStamp{};
+        // Keep the existing source precedence: each higher-priority candidate
+        // is checked before a cached album sidecar can satisfy this request.
+        const auto readSidecar=[&](const std::string &path,ArtworkOrigin origin,Artwork &image) {
+          if(!request.catalog) return ReadArtworkFile(path,origin,image);
+          struct stat before{},after{};
+          const bool stamped=SidecarStamp(path,before);
+          if(stamped && FindSidecarPreview(path,before,result.png)) {
+            result.cacheHit=result.sourceCacheHit=true;
+            return true;
+          }
+          if(!ReadArtworkFile(path,origin,image)) return false;
+          if(stamped && SidecarStamp(path,after) && SameStamp(before,after)) {
+            sidecarPath=path; sidecarStamp=after;
+          }
+          return true;
+        };
+        bool found=validRoot && ReadArtworkWithReader(request.root,request.relative,art,readSidecar);
 #ifdef HAVE_MUSIC_ONLINE_COVERS
         auto onlineCurrent=[&]{return Current(request.id)&&request.onlineRevision==onlineRevision.load();};
         bool onlineFound=false;
@@ -408,9 +452,13 @@ class ReplayArtworkWorker {
           };
           if(!valid()) return false;
           if(request.catalog) {
-            if(FindCatalogPreview(image,output)) { result.cacheHit=true; return valid(); }
+            if(result.sourceCacheHit) return valid();
+            // Do not remember a file identity if it changed after the read.
+            struct stat current{};
+            if(!sidecarPath.empty() && (!SidecarStamp(sidecarPath,current) || !SameStamp(sidecarStamp,current))) sidecarPath.clear();
+            if(FindCatalogPreview(image,output,sidecarPath,sidecarStamp)) { result.cacheHit=true; return valid(); }
             if(!Convert(image,request.mode,request.presentation,true,output,valid,false,true)) return false;
-            if(valid()) RememberCatalogPreview(image,output);
+            if(valid()) RememberCatalogPreview(image,output,sidecarPath,sidecarStamp);
             return valid();
           }
           if(!cachedImage.empty() && request.preview==cachedPreview && request.raw==cachedRaw && request.mode==cachedMode && request.presentation==cachedPresentation &&

@@ -686,3 +686,7 @@ Maintainer reports regular Home recovered after deferred Suite reads, but Music 
 - 2026-12-05: maintainer rejects the 320px reduction. Restored original 512px Lanczos preview quality in 3f9bc891. Optimize transport, redundant work and cache reuse without reducing artwork quality or UI dimensions. Live latency acceptance remains open.
 
 - 2026-12-05 end-to-end cold-load audit: replace external history's repeated exact-track requests with optional ordered metadata-only batch of up to 12 identities. Existing SQLite List uses parameterized IN and reorders by caller identity, missing rows omitted. Same direct worker/ownership, no migration, no path disclosure, legacy single-read unchanged. Regression covers order, deleted IDs, duplicates and source privacy. CI and physical timings pending.
+
+## MUSIC-PERF.2 — validated local sidecar reuse (2026-12-05)
+
+The existing native render LRU now admits local sidecar reuse by canonical path and file generation (device/inode, mode, owner, size, nanosecond mtime and ctime), without rereading the image bytes on a hit. Higher-priority sidecars are still checked first; embedded and online sources retain exact-byte comparison. Existing 512px PNG, worker, budget and native preview behavior are preserved. Regression covers cross-track sharing, changed bytes and new track-specific covers. CI and real host timing remain pending. Durable prepared bytes and scan integration remain MUSIC-PERF.3 work.

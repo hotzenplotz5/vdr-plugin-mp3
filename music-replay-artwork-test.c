@@ -209,13 +209,28 @@ int main(int argc,char **argv) {
     assert(width==512 || height==512);
     assert(width<=512 && height<=512);
     const auto firstCatalog=result.png;
+    // An unchanged sidecar reuses the already prepared PNG without reading
+    // its source bytes. A different track in the same album can share it.
+    { std::ofstream track(root+"/second-catalog.mp3"); track.put('x'); }
+    auto shared=catalog.SubmitCatalogPreview(root,"second-catalog.mp3");
+    assert(catalog.Wait(shared,std::chrono::seconds(12)) && catalog.Take(shared,result));
+    assert(result.cacheHit && result.sourceCacheHit && result.png==firstCatalog);
+    // A newly introduced higher-priority track sidecar must not be hidden.
+    { std::ifstream in(root+"/cover.png",std::ios::binary);
+      std::ofstream out(root+"/second-catalog.png",std::ios::binary);
+      out<<in.rdbuf(); out.put('x'); }
+    shared=catalog.SubmitCatalogPreview(root,"second-catalog.mp3");
+    assert(catalog.Wait(shared,std::chrono::seconds(12)) && catalog.Take(shared,result));
+    assert(!result.sourceCacheHit && !result.png.empty());
+    unlink((root+"/second-catalog.png").c_str());
+    unlink((root+"/second-catalog.mp3").c_str());
     std::ifstream original(root+"/cover.png",std::ios::binary);
     const std::string bytes((std::istreambuf_iterator<char>(original)),{});
     original.close();
     { std::ofstream changed(root+"/cover.png",std::ios::binary|std::ios::app); changed.put('x'); }
     const auto second=catalog.SubmitCatalogPreview(root,"song.mp3");
     assert(catalog.Wait(second,std::chrono::seconds(12)) && catalog.Take(second,result));
-    assert(!result.cacheHit && !result.png.empty());
+    assert(!result.sourceCacheHit && !result.png.empty());
     { std::ofstream restored(root+"/cover.png",std::ios::binary|std::ios::trunc); restored.write(bytes.data(),bytes.size()); }
     const auto again=catalog.SubmitCatalogPreview(root,"song.mp3");
     assert(catalog.Wait(again,std::chrono::seconds(12)) && catalog.Take(again,result));
