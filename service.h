@@ -205,6 +205,22 @@ struct MP3CatalogResultV1 {
   char error[256];
 };
 
+
+// Optional read-only service pair, independent of VDR MainThreadHook.
+// Submit uses MP3CatalogQueryV1, limited to 12 metadata rows; Take writes
+// into the caller's row storage (ready: 0 pending, 1 complete, 2 invalid).
+// Cancel retires an exact outstanding request. No playback/source operation.
+struct MP3CatalogReadTakeV1 {
+  uint32_t size, capacity, ready;
+  uint64_t requestId;
+  MP3CatalogResultV1 result;
+  MP3CatalogRowV1 *rows;
+};
+struct MP3CatalogReadCancelV1 {
+  uint32_t size;
+  uint64_t requestId;
+};
+
 // Submit a playback request by catalog identity. enqueue=0 replaces the
 // current MP3 queue; enqueue=1 appends. With MP3_CAP_ALBUM_ALIAS_PLAY,
 // MP3_PLAY_ALBUM_ALIAS accepts the catalog's opaque source alias instead of

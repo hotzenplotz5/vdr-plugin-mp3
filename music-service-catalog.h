@@ -8,10 +8,12 @@
 #include <climits>
 #include <memory>
 namespace mp3library {
-// Owner-main-thread adapter. Distinct from OSD QueryWorker: neither client
-// requests nor menu navigation can cancel each other's database work.
+// Single catalog adapter shared by legacy main-thread broadcasts and direct
+// read-only consumers. Distinct from OSD QueryWorker; no SQL on either caller.
 class ServiceCatalog {
   QueryWorker reader;
+  mutable std::mutex owner;
+  bool direct=false;
   std::uint64_t active=0;
   unsigned kind=0,limit=0;
   bool albumArtworkIds=false,albumSourceAlias=false;
@@ -25,9 +27,7 @@ class ServiceCatalog {
     if(n<in.size()) while(n && (static_cast<unsigned char>(in[n])&0xc0)==0x80) --n;
     std::memcpy(out,in.data(),n); out[n]=0;
   }
-public:
-  bool Busy() const { return active!=0; }
-  void Submit(const std::string &db,MP3CatalogQueryV1 &in) {
+  void SubmitLocked(const std::string &db,MP3CatalogQueryV1 &in) {
     in.requestId=0;
     in.status=MP3_CATALOG_INVALID;
     if(db.empty()) { in.status=MP3_CATALOG_DISABLED; return; }
@@ -80,8 +80,7 @@ public:
     kind=in.kind; limit=in.limit; albumArtworkIds=q.albumArtworkIds; albumSourceAlias=alias;
     in.requestId=active; in.status=MP3_CATALOG_ACCEPTED;
   }
-  bool HasCompletion() const { return reader.HasCompletion(); }
-  bool Take(MP3CatalogResultV1 &out,std::vector<MP3CatalogRowV1> &rows) {
+  bool TakeLocked(MP3CatalogResultV1 &out,std::vector<MP3CatalogRowV1> &rows) {
     if(!active) return false;
     QueryResult result;
     if(!reader.Take(active,result)) return false;
@@ -154,7 +153,52 @@ public:
     out.count=static_cast<std::uint32_t>(rows.size()); out.rows=rows.empty()?nullptr:rows.data();
     return true;
   }
-  void Stop() { reader.Stop(); active=0; }
+public:
+  bool Busy() const { std::lock_guard<std::mutex> lock(owner); return active!=0; }
+  bool HasCompletion() const { return reader.HasCompletion(); }
+  void Submit(const std::string &db,MP3CatalogQueryV1 &in) {
+    std::unique_lock<std::mutex> lock(owner,std::try_to_lock);
+    if(!lock.owns_lock()) { in.requestId=0; in.status=MP3_CATALOG_BUSY; return; }
+    SubmitLocked(db,in);
+    if(in.requestId) direct=false;
+  }
+  bool Take(MP3CatalogResultV1 &out,std::vector<MP3CatalogRowV1> &rows) {
+    std::unique_lock<std::mutex> lock(owner,std::try_to_lock);
+    return lock.owns_lock() && !direct && TakeLocked(out,rows);
+  }
+  void SubmitDirect(const std::string &db,MP3CatalogQueryV1 &in) {
+    in.requestId=0; in.status=MP3_CATALOG_INVALID;
+    if(in.limit>12 || !((in.kind>=MP3_CATALOG_TRACKS && in.kind<=MP3_CATALOG_PLAYLISTS) ||
+                        in.kind==MP3_CATALOG_TRACK_HISTORY)) return;
+    std::unique_lock<std::mutex> lock(owner,std::try_to_lock);
+    if(!lock.owns_lock()) { in.status=MP3_CATALOG_BUSY; return; }
+    SubmitLocked(db,in);
+    if(in.requestId) direct=true;
+  }
+  void TakeDirect(MP3CatalogReadTakeV1 &out) {
+    out.ready=0;
+    if(!out.rows || out.capacity<12 || !out.requestId) { out.ready=2; return; }
+    std::unique_lock<std::mutex> lock(owner,std::try_to_lock);
+    if(!lock.owns_lock()) return;
+    if(!direct || active!=out.requestId) { out.ready=2; return; }
+    if(!reader.HasCompletion()) return;
+    std::vector<MP3CatalogRowV1> rows;
+    if(!TakeLocked(out.result,rows)) return;
+    direct=false;
+    if(rows.size()>out.capacity) { out.ready=2; return; }
+    std::copy(rows.begin(),rows.end(),out.rows);
+    out.result.rows=rows.empty()?nullptr:out.rows;
+    out.ready=1;
+  }
+  // The direct caller is a socket worker, never the VDR owner thread.
+  void CancelDirect(std::uint64_t id) {
+    std::lock_guard<std::mutex> lock(owner);
+    if(direct && id && active==id) { reader.Cancel(id); active=0; direct=false; }
+  }
+  void Stop() {
+    std::lock_guard<std::mutex> lock(owner);
+    reader.Stop(); active=0; direct=false;
+  }
 };
 }
 #endif

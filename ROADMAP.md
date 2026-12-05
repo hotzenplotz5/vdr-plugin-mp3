@@ -674,3 +674,6 @@ TRACK_HISTORY capability uses the existing exact-track native catalog worker and
 
 ## Daily ABI validation follow-up (2026-12-03)
 On 581e340, stock Noble and Resolute package CI passed (run 47166722808), 14/15 standalone jobs passed (47166722933). Initial Seahawk and Skin Designer download errors were HTTP 503; retry Resolute job 144571444538 actually resolved vdr-dev 2.8.3-0yavdr0~resolute but the old workflow expected 2.8.4. Align the existing Seahawk package jobs with 2.8.3 and test root native source, retain explicit 2.8.4 selection. New CI and Launchpad publication pending.
+
+## 2026-12-05 — remove VDR main-thread dependency from external metadata reads
+- Real Suite host logs: catalog HTTP 503 at 09:52–09:53, identical requests HTTP 200 at 09:56–09:57, with roughly 12 seconds for the Home catalog/history sequence. Existing legacy service needs main-thread submit and main-thread result delivery; SQL is already on QueryWorker. Optional direct submit/take/cancel uses the same worker and bounded caller-owned result rows; legacy source resolution and native playback stay unchanged. Build and live timing evidence pending.

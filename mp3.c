@@ -4489,6 +4489,38 @@ bool cPluginMp3::Service(const char *Id, void *Data)
     }
     return true;
   }
+  if(!strcasecmp(Id,"MP3-CatalogReadSubmit-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogQueryV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+      data.requestId=0; data.status=MP3_CATALOG_DISABLED;
+#ifdef HAVE_MUSIC_LIBRARY
+      if(!cCharSetConv::SystemCharacterTable()) serviceCatalog.SubmitDirect(libraryDb,data);
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-CatalogReadTake-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogReadTakeV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+      data.ready=2;
+#ifdef HAVE_MUSIC_LIBRARY
+      serviceCatalog.TakeDirect(data);
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-CatalogReadCancel-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogReadCancelV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+#ifdef HAVE_MUSIC_LIBRARY
+      serviceCatalog.CancelDirect(data.requestId);
+#endif
+    }
+    return true;
+  }
   if(!strcasecmp(Id,"MP3-CatalogQuery-v1")) {
     if(Data) {
       auto &data=*static_cast<MP3CatalogQueryV1*>(Data);

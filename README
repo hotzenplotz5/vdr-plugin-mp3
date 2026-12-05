@@ -680,6 +680,11 @@ changes. Copy data during the callback. A sequence gap signals overflow;
 resynchronize once with MP3-PlaybackState-v1, not periodic polling.
 MP3-CatalogQuery-v1 reads tracks/search, artists, albums, genres and named
 playlists asynchronously (1..128 rows per page, offset, MORE flag).
+Optional MP3-CatalogReadSubmit-v1, MP3-CatalogReadTake-v1 and
+MP3-CatalogReadCancel-v1 allow non-main-thread metadata consumers to use the
+same single catalog worker (1..12 rows). Take uses caller-owned storage;
+cancel the exact request on deadline. Source resolution, playback, queue,
+lyrics and legacy broadcasts are unchanged. Integration acceptance pending.
 With MP3_CAP_FILTERED_ALBUMS, ALBUMS accepts the artist field and returns
 complete album groups matching either a track artist or effective album
 artist, including the full release count. Older consumers remain compatible.
