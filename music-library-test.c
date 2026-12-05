@@ -115,10 +115,16 @@ int main() {
       assert(c.TrackIdForPath(group.source,group.artworkTrack,expected));
       assert(group.id>0 && group.id==expected);
       assert(group.count==(group.source=="nas"?1:2));
+      assert(group.artworkTrack==(group.source=="nas"?"A/01.flac":"A/02.flac"));
     }
   }
   assert(c.Groups(mp3library::GroupKind::Album,"local",10,0,groups) && groups.size()==1);
   assert(c.List(groups[0].source,"",groups[0].name,"","",10,0,rows,&groups[0].artist) && rows.size()==2);
+  assert(c.Groups(mp3library::GroupKind::Album,"",10,0,groups,"",false,"Jazz",true)&&groups.size()==2);
+  for(const auto &group:groups) {
+    assert(group.id==0);
+    assert(group.artworkTrack==(group.source=="nas"?"A/01.flac":"A/02.flac"));
+  }
   assert(!c.Groups(mp3library::GroupKind::Album,"",0,0,groups));
   // A separate read-only connection can browse an existing catalog without
   // creating a database, taking a write transaction or changing any rows.

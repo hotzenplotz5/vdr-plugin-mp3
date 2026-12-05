@@ -542,6 +542,10 @@ public:
     if((!genre.empty() && kind!=GroupKind::Artist && kind!=GroupKind::Album) ||
        (randomAlbums && (kind!=GroupKind::Album || offset!=0))) return Fail("invalid group filter");
     std::string sql;
+    // The v6 exact-album index can count groups without fetching their paths.
+    // For random pages resolve the representative only for selected groups,
+    // within the same active read snapshot. Older schemas keep the old plan.
+    const bool sampleProjection=kind==GroupKind::Album&&randomAlbums&&schema>=6;
     const std::string sourceFilter=source.empty()?"":"AND source=?1 ";
     switch(kind) {
       case GroupKind::Artist:
@@ -552,8 +556,8 @@ public:
         sql="SELECT genre,'','',count(*) FROM tracks WHERE genre<>'' "+sourceFilter+
           "GROUP BY genre ORDER BY genre COLLATE NOCASE,genre LIMIT ?2 OFFSET ?3"; break;
       case GroupKind::Album:
-        sql="SELECT album,COALESCE(NULLIF(album_artist,''),artist),source,count(*),min(path) FROM tracks "
-          "WHERE album<>'' "+sourceFilter+"GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "+
+        sql=std::string("SELECT album,COALESCE(NULLIF(album_artist,''),artist),source,count(*)")+
+          (sampleProjection?"":",min(path)")+" FROM tracks WHERE album<>'' "+sourceFilter+"GROUP BY album,COALESCE(NULLIF(album_artist,''),artist),source "+
           ((!artist.empty() || !genre.empty()) ? std::string("HAVING MAX(CASE WHEN 1=1 ")+
             (artist.empty()?"":"AND (artist=?4 OR COALESCE(NULLIF(album_artist,''),artist)=?4) ")+
             (genre.empty()?"":"AND genre=?5 ")+"THEN 1 ELSE 0 END)=1 " : "")+
@@ -574,7 +578,10 @@ public:
     // Prepare the indexed representative lookup once per page, not once per
     // album. The active group SELECT keeps both statements in one snapshot.
     sqlite3_stmt *artworkLookup=nullptr;
-    if(ok && kind==GroupKind::Album && albumArtworkIds)
+    if(ok && sampleProjection)
+      ok=sqlite3_prepare_v2(db,"SELECT path,id FROM tracks WHERE source=?1 AND album=?2 AND "
+        "COALESCE(NULLIF(album_artist,''),artist)=?3 ORDER BY path LIMIT 1",-1,&artworkLookup,nullptr)==SQLITE_OK;
+    else if(ok && kind==GroupKind::Album && albumArtworkIds)
       ok=sqlite3_prepare_v2(db,"SELECT id FROM tracks WHERE source=?1 AND path=?2",-1,&artworkLookup,nullptr)==SQLITE_OK;
     int rc=SQLITE_ERROR;
     if(ok) while((rc=sqlite3_step(s))==SQLITE_ROW) {
@@ -587,11 +594,27 @@ public:
       g.count=sqlite3_column_int64(s,3);
       if(kind==GroupKind::Playlist) g.id=sqlite3_column_int64(s,4);
       if(kind==GroupKind::Album) {
-        const auto *path=sqlite3_column_text(s,4);
-        if(path) g.artworkTrack=reinterpret_cast<const char *>(path);
-        // Opt-in service projection only. The active group SELECT holds the
-        // same SQLite read snapshot for the indexed source/path lookup.
-        if(albumArtworkIds) {
+        if(sampleProjection) {
+          if(sqlite3_bind_text(artworkLookup,1,g.source.c_str(),-1,SQLITE_TRANSIENT)!=SQLITE_OK ||
+             sqlite3_bind_text(artworkLookup,2,g.name.c_str(),-1,SQLITE_TRANSIENT)!=SQLITE_OK ||
+             sqlite3_bind_text(artworkLookup,3,g.artist.c_str(),-1,SQLITE_TRANSIENT)!=SQLITE_OK ||
+             sqlite3_step(artworkLookup)!=SQLITE_ROW) {
+            Fail("album artwork candidate unavailable");ok=false;break;
+          }
+          const auto *path=sqlite3_column_text(artworkLookup,0);
+          if(path)g.artworkTrack=reinterpret_cast<const char*>(path);
+          if(albumArtworkIds)g.id=sqlite3_column_int64(artworkLookup,1);
+          if(sqlite3_reset(artworkLookup)!=SQLITE_OK ||
+             (albumArtworkIds&&(g.source.empty()||g.artworkTrack.empty()||g.id<=0))) {
+            Fail("album artwork candidate unavailable");ok=false;break;
+          }
+        } else {
+          const auto *path=sqlite3_column_text(s,4);
+          if(path)g.artworkTrack=reinterpret_cast<const char*>(path);
+        }
+        // Opt-in ID projection for ordinary pages and legacy schemas.
+        // Sampled v6 pages already have the exact representative in hand.
+        if(albumArtworkIds&&!sampleProjection) {
           if(g.source.empty() || g.artworkTrack.empty() ||
              sqlite3_bind_text(artworkLookup,1,g.source.c_str(),-1,SQLITE_TRANSIENT)!=SQLITE_OK ||
              sqlite3_bind_text(artworkLookup,2,g.artworkTrack.c_str(),-1,SQLITE_TRANSIENT)!=SQLITE_OK ||

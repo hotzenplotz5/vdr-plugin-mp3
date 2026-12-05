@@ -67,6 +67,15 @@ int main() {
   assert(favorites.callbacks<100);
   Measure(c,"unicode_rare_substring",search);
   Measure(c,"album_groups",[&]{return c.Groups(GroupKind::Album,"nas",101,0,groups)&&groups.size()==101;});
+  auto sample=[&]{
+    if(!c.Groups(GroupKind::Album,"",9,0,groups,"",true,"",true)||groups.size()!=9)return false;
+    for(const auto &g:groups) {
+      sqlite3_int64 id=0;
+      if(g.count!=20||!c.TrackIdForPath(g.source,g.artworkTrack,id)||id!=g.id)return false;
+    }
+    return true;
+  };
+  Measure(c,"v6_random_album_sample",sample);
   Measure(c,"artist_groups",[&]{return c.Groups(GroupKind::Artist,"",101,0,groups)&&groups.size()==101;});
   // Compare the same query semantics against the pre-v6 index set.
   c.Close();
@@ -74,6 +83,7 @@ int main() {
   assert(sqlite3_exec(db,"DROP INDEX tracks_browse_order; DROP INDEX tracks_album_identity; DROP INDEX tracks_artist_exact; DROP INDEX tracks_genre_exact; PRAGMA user_version=5;",nullptr,nullptr,nullptr)==SQLITE_OK);
   sqlite3_close(db);
   assert(c.OpenReadOnly(path));
+  Measure(c,"v5_random_album_sample",sample);
   const auto oldFirst=Measure(c,"v5_first_page",first);
   const auto oldAlbum=Measure(c,"v5_exact_album",album);
   const auto oldArtist=Measure(c,"v5_artist",artist);

@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-05: MUSIC-PERF.4: resolve representative artwork only for selected random album groups on indexed schema v6. Keep exact grouping/filter/sample semantics and the legacy schema plan. Existing 100k performance fixture extended, isolated SQL comparison recorded; native CI pending.
+
 - 2026-12-05: MUSIC-PERF.4: native artwork reads project only id/source/path using the existing primary key and query worker. Preserve missing-source behavior, service identity and source checks. Existing query regression extended; CI pending.
 
 - 2026-12-05: fix conflicting local PNG identifier in the embedded artwork restart regression; no assertion removed. CI 47519370348 catalog compilation failed; rerun pending.
