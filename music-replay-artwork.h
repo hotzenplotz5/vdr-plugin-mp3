@@ -244,8 +244,7 @@ class ReplayArtworkWorker {
     // network input. A private directory holds only this request's files.
     const char *format=art.mime=="image/png"?"png_pipe":art.mime=="image/jpeg"?"jpeg_pipe":"gif";
     const auto filter=raw?std::string("scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,format=bgra,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1"):
-      preview?(catalog?std::string("scale=320:320:force_original_aspect_ratio=decrease:flags=bilinear,setsar=1"):
-      std::string("scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1")):CoverFilter(mode,presentation);
+      preview?std::string("scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1"):CoverFilter(mode,presentation);
     std::vector<const char *> args={"ffmpeg","-nostdin","-hide_banner","-loglevel","error",
       "-max_alloc","67108864","-protocol_whitelist","file,pipe","-threads","1",
       "-max_pixels","16777216","-f",format,"-i",tmp.input.c_str(),"-an","-filter_threads","1","-vf",
@@ -523,7 +522,7 @@ public:
   std::uint64_t SubmitPreview(const std::string &root,const std::string &relative,const std::string &fallback="",bool publish=false,const std::string &source="") {
     return Enqueue(root,relative,fallback,CoverMode::FullHD,true,publish,source,CoverPresentation::Centered,{});
   }
-  // External catalog covers: compact PNGs, local or already cached sources.
+  // External catalog covers: full 512px PNG previews, local or already cached sources.
   // No network fetch, no change to the native replay/preview cache.
   std::uint64_t SubmitCatalogPreview(const std::string &root,const std::string &relative,const std::string &source="") {
     return Enqueue(root,relative,"",CoverMode::FullHD,true,false,source,CoverPresentation::Centered,{},false,true);

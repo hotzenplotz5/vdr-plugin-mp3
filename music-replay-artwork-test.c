@@ -206,8 +206,9 @@ int main(int argc,char **argv) {
     const auto first=catalog.SubmitCatalogPreview(root,"song.mp3");
     assert(catalog.Wait(first,std::chrono::seconds(12)) && catalog.Take(first,result));
     assert(!result.cacheHit && PreviewDimensions(result.png,width,height));
-    assert(width<=320 && height<=320 && (width==320 || height==320));
-    const auto firstSmall=result.png;
+    assert(width==512 || height==512);
+    assert(width<=512 && height<=512);
+    const auto firstCatalog=result.png;
     std::ifstream original(root+"/cover.png",std::ios::binary);
     const std::string bytes((std::istreambuf_iterator<char>(original)),{});
     original.close();
@@ -218,7 +219,7 @@ int main(int argc,char **argv) {
     { std::ofstream restored(root+"/cover.png",std::ios::binary|std::ios::trunc); restored.write(bytes.data(),bytes.size()); }
     const auto again=catalog.SubmitCatalogPreview(root,"song.mp3");
     assert(catalog.Wait(again,std::chrono::seconds(12)) && catalog.Take(again,result));
-    assert(result.cacheHit && result.png==firstSmall);
+    assert(result.cacheHit && result.png==firstCatalog);
     const auto native=catalog.SubmitPreview(root,"song.mp3");
     assert(catalog.Wait(native,std::chrono::seconds(12)) && catalog.Take(native,result));
     assert(!result.cacheHit && result.png==firstPreview);
