@@ -4027,6 +4027,8 @@ bool cPluginMp3::Start(void)
     if(!src->NeedsMount() && src->BaseDir() && src->RealBaseDir())
       roots.emplace(src->BaseDir(),src->RealBaseDir());
   serviceArtwork.SetSources(std::move(roots));
+  // Reuse the configured native image-cache root; all I/O stays on the artwork worker.
+  if(imagecache)serviceArtwork.ConfigurePreparedCache(imagecache);
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   ApplyOnlineSettings();
 #endif

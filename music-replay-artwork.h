@@ -2,6 +2,7 @@
 #ifndef VDR_MP3_MUSIC_REPLAY_ARTWORK_H
 #define VDR_MP3_MUSIC_REPLAY_ARTWORK_H
 #include "music-artwork.h"
+#include "music-prepared-artwork.h"
 #include "music-still-pes.h"
 #ifdef HAVE_MUSIC_ONLINE_COVERS
 #include "music-online-cover.h"
@@ -121,12 +122,12 @@ struct ReplayArtworkResult {
   std::uint64_t id=0;
   std::vector<unsigned char> mpeg,png,pixels; // mpeg is PES; pixels is 512x512 BGRA
   std::string previewPath;
-  bool cacheHit=false,sourceCacheHit=false;
+  bool cacheHit=false,sourceCacheHit=false,persistentCacheHit=false;
 };
 class ReplayArtworkWorker {
   struct Request {
     std::uint64_t id=0;
-    std::string root,relative,fallback;
+    std::string root,relative,fallback,preparedCacheRoot;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
     std::string onlineCache;
     std::uint64_t onlineRevision=0;
@@ -207,6 +208,8 @@ class ReplayArtworkWorker {
     }
     return false;
   }
+  PreparedArtworkCache preparedCatalog;
+  std::string preparedCacheRoot;
   std::list<CatalogPreview> catalogPreviews;
   std::size_t catalogPreviewBytes=0;
   static constexpr std::size_t CatalogPreviewBudget=32u*1024u*1024u;
@@ -392,6 +395,18 @@ class ReplayArtworkWorker {
             result.cacheHit=result.sourceCacheHit=true;
             return true;
           }
+          if(stamped && !request.preparedCacheRoot.empty()) {
+            const auto key=PreparedArtworkCache::Key(path,before);
+            int width=0,height=0;
+            if(preparedCatalog.Get(request.preparedCacheRoot,key,result.png) &&
+               PreviewDimensions(result.png,width,height) &&
+               SidecarStamp(path,after) && SameStamp(before,after)) {
+              result.cacheHit=result.sourceCacheHit=result.persistentCacheHit=true;
+              RememberCatalogPreview(Artwork{},result.png,path,before);
+              return true;
+            }
+            result.png.clear();
+          }
           if(!ReadArtworkFile(path,origin,image)) return false;
           if(stamped && SidecarStamp(path,after) && SameStamp(before,after)) {
             sidecarPath=path; sidecarStamp=after;
@@ -456,9 +471,17 @@ class ReplayArtworkWorker {
             // Do not remember a file identity if it changed after the read.
             struct stat current{};
             if(!sidecarPath.empty() && (!SidecarStamp(sidecarPath,current) || !SameStamp(sidecarStamp,current))) sidecarPath.clear();
-            if(FindCatalogPreview(image,output,sidecarPath,sidecarStamp)) { result.cacheHit=true; return valid(); }
+            const auto rememberPrepared=[&]{
+              struct stat fresh{};
+              if(valid() && !sidecarPath.empty() && !request.preparedCacheRoot.empty() &&
+                 SidecarStamp(sidecarPath,fresh) && SameStamp(sidecarStamp,fresh))
+                preparedCatalog.Put(request.preparedCacheRoot,PreparedArtworkCache::Key(sidecarPath,fresh),output);
+            };
+            if(FindCatalogPreview(image,output,sidecarPath,sidecarStamp)) {
+              result.cacheHit=true;rememberPrepared();return valid();
+            }
             if(!Convert(image,request.mode,request.presentation,true,output,valid,false,true)) return false;
-            if(valid()) RememberCatalogPreview(image,output,sidecarPath,sidecarStamp);
+            if(valid()) {RememberCatalogPreview(image,output,sidecarPath,sidecarStamp);rememberPrepared();}
             return valid();
           }
           if(!cachedImage.empty() && request.preview==cachedPreview && request.raw==cachedRaw && request.mode==cachedMode && request.presentation==cachedPresentation &&
@@ -535,6 +558,7 @@ class ReplayArtworkWorker {
     pending.autoIdentify=autoIdentify;
 #endif
 #endif
+    pending.preparedCacheRoot=preparedCacheRoot;
     (void)source;
     latest=next; completed=ReplayArtworkResult(); ready=false;
 #ifdef HAVE_MUSIC_ONLINE_COVERS
@@ -545,6 +569,10 @@ class ReplayArtworkWorker {
   }
 public:
   ReplayArtworkWorker()=default;
+  void ConfigurePreparedCache(const std::string &root) {
+    std::lock_guard<std::mutex> lock(mutex);
+    preparedCacheRoot=root;
+  }
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   void ConfigureOnlineCache(const std::string &path) {
     std::lock_guard<std::mutex> lock(mutex);

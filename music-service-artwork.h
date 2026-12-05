@@ -46,6 +46,9 @@ class ServiceArtwork {
     }
   }
 public:
+  void ConfigurePreparedCache(const std::string &root) {
+    std::lock_guard<std::mutex> guard(owner);artwork.ConfigurePreparedCache(root);
+  }
   void SetSources(std::map<std::string,std::string> sources) {
     std::lock_guard<std::mutex> guard(owner);roots=std::move(sources);
   }

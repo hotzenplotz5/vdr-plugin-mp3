@@ -243,6 +243,38 @@ int main(int argc,char **argv) {
     assert(result.png.empty() && !result.cacheHit);
     catalog.Stop();
   }
+  // A new native worker (empty RAM cache) must serve the prepared PNG
+  // without invoking FFmpeg; changed source generations must miss.
+  {
+    std::vector<unsigned char> prepared;
+    {
+      ReplayArtworkWorker disk;
+      disk.ConfigurePreparedCache(root);
+      id=disk.SubmitCatalogPreview(root,"song.mp3");
+      assert(disk.Wait(id,std::chrono::seconds(12)) && disk.Take(id,result));
+      assert(!result.cacheHit && !result.png.empty());
+      prepared=result.png;
+    }
+    {
+      ReplayArtworkWorker disk;
+      disk.ConfigurePreparedCache(root);
+      id=disk.SubmitCatalogPreview(root,"song.mp3");
+      assert(disk.Wait(id,std::chrono::seconds(12)) && disk.Take(id,result));
+      assert(result.persistentCacheHit && result.sourceCacheHit && result.png==prepared);
+      { std::ofstream changed(root+"/cover.png",std::ios::binary|std::ios::app);changed.put('x'); }
+      id=disk.SubmitCatalogPreview(root,"song.mp3");
+      assert(disk.Wait(id,std::chrono::seconds(12)) && disk.Take(id,result));
+      assert(!result.persistentCacheHit && !result.sourceCacheHit && !result.png.empty());
+    }
+    const std::string cache=root+"/catalog-png-v1";
+    DIR *listing=opendir(cache.c_str());assert(listing);
+    while(auto *entry=readdir(listing)) {
+      const std::string name=entry->d_name;
+      if(name!="."&&name!="..")assert(unlink((cache+"/"+name).c_str())==0);
+    }
+    closedir(listing);assert(rmdir(cache.c_str())==0);
+  }
+  std::puts("catalog cover persistent restart reuse and source invalidation passed");
   std::puts("catalog cover size, multi-entry exact-byte reuse, native isolation and missing source passed");
   std::puts("native cover browser BGRA conversion, cache isolation and missing cover passed");
   // Published previews use unique paths, bounded retention and private modes.
