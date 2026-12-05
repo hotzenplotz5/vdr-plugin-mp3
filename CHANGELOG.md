@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-05: external catalog artwork no longer performs synchronous online cover acquisition on its native worker (the remote deadline of eight seconds exceeded the SuiteBridge seven-second deadline). Keep local and already cached online cover support; use compact 320px PNGs and a bounded multi-entry exact-source render cache. Native replay and native preview behavior unchanged. Implementation [805699f4](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/805699f4df736df2b414d8f81286afb3b74df4b0); new native regression and real Home timings not yet confirmed.
+
 - 2026-12-05: add optional nonblocking read-only catalog submit/take/cancel services sharing the existing catalog worker. Metadata consumers no longer require two VDR main-thread callbacks; legacy service broadcasts, native source resolution, playback and OSD remain unchanged. Candidate build and integration acceptance pending.
 
 - 2026-12-04: add non-gating Noble/Resolute Seahawk VDR 2.8.4 ABI package jobs alongside the existing 2.8.3 package jobs (commit [bc300f1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/bc300f1334c157ab6e598c4a4f28727b0237366d)). The isolated build uses the matching `vdr-dev` and verifies the native MP3/MPlayer packages; CI results pending and no PPA upload or production installation.

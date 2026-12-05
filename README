@@ -716,7 +716,13 @@ MP3_CAP_ALBUM_ALIAS_PLAY additionally allows MP3_PLAY_ALBUM_ALIAS with the
 source alias returned by the catalog, keeping native source paths internal.
 MP3-CatalogEdit-v1 edits favorites and ordered playlists via the same
 bounded writer as the OSD. MP3-CatalogArtwork-v1 resolves a track ID and
-returns a bounded PNG preview (up to 512x512) or an empty image.
+returns a bounded PNG preview (up to 320x320) or an empty image.
+External catalog reads use local artwork and already cached online covers;
+they do not initiate network cover downloads. The native replay and native
+preview path retains its existing resolution and online-cover policy.
+The existing render worker keeps up to 64 exact-byte catalog previews
+within a 32 MiB input/output budget until worker shutdown. A changed
+source image must be read and converted again; this is not a disk cache.
 MP3-CatalogScan-v1 starts incremental/full scans or requests cancellation.
 All mutation and asynchronous submission calls require the VDR main
 thread; other callers receive WRONG_THREAD and must dispatch themselves.
