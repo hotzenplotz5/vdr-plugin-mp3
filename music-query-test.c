@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include "music-query.h"
 #include "music-service-catalog.h"
+#include "music-service-artwork.h"
 
 int main()
 {
@@ -288,6 +289,39 @@ int main()
     playback.source=AlbumSourceAlias("missing source");
     id=reader.Submit(path,playback); assert(id && reader.Wait(id,timeout));
     assert(reader.Take(id,result) && result.ok && result.tracks.empty());
+  }
+  // External artwork completion and cancellation without a VDR owner tick.
+  {
+    ServiceArtwork artwork;
+    MP3CatalogArtworkV1 submit{};
+    submit.size=sizeof(submit);submit.trackId=1;
+    artwork.Submit(path,submit,true);
+    assert(submit.status==MP3_CATALOG_ACCEPTED && submit.requestId);
+    MP3CatalogArtworkReadTakeV1 take{};
+    std::vector<unsigned char> png(MaxArtworkBytes);
+    take.size=sizeof(take);take.capacity=png.size();take.png=png.data();
+    take.trackId=1;take.requestId=submit.requestId;
+    artwork.CancelDirect(submit.requestId+1);
+    MP3CatalogArtworkResultV1 legacy{};
+    std::vector<unsigned char> legacyBytes;
+    const auto deadline=std::chrono::steady_clock::now()+timeout;
+    do {
+      assert(!artwork.TakeLegacy(legacy,legacyBytes));
+      artwork.TakeDirect(take);
+      if(!take.ready)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }while(!take.ready && std::chrono::steady_clock::now()<deadline);
+    // No configured source root: never read an arbitrary file.
+    assert(take.ready==1 && take.status==MP3_CATALOG_FAILED && !take.bytes);
+    artwork.Submit(path,submit,true);assert(submit.requestId);
+    artwork.CancelDirect(submit.requestId);take.requestId=submit.requestId;
+    artwork.TakeDirect(take);assert(take.ready==2);
+    artwork.Submit(path,submit,false);assert(submit.requestId);
+    const auto legacyDeadline=std::chrono::steady_clock::now()+timeout;
+    while(!artwork.TakeLegacy(legacy,legacyBytes) && std::chrono::steady_clock::now()<legacyDeadline)
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    assert(legacy.requestId==submit.requestId && legacy.status==MP3_CATALOG_FAILED);
+    artwork.Stop();
+    std::puts("direct artwork ownership, source rejection and cancellation passed");
   }
   // Hold an exclusive lock on the catalog. Exercise cancellation during
   // connection setup, not just a progress callback inside SELECT.

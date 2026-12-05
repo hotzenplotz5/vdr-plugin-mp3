@@ -720,6 +720,10 @@ returns a bounded PNG preview (up to 320x320) or an empty image.
 External catalog reads use local artwork and already cached online covers;
 they do not initiate network cover downloads. The native replay and native
 preview path retains its existing resolution and online-cover policy.
+Optional MP3-CatalogArtworkReadSubmit-v1, MP3-CatalogArtworkReadTake-v1
+and MP3-CatalogArtworkReadCancel-v1 advance the same single catalog cover
+request without VDR main-thread callbacks, using configured non-mounting
+source roots captured at startup. Older clients retain the broadcast API.
 The existing render worker keeps up to 64 exact-byte catalog previews
 within a 32 MiB input/output budget until worker shutdown. A changed
 source image must be read and converted again; this is not a disk cache.
