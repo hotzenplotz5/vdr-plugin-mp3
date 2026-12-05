@@ -7,6 +7,7 @@
 #include <string>
 #include <cstdint>
 #include <vector>
+#include <utility>
 #include "music-fold.h"
 #include "music-replaygain.h"
 
@@ -346,6 +347,33 @@ public:
     ok=rc==SQLITE_ROW || rc==SQLITE_DONE;
     if(!ok) Fail(sqlite3_errmsg(db));
     sqlite3_finalize(s);
+    return ok;
+  }
+  // Private artwork projection: only the exact row identity and native
+  // source/path are needed. Do not fetch tags, favorites, ReplayGain or
+  // sort a one-row result. Missing IDs are successful empty results.
+  bool ArtworkTrack(sqlite3_int64 id,std::vector<Track> &out) {
+    error.clear();out.clear();
+    if(!db || id<=0)return Fail("invalid artwork track identity");
+    sqlite3_stmt *s=nullptr;
+    if(sqlite3_prepare_v2(db,"SELECT id,source,path FROM tracks WHERE id=?1",-1,&s,nullptr)!=SQLITE_OK)
+      return Fail(sqlite3_errmsg(db));
+    bool ok=sqlite3_bind_int64(s,1,id)==SQLITE_OK;
+    const int rc=ok?sqlite3_step(s):SQLITE_ERROR;
+    Track row;
+    if(rc==SQLITE_ROW) {
+      row.id=sqlite3_column_int64(s,0);
+      const auto *source=sqlite3_column_text(s,1);
+      const auto *path=sqlite3_column_text(s,2);
+      ok=source&&path;
+      if(ok) {
+        row.source=reinterpret_cast<const char*>(source);
+        row.path=reinterpret_cast<const char*>(path);
+      }
+    } else ok=rc==SQLITE_DONE;
+    if(!ok)Fail(sqlite3_errmsg(db));
+    sqlite3_finalize(s);
+    if(ok&&rc==SQLITE_ROW)out.push_back(std::move(row));
     return ok;
   }
   // Exact source/path identity uses the existing UNIQUE index.

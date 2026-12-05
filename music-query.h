@@ -20,7 +20,7 @@ inline std::int64_t QueryMonotonicNs() {
   return std::int64_t(ts.tv_sec)*1000000000+ts.tv_nsec;
 }
 struct Query {
-  enum class Kind { Artists, Albums, Genres, Tracks, AlbumPlayback, Playlists, PlaylistPlayback };
+  enum class Kind { Artists, Albums, Genres, Tracks, AlbumPlayback, Playlists, PlaylistPlayback, ArtworkTrack };
   Kind kind=Kind::Tracks;
   std::string source,artist,album,genre,search,albumArtist;
   bool exactAlbumArtist=false,favoritesOnly=false,albumArtworkIds=false,opaqueAlbumSource=false,randomAlbums=false;
@@ -81,6 +81,9 @@ class QueryWorker {
     if(Cancellation::Check(&cancel)) { result.error="query cancelled"; return result; }
     const Query &q=request.query;
     switch(q.kind) {
+      case Query::Kind::ArtworkTrack:
+        result.ok=catalog.ArtworkTrack(q.trackId,result.tracks);
+        break;
       case Query::Kind::Tracks: {
         std::string source=q.source;
         if(q.opaqueAlbumSource) {

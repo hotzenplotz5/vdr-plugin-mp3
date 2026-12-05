@@ -28,7 +28,7 @@ class ServiceArtwork {
     if(!render && query.HasCompletion()) {
       QueryResult result;
       if(query.Take(active,result)) {
-        if(result.ok && result.tracks.size()==1) {
+        if(result.ok && result.tracks.size()==1 && result.tracks.front().id==track) {
           const auto &row=result.tracks.front();
           const auto root=roots.find(row.source);
           std::string dir,name;
@@ -72,7 +72,7 @@ public:
     if(!guard.owns_lock()){in.status=MP3_CATALOG_BUSY;return;}
     if(stopped||db.empty()){in.status=MP3_CATALOG_DISABLED;return;}
     if(active){in.status=MP3_CATALOG_BUSY;return;}
-    Query q;q.trackId=in.trackId;q.limit=1;
+    Query q;q.kind=Query::Kind::ArtworkTrack;q.trackId=in.trackId;q.limit=1;
     active=query.Submit(db,q);
     if(!active){in.status=MP3_CATALOG_FAILED;return;}
     track=in.trackId;direct=isDirect;in.requestId=active;in.status=MP3_CATALOG_ACCEPTED;

@@ -309,6 +309,23 @@ int main()
     id=reader.Submit(path,playback); assert(id && reader.Wait(id,timeout));
     assert(reader.Take(id,result) && result.ok && result.tracks.empty());
   }
+  // The private artwork lookup reads exactly one identity and its source
+  // projection, not the public/native full track metadata query.
+  {
+    Query cover;cover.kind=Query::Kind::ArtworkTrack;cover.trackId=1;cover.limit=1;
+    id=reader.Submit(path,cover);assert(id&&reader.Wait(id,timeout));
+    assert(reader.Take(id,result)&&result.ok&&result.tracks.size()==1);
+    const auto &row=result.tracks[0];
+    assert(row.id==1&&row.source=="local"&&row.path=="a.flac");
+    assert(row.title.empty()&&row.album.empty()&&!row.favorite&&!row.replayGain.trackGain.valid);
+    cover.trackId=999;
+    id=reader.Submit(path,cover);assert(id&&reader.Wait(id,timeout));
+    assert(reader.Take(id,result)&&result.ok&&result.tracks.empty());
+    cover.trackId=0;
+    id=reader.Submit(path,cover);assert(id&&reader.Wait(id,timeout));
+    assert(reader.Take(id,result)&&!result.ok&&result.tracks.empty());
+    std::puts("private artwork primary-key source projection passed");
+  }
   // External artwork completion and cancellation without a VDR owner tick.
   {
     ServiceArtwork artwork;
