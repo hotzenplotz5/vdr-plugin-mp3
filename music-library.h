@@ -55,6 +55,7 @@ enum class PlaylistEdit { Create, Append, Remove, Rename, Delete, MoveUp, MoveDo
 
 class Catalog {
   sqlite3 *db=nullptr;
+  sqlite3_stmt *artworkStmt=nullptr;
   int schema=0;
   std::string error;
   int (*busyCancel)(void *)=nullptr;
@@ -102,7 +103,28 @@ public:
   void SetProgressHandler(int instructions,int (*callback)(void *),void *context) {
     if(db) sqlite3_progress_handler(db,instructions,callback,context);
   }
-  void Close() { if(db) sqlite3_close(db); db=nullptr; schema=0; busyCancel=nullptr; busyContext=nullptr; }
+  void Close() {
+    sqlite3_finalize(artworkStmt);artworkStmt=nullptr;
+    if(db) sqlite3_close(db);
+    db=nullptr;schema=0;busyCancel=nullptr;busyContext=nullptr;
+  }
+  // An idle read-only connection may be reused by its owning worker. The
+  // Unix VFS checks whether the open database has been replaced or removed.
+  // Unsupported VFS implementations simply take the existing reopen path.
+  bool ReusableReadOnly() const {
+    int moved=1;
+    return db&&sqlite3_db_readonly(db,"main")==1&&sqlite3_get_autocommit(db)&&
+      sqlite3_file_control(db,"main",SQLITE_FCNTL_HAS_MOVED,&moved)==SQLITE_OK&&!moved;
+  }
+  bool RefreshReadOnlyIdentity() {
+    error.clear();
+    sqlite3_int64 id=0,version=0;
+    if(!db||sqlite3_db_readonly(db,"main")!=1)return Fail("catalog not read-only");
+    if(!Scalar("PRAGMA application_id",id)||!Scalar("PRAGMA user_version",version))return false;
+    if(id!=1447907920||version<2||version>6)return Fail("unsupported catalog identity or schema version");
+    schema=static_cast<int>(version);
+    return true;
+  }
   bool SupportsFavorites() const { return schema>=3; }
   bool SupportsPlaylists() const { return schema>=4; }
   bool Open(const std::string &path) {
@@ -355,9 +377,9 @@ public:
   bool ArtworkTrack(sqlite3_int64 id,std::vector<Track> &out) {
     error.clear();out.clear();
     if(!db || id<=0)return Fail("invalid artwork track identity");
-    sqlite3_stmt *s=nullptr;
-    if(sqlite3_prepare_v2(db,"SELECT id,source,path FROM tracks WHERE id=?1",-1,&s,nullptr)!=SQLITE_OK)
+    if(!artworkStmt&&sqlite3_prepare_v2(db,"SELECT id,source,path FROM tracks WHERE id=?1",-1,&artworkStmt,nullptr)!=SQLITE_OK)
       return Fail(sqlite3_errmsg(db));
+    sqlite3_stmt *s=artworkStmt;
     bool ok=sqlite3_bind_int64(s,1,id)==SQLITE_OK;
     const int rc=ok?sqlite3_step(s):SQLITE_ERROR;
     Track row;
@@ -372,7 +394,10 @@ public:
       }
     } else ok=rc==SQLITE_DONE;
     if(!ok)Fail(sqlite3_errmsg(db));
-    sqlite3_finalize(s);
+    // Reset releases the read transaction; no cursor or snapshot is held
+    // while the artwork renderer works or the reader is idle.
+    if(sqlite3_reset(s)!=SQLITE_OK&&ok)ok=Fail(sqlite3_errmsg(db));
+    if(sqlite3_clear_bindings(s)!=SQLITE_OK&&ok)ok=Fail(sqlite3_errmsg(db));
     if(ok&&rc==SQLITE_ROW)out.push_back(std::move(row));
     return ok;
   }

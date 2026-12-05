@@ -65,16 +65,26 @@ class QueryWorker {
       return state.latest.load()!=state.id;
     }
   };
-  QueryResult Read(const Request &request) {
+  QueryResult Read(const Request &request,Catalog &artworkCatalog,std::string &artworkPath,Cancellation &artworkCancel) {
     QueryResult result;
     result.id=request.id;
-    Cancellation cancel{latest,request.id};
-    Catalog catalog;
+    Cancellation transientCancel{latest,request.id};
+    Catalog transientCatalog;
+    const bool artwork=request.query.kind==Query::Kind::ArtworkTrack;
+    Catalog &catalog=artwork?artworkCatalog:transientCatalog;
+    Cancellation &cancel=artwork?artworkCancel:transientCancel;
+    cancel.id=request.id;
     if(Cancellation::Check(&cancel)) { result.error="query cancelled"; return result; }
-    if(!catalog.OpenReadOnly(request.path,Cancellation::Check,&cancel)) {
+    // Keep only the dedicated artwork path open. Ordinary browse/play
+    // requests retain their original per-request connection lifecycle.
+    if(!artwork) {artworkCatalog.Close();artworkPath.clear();}
+    const bool reuse=artwork&&request.path==artworkPath&&catalog.ReusableReadOnly();
+    if(!(reuse?catalog.RefreshReadOnlyIdentity():catalog.OpenReadOnly(request.path,Cancellation::Check,&cancel))) {
       result.error=catalog.Error();
+      if(artwork){artworkCatalog.Close();artworkPath.clear();}
       return result;
     }
+    if(artwork)artworkPath=request.path;
     result.supportsFavorites=catalog.SupportsFavorites();
     result.supportsPlaylists=catalog.SupportsPlaylists();
     catalog.SetProgressHandler(1000,Cancellation::Check,&cancel);
@@ -129,9 +139,14 @@ class QueryWorker {
         break;
     }
     if(!result.ok && result.error.empty()) result.error=catalog.Error();
+    if(artwork&&!result.ok){artworkCatalog.Close();artworkPath.clear();}
     return result;
   }
   void Run() {
+    // The cancellation context outlives the retained SQLite connection.
+    Cancellation artworkCancel{latest,0};
+    Catalog artworkCatalog;
+    std::string artworkPath;
     for(;;) {
       Request request;
       {
@@ -144,9 +159,9 @@ class QueryWorker {
       const auto started=request.query.traceTiming?QueryMonotonicNs():0;
       QueryResult result;
       result.id=request.id;
-      try { result=Read(request); }
-      catch(const std::exception &e) { result.error=e.what(); }
-      catch(...) { result.error="unknown catalog query exception"; }
+      try { result=Read(request,artworkCatalog,artworkPath,artworkCancel); }
+      catch(const std::exception &e) { artworkCatalog.Close();artworkPath.clear();result.error=e.what(); }
+      catch(...) { artworkCatalog.Close();artworkPath.clear();result.error="unknown catalog query exception"; }
       if(request.query.traceTiming) {
         result.startedNs=started;
         result.finishedNs=QueryMonotonicNs();

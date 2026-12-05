@@ -326,6 +326,38 @@ int main()
     assert(reader.Take(id,result)&&!result.ok&&result.tracks.empty());
     std::puts("private artwork primary-key source projection passed");
   }
+  // Reusing the artwork reader must not retain an old transaction, schema
+  // or inode. Exercise committed writes and a database replaced at the same
+  // path without restarting the worker.
+  {
+    char original[]="/tmp/vdr-mp3-artwork-reader-XXXXXX";
+    char replacement[]="/tmp/vdr-mp3-artwork-replace-XXXXXX";
+    int descriptor=mkstemp(original);assert(descriptor>=0);close(descriptor);
+    descriptor=mkstemp(replacement);assert(descriptor>=0);close(descriptor);
+    QueryWorker artworkReader;
+    Catalog writer;
+    Track first=t;first.source="initial";first.path="cover.flac";
+    assert(writer.Open(original)&&writer.Upsert(first));
+    Query cover;cover.kind=Query::Kind::ArtworkTrack;cover.trackId=1;cover.limit=1;
+    auto read=[&]{
+      const auto request=artworkReader.Submit(original,cover);
+      assert(request&&artworkReader.Wait(request,timeout)&&artworkReader.Take(request,result));
+    };
+    read();assert(result.ok&&result.tracks.size()==1&&result.tracks[0].source=="initial");
+    Track second=first;second.path="second.flac";
+    assert(writer.Upsert(second)); // no lingering reader lock
+    cover.trackId=2;read();assert(result.ok&&result.tracks.size()==1&&result.tracks[0].path=="second.flac");
+    writer.Close();
+    assert(writer.Open(replacement));
+    first.source="replacement";assert(writer.Upsert(first));writer.Close();
+    assert(rename(replacement,original)==0);
+    cover.trackId=1;read();assert(result.ok&&result.tracks.size()==1&&result.tracks[0].source=="replacement");
+    cover.trackId=2;read();assert(result.ok&&result.tracks.empty());
+    assert(unlink(original)==0);
+    cover.trackId=1;read();assert(!result.ok&&result.tracks.empty());
+    artworkReader.Stop();
+    std::puts("artwork reader committed write, replacement and removal passed");
+  }
   // External artwork completion and cancellation without a VDR owner tick.
   {
     ServiceArtwork artwork;
