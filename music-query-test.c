@@ -251,6 +251,30 @@ int main()
     assert(rows.empty());
     std::strcpy(input.source,"/private/other");
     service.Submit(path,input); assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    // Direct metadata reads must finish without the VDR owner thread.
+    input={}; input.size=sizeof(input); input.kind=MP3_CATALOG_ALBUMS; input.limit=8;
+    service.SubmitDirect(path,input);
+    assert(input.status==MP3_CATALOG_ACCEPTED && input.requestId);
+    const auto directId=input.requestId;
+    service.CancelDirect(directId+1);
+    MP3CatalogReadTakeV1 direct{};
+    std::vector<MP3CatalogRowV1> directRows(12);
+    direct.size=sizeof(direct); direct.capacity=12; direct.requestId=directId;
+    direct.rows=directRows.data();
+    const auto directDeadline=std::chrono::steady_clock::now()+timeout;
+    do {
+      assert(!service.Take(response,rows));
+      service.TakeDirect(direct);
+      if(!direct.ready) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while(!direct.ready && std::chrono::steady_clock::now()<directDeadline);
+    assert(direct.ready==1 && direct.result.status==MP3_CATALOG_ACCEPTED);
+    assert(direct.result.requestId==directId && direct.result.count==2);
+    assert(direct.result.rows==directRows.data() && !service.Busy());
+    service.SubmitDirect(path,input); assert(input.requestId);
+    service.CancelDirect(input.requestId); assert(!service.Busy());
+    direct.requestId=input.requestId; service.TakeDirect(direct); assert(direct.ready==2);
+    input.kind=MP3_CATALOG_TRACK_AUDIO; input.limit=1; input.trackId=1;
+    service.SubmitDirect(path,input); assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
     service.Stop();
     Query playback; playback.kind=Query::Kind::AlbumPlayback;
     playback.source=localAlias; playback.album="Sampler"; playback.albumArtist="Various Artists";
