@@ -88,15 +88,15 @@ int main(int argc,char **argv) {
   // a new worker without another tag parse or conversion. A changed tag
   // generation cannot use the old prepared bytes.
   char cacheRoot[]="/tmp/vdr-mp3-embedded-cache-XXXXXX";assert(mkdtemp(cacheRoot));
-  std::vector<unsigned char> png;
+  std::vector<unsigned char> preparedPng;
   for(int pass=0;pass<2;++pass) {
     ReplayArtworkWorker worker;
     worker.ConfigurePreparedCache(cacheRoot);
     const auto id=worker.SubmitCatalogPreview(root,relative);
     ReplayArtworkResult result;
     assert(worker.Wait(id,std::chrono::seconds(12))&&worker.Take(id,result)&&!result.png.empty());
-    if(!pass){assert(!result.cacheHit);png=result.png;}
-    else assert(result.persistentCacheHit&&result.sourceCacheHit&&result.png==png);
+    if(!pass){assert(!result.cacheHit);preparedPng=result.png;}
+    else assert(result.persistentCacheHit&&result.sourceCacheHit&&result.png==preparedPng);
   }
   {
     TagLib::FileRef ref(track.c_str(),false);

@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-05: fix conflicting local PNG identifier in the embedded artwork restart regression; no assertion removed. CI 47519370348 catalog compilation failed; rerun pending.
+
 - 2026-12-05: MUSIC-PERF.3: extend the same prepared PNG cache to embedded TagLib covers with audio-file generation invalidation and unchanged source precedence. Existing real-codec artwork fixtures test worker restart and tag modification. CI pending.
 
 - 2026-12-05: retain the existing C++11 standalone test/build contract for the new native catalog cache code. CI pending.
