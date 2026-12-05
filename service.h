@@ -274,6 +274,17 @@ struct MP3CatalogArtworkResultV1 {
   uint64_t requestId;
   const unsigned char *png; // borrowed until the callback returns
 };
+// Optional external catalog artwork read: caller owns bounded PNG storage.
+struct MP3CatalogArtworkReadTakeV1 {
+  uint32_t size, capacity, ready, status, bytes;
+  int64_t trackId;
+  uint64_t requestId;
+  unsigned char *png;
+};
+struct MP3CatalogArtworkReadCancelV1 {
+  uint32_t size;
+  uint64_t requestId;
+};
 enum MP3ScanActionV1 { MP3_SCAN_INCREMENTAL=1, MP3_SCAN_FULL=2, MP3_SCAN_CANCEL=3 };
 struct MP3CatalogScanV1 {
   uint32_t size,action,status;

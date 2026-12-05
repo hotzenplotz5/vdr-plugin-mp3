@@ -36,6 +36,7 @@
 #include <climits>
 #include "music-query.h"
 #include "music-service-catalog.h"
+#include "music-service-artwork.h"
 #include "music-favorites.h"
 #include "music-path.h"
 #include "music-replay-artwork.h"
@@ -3626,12 +3627,8 @@ private:
 #endif
   mp3library::QueryWorker libraryQuery;
   mp3library::ServiceCatalog serviceCatalog;
-  mp3library::QueryWorker servicePlay,serviceArtworkQuery;
-  mp3library::ReplayArtworkWorker serviceArtwork;
-  std::uint64_t serviceArtworkId=0,serviceArtworkRenderId=0;
-  std::int64_t serviceArtworkTrack=0;
-  void CatalogArtwork(MP3CatalogArtworkV1 &data);
-  void FinishCatalogArtwork(unsigned status,const std::vector<unsigned char> &png);
+  mp3library::QueryWorker servicePlay;
+  mp3library::ServiceArtwork serviceArtwork;
   std::uint64_t servicePlayId=0,serviceEditId=0,serviceEditNext=0;
   bool serviceEnqueue=false;
   void CatalogPlay(MP3CatalogPlayV1 &data);
@@ -3675,7 +3672,6 @@ cPluginMp3::cPluginMp3(void)
 cPluginMp3::~cPluginMp3()
 {
 #ifdef HAVE_MUSIC_LIBRARY
-  serviceArtworkQuery.Stop();
   serviceArtwork.Stop();
   servicePlay.Stop();
   serviceCatalog.Stop();
@@ -4024,6 +4020,13 @@ bool cPluginMp3::ClearOnlineCovers()
 
 bool cPluginMp3::Start(void)
 {
+  // MP3Sources is loaded during Initialize and remains configuration-owned.
+  // Never mount or traverse VDR source objects from the socket worker.
+  std::map<std::string,std::string> roots;
+  for(cFileSource *src=MP3Sources.First();src;src=MP3Sources.Next(src))
+    if(!src->NeedsMount() && src->BaseDir() && src->RealBaseDir())
+      roots.emplace(src->BaseDir(),src->RealBaseDir());
+  serviceArtwork.SetSources(std::move(roots));
 #ifdef HAVE_MUSIC_ONLINE_COVERS
   ApplyOnlineSettings();
 #endif
@@ -4035,7 +4038,6 @@ bool cPluginMp3::Start(void)
 
 void cPluginMp3::Stop(void)
 {
-  serviceArtworkQuery.Stop();
   serviceArtwork.Stop();
   servicePlay.Stop();
   serviceCatalog.Stop();
@@ -4085,29 +4087,6 @@ void cPluginMp3::CatalogPlay(MP3CatalogPlayV1 &data)
   if(!servicePlayId) { data.status=MP3_CATALOG_FAILED; return; }
   serviceEnqueue=data.enqueue!=0;
   data.requestId=servicePlayId; data.status=MP3_CATALOG_ACCEPTED;
-}
-
-void cPluginMp3::CatalogArtwork(MP3CatalogArtworkV1 &data)
-{
-  data.status=MP3_CATALOG_INVALID;
-  if(libraryDb.empty() || cCharSetConv::SystemCharacterTable()) { data.status=MP3_CATALOG_DISABLED; return; }
-  if(serviceArtworkId) { data.status=MP3_CATALOG_BUSY; return; }
-  if(data.trackId<=0) return;
-  mp3library::Query q; q.trackId=data.trackId; q.limit=1;
-  serviceArtworkId=serviceArtworkQuery.Submit(libraryDb,q);
-  if(!serviceArtworkId) { data.status=MP3_CATALOG_FAILED; return; }
-  serviceArtworkTrack=data.trackId; serviceArtworkRenderId=0;
-  data.requestId=serviceArtworkId; data.status=MP3_CATALOG_ACCEPTED;
-}
-
-void cPluginMp3::FinishCatalogArtwork(unsigned status,const std::vector<unsigned char> &png)
-{
-  MP3CatalogArtworkResultV1 event{};
-  event.size=sizeof(event); event.requestId=serviceArtworkId; event.trackId=serviceArtworkTrack;
-  event.status=status; event.bytes=static_cast<uint32_t>(png.size());
-  event.png=png.empty()?nullptr:png.data();
-  serviceArtworkId=serviceArtworkRenderId=0; serviceArtworkTrack=0;
-  cPluginManager::CallAllServices("MP3-CatalogArtworkResult-v1",&event);
 }
 
 void cPluginMp3::CatalogEdit(MP3CatalogEditV1 &data)
@@ -4196,26 +4175,11 @@ void cPluginMp3::MainThreadHook(void)
       cPluginManager::CallAllServices("MP3-CatalogPlayResult-v1",&event);
     }
   }
-  if(serviceArtworkId && !serviceArtworkRenderId && serviceArtworkQuery.HasCompletion()) {
-    mp3library::QueryResult result;
-    if(serviceArtworkQuery.Take(serviceArtworkId,result)) {
-      if(result.ok && result.tracks.size()==1) {
-        const auto &track=result.tracks.front();
-        for(cFileSource *src=MP3Sources.First();src;src=MP3Sources.Next(src)) {
-          if(!src->NeedsMount() && track.source==src->BaseDir()) {
-            std::string dir,name;
-            if(mp3library::SplitTrackPath(track.path,dir,name))
-              serviceArtworkRenderId=serviceArtwork.SubmitCatalogPreview(src->RealBaseDir(),track.path,track.source);
-            break;
-          }
-        }
-      }
-      if(!serviceArtworkRenderId) FinishCatalogArtwork(MP3_CATALOG_FAILED,{});
-    }
-  }
-  if(serviceArtworkRenderId && serviceArtwork.HasCompletion()) {
-    mp3library::ReplayArtworkResult result;
-    if(serviceArtwork.Take(serviceArtworkRenderId,result)) FinishCatalogArtwork(MP3_CATALOG_ACCEPTED,result.png);
+  {
+    MP3CatalogArtworkResultV1 event{};
+    std::vector<unsigned char> bytes;
+    if(serviceArtwork.TakeLegacy(event,bytes))
+      cPluginManager::CallAllServices("MP3-CatalogArtworkResult-v1",&event);
   }
   if(serviceCatalog.HasCompletion()) {
     MP3CatalogResultV1 result{};
@@ -4429,6 +4393,38 @@ bool cPluginMp3::Service(const char *Id, void *Data)
     }
     return true;
   }
+  if(!strcasecmp(Id,"MP3-CatalogArtworkReadSubmit-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogArtworkV1*>(Data);
+      if(data.size!=sizeof(data))return false;
+      data.requestId=0;data.status=MP3_CATALOG_DISABLED;
+#ifdef HAVE_MUSIC_LIBRARY
+      if(!cCharSetConv::SystemCharacterTable())serviceArtwork.Submit(libraryDb,data,true);
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-CatalogArtworkReadTake-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogArtworkReadTakeV1*>(Data);
+      if(data.size!=sizeof(data))return false;
+      data.ready=2;
+#ifdef HAVE_MUSIC_LIBRARY
+      serviceArtwork.TakeDirect(data);
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-CatalogArtworkReadCancel-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogArtworkReadCancelV1*>(Data);
+      if(data.size!=sizeof(data))return false;
+#ifdef HAVE_MUSIC_LIBRARY
+      serviceArtwork.CancelDirect(data.requestId);
+#endif
+    }
+    return true;
+  }
   if(!strcasecmp(Id,"MP3-CatalogArtwork-v1")) {
     if(Data) {
       auto &data=*static_cast<MP3CatalogArtworkV1*>(Data);
@@ -4436,7 +4432,7 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       data.requestId=0;
       if(!cThread::IsMainThread()) { data.status=MP3_CATALOG_WRONG_THREAD; return true; }
 #ifdef HAVE_MUSIC_LIBRARY
-      CatalogArtwork(data);
+      serviceArtwork.Submit(cCharSetConv::SystemCharacterTable()?"":libraryDb,data);
 #else
       data.status=MP3_CATALOG_DISABLED;
 #endif
