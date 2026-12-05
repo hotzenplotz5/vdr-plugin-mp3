@@ -690,3 +690,7 @@ Maintainer reports regular Home recovered after deferred Suite reads, but Music 
 ## MUSIC-PERF.2 — validated local sidecar reuse (2026-12-05)
 
 The existing native render LRU now admits local sidecar reuse by canonical path and file generation (device/inode, mode, owner, size, nanosecond mtime and ctime), without rereading the image bytes on a hit. Higher-priority sidecars are still checked first; embedded and online sources retain exact-byte comparison. Existing 512px PNG, worker, budget and native preview behavior are preserved. Regression covers cross-track sharing, changed bytes and new track-specific covers. CI and real host timing remain pending. Durable prepared bytes and scan integration remain MUSIC-PERF.3 work.
+
+## MUSIC-PERF.4 — album page lookup preparation (2026-12-05)
+
+Reuse one indexed representative-track statement for the complete album page. Preserve source, min(path), grouping, filters, sample order and read snapshot; still one indexed seek per returned group, not a claim that full-library grouping or random ordering has been optimized. Regression exercises sorted and random filtered pages with same-name albums across sources. CI and timing pending.

@@ -105,6 +105,18 @@ int main() {
   // Same-name albums from separate sources keep their own artwork candidate.
   assert(c.Groups(mp3library::GroupKind::Album,"nas",10,0,groups) && groups.size()==1);
   assert(groups[0].source=="nas" && groups[0].artworkTrack=="A/01.flac");
+  // Both deterministic and sampled pages resolve their own source/path IDs
+  // with the same reusable prepared lookup, including filtered albums.
+  for(bool random:{false,true}) {
+    assert(c.Groups(mp3library::GroupKind::Album,"",10,0,groups,"Künstler",true,"Jazz",random));
+    assert(groups.size()==2);
+    for(const auto &group:groups) {
+      sqlite3_int64 expected=0;
+      assert(c.TrackIdForPath(group.source,group.artworkTrack,expected));
+      assert(group.id>0 && group.id==expected);
+      assert(group.count==(group.source=="nas"?1:2));
+    }
+  }
   assert(c.Groups(mp3library::GroupKind::Album,"local",10,0,groups) && groups.size()==1);
   assert(c.List(groups[0].source,"",groups[0].name,"","",10,0,rows,&groups[0].artist) && rows.size()==2);
   assert(!c.Groups(mp3library::GroupKind::Album,"",0,0,groups));

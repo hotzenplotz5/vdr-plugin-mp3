@@ -543,6 +543,11 @@ public:
       && sqlite3_bind_int(s,2,limit)==SQLITE_OK && sqlite3_bind_int(s,3,offset)==SQLITE_OK;
     if(ok && kind==GroupKind::Album && !artist.empty())ok=sqlite3_bind_text(s,4,artist.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     if(ok && !genre.empty())ok=sqlite3_bind_text(s,5,genre.c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
+    // Prepare the indexed representative lookup once per page, not once per
+    // album. The active group SELECT keeps both statements in one snapshot.
+    sqlite3_stmt *artworkLookup=nullptr;
+    if(ok && kind==GroupKind::Album && albumArtworkIds)
+      ok=sqlite3_prepare_v2(db,"SELECT id FROM tracks WHERE source=?1 AND path=?2",-1,&artworkLookup,nullptr)==SQLITE_OK;
     int rc=SQLITE_ERROR;
     if(ok) while((rc=sqlite3_step(s))==SQLITE_ROW) {
       Group g;
@@ -558,15 +563,23 @@ public:
         if(path) g.artworkTrack=reinterpret_cast<const char *>(path);
         // Opt-in service projection only. The active group SELECT holds the
         // same SQLite read snapshot for the indexed source/path lookup.
-        if(albumArtworkIds && (!TrackIdForPath(g.source,g.artworkTrack,g.id) || g.id<=0)) {
-          if(error.empty()) Fail("album artwork candidate unavailable");
-          ok=false; break;
+        if(albumArtworkIds) {
+          if(g.source.empty() || g.artworkTrack.empty() ||
+             sqlite3_bind_text(artworkLookup,1,g.source.c_str(),-1,SQLITE_TRANSIENT)!=SQLITE_OK ||
+             sqlite3_bind_text(artworkLookup,2,g.artworkTrack.c_str(),-1,SQLITE_TRANSIENT)!=SQLITE_OK ||
+             sqlite3_step(artworkLookup)!=SQLITE_ROW ||
+             (g.id=sqlite3_column_int64(artworkLookup,0))<=0 ||
+             sqlite3_reset(artworkLookup)!=SQLITE_OK) {
+            Fail("album artwork candidate unavailable");
+            ok=false; break;
+          }
         }
       }
       out.push_back(g);
     }
     ok=ok && rc==SQLITE_DONE;
     if(!ok) { if(error.empty()) Fail(sqlite3_errmsg(db)); out.clear(); }
+    sqlite3_finalize(artworkLookup);
     sqlite3_finalize(s);
     return ok;
   }
