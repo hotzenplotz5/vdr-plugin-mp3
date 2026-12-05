@@ -187,10 +187,13 @@ class ReplayArtworkWorker {
     Artwork art; std::vector<unsigned char> png;
     std::string path; struct stat stamp;
   };
-  static bool SidecarStamp(const std::string &path,struct stat &st) {
+  static bool SourceStamp(const std::string &path,struct stat &st,bool embedded=false) {
     return ArtworkRegular(path) && lstat(path.c_str(),&st)==0 &&
       S_ISREG(st.st_mode) && st.st_size>0 &&
-      static_cast<unsigned long long>(st.st_size)<=MaxArtworkBytes;
+      (embedded || static_cast<unsigned long long>(st.st_size)<=MaxArtworkBytes);
+  }
+  static std::string SourceIdentity(const std::string &path,bool embedded) {
+    return embedded?"embedded:"+path:path;
   }
   static bool SameStamp(const struct stat &a,const struct stat &b) {
     return a.st_dev==b.st_dev && a.st_ino==b.st_ino && a.st_mode==b.st_mode &&
@@ -385,35 +388,48 @@ class ReplayArtworkWorker {
         const bool validRoot=realpath(request.root.c_str(),actual) && request.root==actual;
         std::string sidecarPath;
         struct stat sidecarStamp{};
+        bool sourceEmbedded=false;
         // Keep the existing source precedence: each higher-priority candidate
         // is checked before a cached album sidecar can satisfy this request.
-        const auto readSidecar=[&](const std::string &path,ArtworkOrigin origin,Artwork &image) {
-          if(!request.catalog) return ReadArtworkFile(path,origin,image);
+        const auto readSource=[&](const std::string &path,ArtworkOrigin origin,Artwork &image,bool embedded) {
+          const auto read=[&]{return embedded?ReadEmbeddedArtwork(path,image):ReadArtworkFile(path,origin,image);};
+          if(!request.catalog) return read();
           struct stat before{},after{};
-          const bool stamped=SidecarStamp(path,before);
-          if(stamped && FindSidecarPreview(path,before,result.png)) {
+          const bool stamped=SourceStamp(path,before,embedded);
+          const auto identity=SourceIdentity(path,embedded);
+          if(stamped && FindSidecarPreview(identity,before,result.png)) {
             result.cacheHit=result.sourceCacheHit=true;
             return true;
           }
           if(stamped && !request.preparedCacheRoot.empty()) {
-            const auto key=PreparedArtworkCache::Key(path,before);
+            const auto key=PreparedArtworkCache::Key(identity,before);
             int width=0,height=0;
             if(preparedCatalog.Get(request.preparedCacheRoot,key,result.png) &&
                PreviewDimensions(result.png,width,height) &&
-               SidecarStamp(path,after) && SameStamp(before,after)) {
+               SourceStamp(path,after,embedded) && SameStamp(before,after)) {
               result.cacheHit=result.sourceCacheHit=result.persistentCacheHit=true;
-              RememberCatalogPreview(Artwork{},result.png,path,before);
+              RememberCatalogPreview(Artwork{},result.png,identity,before);
               return true;
             }
             result.png.clear();
           }
-          if(!ReadArtworkFile(path,origin,image)) return false;
-          if(stamped && SidecarStamp(path,after) && SameStamp(before,after)) {
-            sidecarPath=path; sidecarStamp=after;
+          if(!read()) return false;
+          if(stamped && SourceStamp(path,after,embedded) && SameStamp(before,after)) {
+            sidecarPath=path; sidecarStamp=after;sourceEmbedded=embedded;
           }
           return true;
         };
-        bool found=validRoot && ReadArtworkWithReader(request.root,request.relative,art,readSidecar);
+        const auto readSidecar=[&](const std::string &path,ArtworkOrigin origin,Artwork &image) {
+          return readSource(path,origin,image,false);
+        };
+        const auto readEmbedded=[&](const std::string &path,Artwork &image) {
+#ifdef HAVE_MUSIC_TAGLIB
+          return readSource(path,ArtworkOrigin::Embedded,image,true);
+#else
+          (void)path;(void)image;return false;
+#endif
+        };
+        bool found=validRoot && ReadArtworkWithReaders(request.root,request.relative,art,readSidecar,readEmbedded);
 #ifdef HAVE_MUSIC_ONLINE_COVERS
         auto onlineCurrent=[&]{return Current(request.id)&&request.onlineRevision==onlineRevision.load();};
         bool onlineFound=false;
@@ -470,18 +486,19 @@ class ReplayArtworkWorker {
             if(result.sourceCacheHit) return valid();
             // Do not remember a file identity if it changed after the read.
             struct stat current{};
-            if(!sidecarPath.empty() && (!SidecarStamp(sidecarPath,current) || !SameStamp(sidecarStamp,current))) sidecarPath.clear();
+            if(!sidecarPath.empty() && (!SourceStamp(sidecarPath,current,sourceEmbedded) || !SameStamp(sidecarStamp,current))) sidecarPath.clear();
+            const auto identity=sidecarPath.empty()?std::string():SourceIdentity(sidecarPath,sourceEmbedded);
             const auto rememberPrepared=[&]{
               struct stat fresh{};
               if(valid() && !sidecarPath.empty() && !request.preparedCacheRoot.empty() &&
-                 SidecarStamp(sidecarPath,fresh) && SameStamp(sidecarStamp,fresh))
-                preparedCatalog.Put(request.preparedCacheRoot,PreparedArtworkCache::Key(sidecarPath,fresh),output);
+                 SourceStamp(sidecarPath,fresh,sourceEmbedded) && SameStamp(sidecarStamp,fresh))
+                preparedCatalog.Put(request.preparedCacheRoot,PreparedArtworkCache::Key(identity,fresh),output);
             };
-            if(FindCatalogPreview(image,output,sidecarPath,sidecarStamp)) {
+            if(FindCatalogPreview(image,output,identity,sidecarStamp)) {
               result.cacheHit=true;rememberPrepared();return valid();
             }
             if(!Convert(image,request.mode,request.presentation,true,output,valid,false,true)) return false;
-            if(valid()) {RememberCatalogPreview(image,output,sidecarPath,sidecarStamp);rememberPrepared();}
+            if(valid()) {RememberCatalogPreview(image,output,identity,sidecarStamp);rememberPrepared();}
             return valid();
           }
           if(!cachedImage.empty() && request.preview==cachedPreview && request.raw==cachedRaw && request.mode==cachedMode && request.presentation==cachedPresentation &&

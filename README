@@ -188,7 +188,7 @@ To speed up consecutive accesses to the same image, the converted frames are
 cached on disk. The default cache directory is "/var/cache/images/mp3". You can
 change this location with the commandline option -c/--icache.
 The optional native catalog artwork service also stores prepared lossless
-512-pixel PNG sidecar covers in catalog-png-v1 under that existing cache root
+512-pixel PNG local sidecar and embedded covers in catalog-png-v1 under that existing cache root
 (Debian: /var/cache/vdr-plugin-mp3/images). The worker validates the exact
 source generation and preserves cover precedence. The derived cache is limited
 to 256 MiB and 2048 entries, is rebuildable, and does not change legacy MPEG

@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-05: MUSIC-PERF.3: extend the same prepared PNG cache to embedded TagLib covers with audio-file generation invalidation and unchanged source precedence. Existing real-codec artwork fixtures test worker restart and tag modification. CI pending.
+
 - 2026-12-05: retain the existing C++11 standalone test/build contract for the new native catalog cache code. CI pending.
 
 - 2026-12-05: MUSIC-PERF.3: persist full-quality prepared local sidecar PNGs under the existing --icache root in the native render worker; validated generations, exact record identity, payload checksum and atomic writes, bounded eviction. New-worker reuse/invalidation regression added; embedded/online/scan preparation and CI remain open.

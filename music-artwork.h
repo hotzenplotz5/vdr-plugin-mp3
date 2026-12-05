@@ -132,8 +132,8 @@ inline bool EmbeddedArtwork(const std::string &path,Artwork &out) {
 
 // Local and embedded artwork only; no remote lookup, write or conversion.
 // Call from a dedicated worker, never from the OSD or audio decoder thread.
-template<class FileReader>
-inline bool ReadArtworkWithReader(const std::string &source,const std::string &relative,Artwork &out,const FileReader &readFile) {
+template<class FileReader,class EmbeddedReader>
+inline bool ReadArtworkWithReaders(const std::string &source,const std::string &relative,Artwork &out,const FileReader &readFile,const EmbeddedReader &readEmbedded) {
   out=Artwork();
   std::string dir,name;
   char canonical[PATH_MAX+1];
@@ -153,15 +153,24 @@ inline bool ReadArtworkWithReader(const std::string &source,const std::string &r
   if(!stem.empty() && sidecar(ArtworkJoin(albumDir,stem),ArtworkOrigin::TrackFile)) return true;
   for(const char *base:{"cover","folder","front"})
     if(sidecar(ArtworkJoin(albumDir,base),ArtworkOrigin::AlbumFile)) return true;
-#ifdef HAVE_MUSIC_TAGLIB
-  if(EmbeddedArtwork(track,out)) return true;
-#endif
+  if(readEmbedded(track,out)) return true;
   if(!dir.empty()) {
     const auto slash=dir.find_last_of('/');
     const std::string parent=slash==std::string::npos?root:ArtworkJoin(root,dir.substr(0,slash));
     if(sidecar(ArtworkJoin(parent,"artist"),ArtworkOrigin::ArtistFile)) return true;
   }
   return sidecar(ArtworkJoin(root,"background"),ArtworkOrigin::BackgroundFile);
+}
+inline bool ReadEmbeddedArtwork(const std::string &path,Artwork &out) {
+#ifdef HAVE_MUSIC_TAGLIB
+  return EmbeddedArtwork(path,out);
+#else
+  (void)path;(void)out;return false;
+#endif
+}
+template<class FileReader>
+inline bool ReadArtworkWithReader(const std::string &source,const std::string &relative,Artwork &out,const FileReader &readFile) {
+  return ReadArtworkWithReaders(source,relative,out,readFile,ReadEmbeddedArtwork);
 }
 inline bool ReadArtwork(const std::string &source,const std::string &relative,Artwork &out) {
   return ReadArtworkWithReader(source,relative,out,ReadArtworkFile);

@@ -6,6 +6,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "music-artwork.h"
+#ifdef HAVE_MUSIC_TAGLIB
+#include "music-replay-artwork.h"
+#endif
 
 int main(int argc,char **argv) {
   using namespace mp3library;
@@ -81,7 +84,42 @@ int main(int argc,char **argv) {
   Artwork out;
   assert(ReadArtwork(root,relative,out) && out.origin==ArtworkOrigin::Embedded && out.mime=="image/png");
   assert(out.bytes==imageBytes);
-  std::printf("music embedded artwork fixture passed: %s\n",relative.c_str());
+  // Real embedded pictures from every existing codec fixture must survive
+  // a new worker without another tag parse or conversion. A changed tag
+  // generation cannot use the old prepared bytes.
+  char cacheRoot[]="/tmp/vdr-mp3-embedded-cache-XXXXXX";assert(mkdtemp(cacheRoot));
+  std::vector<unsigned char> png;
+  for(int pass=0;pass<2;++pass) {
+    ReplayArtworkWorker worker;
+    worker.ConfigurePreparedCache(cacheRoot);
+    const auto id=worker.SubmitCatalogPreview(root,relative);
+    ReplayArtworkResult result;
+    assert(worker.Wait(id,std::chrono::seconds(12))&&worker.Take(id,result)&&!result.png.empty());
+    if(!pass){assert(!result.cacheHit);png=result.png;}
+    else assert(result.persistentCacheHit&&result.sourceCacheHit&&result.png==png);
+  }
+  {
+    TagLib::FileRef ref(track.c_str(),false);
+    assert(!ref.isNull()&&ref.tag());
+    ref.tag()->setTitle("prepared-cache-tag-generation");
+    assert(ref.file()->save());
+  }
+  {
+    ReplayArtworkWorker worker;
+    worker.ConfigurePreparedCache(cacheRoot);
+    const auto id=worker.SubmitCatalogPreview(root,relative);
+    ReplayArtworkResult result;
+    assert(worker.Wait(id,std::chrono::seconds(12))&&worker.Take(id,result));
+    assert(!result.persistentCacheHit&&!result.sourceCacheHit&&!result.png.empty());
+  }
+  const std::string dir=std::string(cacheRoot)+"/catalog-png-v1";
+  DIR *listing=opendir(dir.c_str());assert(listing);
+  while(auto *entry=readdir(listing)) {
+    const std::string name=entry->d_name;
+    if(name!="."&&name!="..")assert(unlink((dir+"/"+name).c_str())==0);
+  }
+  closedir(listing);assert(rmdir(dir.c_str())==0&&rmdir(cacheRoot)==0);
+  std::printf("music embedded artwork fixture and persistent generation passed: %s\n",relative.c_str());
 #else
   (void)argv;
   assert(false);
