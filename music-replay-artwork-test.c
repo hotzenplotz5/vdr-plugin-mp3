@@ -199,6 +199,35 @@ int main(int argc,char **argv) {
   id=previews.SubmitPreview(root,"song.mp3");
   assert(previews.Wait(id,std::chrono::seconds(12)) && previews.Take(id,result));
   assert(result.pixels.empty() && result.png==firstPreview);
+  // Alternate exact source bytes in the catalog cache; neither a second
+  // cover nor the native full-size preview may evict/alias the first.
+  {
+    ReplayArtworkWorker catalog;
+    const auto first=catalog.SubmitCatalogPreview(root,"song.mp3");
+    assert(catalog.Wait(first,std::chrono::seconds(12)) && catalog.Take(first,result));
+    assert(!result.cacheHit && PreviewDimensions(result.png,width,height));
+    assert(width<=320 && height<=320 && (width==320 || height==320));
+    const auto firstSmall=result.png;
+    std::ifstream original(root+"/cover.png",std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(original)),{});
+    original.close();
+    { std::ofstream changed(root+"/cover.png",std::ios::binary|std::ios::app); changed.put('x'); }
+    const auto second=catalog.SubmitCatalogPreview(root,"song.mp3");
+    assert(catalog.Wait(second,std::chrono::seconds(12)) && catalog.Take(second,result));
+    assert(!result.cacheHit && !result.png.empty());
+    { std::ofstream restored(root+"/cover.png",std::ios::binary|std::ios::trunc); restored.write(bytes.data(),bytes.size()); }
+    const auto again=catalog.SubmitCatalogPreview(root,"song.mp3");
+    assert(catalog.Wait(again,std::chrono::seconds(12)) && catalog.Take(again,result));
+    assert(result.cacheHit && result.png==firstSmall);
+    const auto native=catalog.SubmitPreview(root,"song.mp3");
+    assert(catalog.Wait(native,std::chrono::seconds(12)) && catalog.Take(native,result));
+    assert(!result.cacheHit && result.png==firstPreview);
+    const auto absent=catalog.SubmitCatalogPreview(root,"missing.mp3");
+    assert(catalog.Wait(absent,std::chrono::seconds(12)) && catalog.Take(absent,result));
+    assert(result.png.empty() && !result.cacheHit);
+    catalog.Stop();
+  }
+  std::puts("catalog cover size, multi-entry exact-byte reuse, native isolation and missing source passed");
   std::puts("native cover browser BGRA conversion, cache isolation and missing cover passed");
   // Published previews use unique paths, bounded retention and private modes.
   std::vector<std::string> published;

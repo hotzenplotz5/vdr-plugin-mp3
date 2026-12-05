@@ -4205,7 +4205,7 @@ void cPluginMp3::MainThreadHook(void)
           if(!src->NeedsMount() && track.source==src->BaseDir()) {
             std::string dir,name;
             if(mp3library::SplitTrackPath(track.path,dir,name))
-              serviceArtworkRenderId=serviceArtwork.SubmitPreview(src->RealBaseDir(),track.path,"",false,track.source);
+              serviceArtworkRenderId=serviceArtwork.SubmitCatalogPreview(src->RealBaseDir(),track.path,track.source);
             break;
           }
         }
