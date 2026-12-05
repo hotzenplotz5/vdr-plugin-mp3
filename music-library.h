@@ -3,6 +3,7 @@
 #define VDR_MP3_MUSIC_LIBRARY_H
 
 #include <sqlite3.h>
+#include <algorithm>
 #include <string>
 #include <cstdint>
 #include <vector>
@@ -417,13 +418,27 @@ public:
             const std::string &album, const std::string &genre,
             const std::string &search, int limit, int offset,
             std::vector<Track> &out, const std::string *albumArtist=nullptr,
-            bool wholeAlbum=false,bool favoritesOnly=false,sqlite3_int64 playlistId=0,sqlite3_int64 trackId=0) {
+            bool wholeAlbum=false,bool favoritesOnly=false,sqlite3_int64 playlistId=0,sqlite3_int64 trackId=0,
+            const std::vector<sqlite3_int64> &trackIds={}) {
     error.clear(); out.clear();
     if(!db) return Fail("catalog not open");
     if(wholeAlbum && ((!playlistId && (source.empty() || album.empty() || !albumArtist)) || offset!=0))
       return Fail("album playback requires exact album identity");
     if(limit<1 || limit>(wholeAlbum?4097:512) || offset<0) return Fail("invalid page");
     if(trackId<0) return Fail("invalid track identity");
+    std::string exactIds;
+    if(!trackIds.empty()) {
+      if(trackId||trackIds.size()>12||limit!=static_cast<int>(trackIds.size())||offset)
+        return Fail("invalid exact track batch");
+      exactIds="AND tracks.id IN (";
+      for(std::size_t i=0;i<trackIds.size();++i) {
+        if(trackIds[i]<=0||std::find(trackIds.begin(),trackIds.begin()+i,trackIds[i])!=trackIds.begin()+i)
+          return Fail("invalid exact track batch identity");
+        if(i)exactIds+=',';
+        exactIds+="?"+std::to_string(10+i);
+      }
+      exactIds+=") ";
+    }
     if(playlistId && !SupportsPlaylists()) return Fail("scan to upgrade catalog for playlists");
     if(favoritesOnly && !SupportsFavorites()) return Fail("scan to upgrade catalog for favorites");
     const std::string sql=std::string("SELECT id,source,path,title,artist,album,album_artist,genre,disc,track,year,duration_ms,size,mtime,")+
@@ -443,7 +458,7 @@ public:
       "OR instr(music_fold(album),?5)>0 OR instr(music_fold(album_artist),?5)>0 "
       "OR instr(music_fold(genre),?5)>0) ")+
       (albumArtist?"AND COALESCE(NULLIF(album_artist,''),artist)=?8 ":"")+
-      (trackId?"AND tracks.id=?10 ":"")+
+      (trackId?"AND tracks.id=?10 ":"")+exactIds+
       (favoritesOnly && playlistId?"AND EXISTS(SELECT 1 FROM favorites WHERE track_id=tracks.id) ":"")+
       (playlistId?"ORDER BY entries.position,id ":
        wholeAlbum?"ORDER BY disc,track,title COLLATE NOCASE,id ":
@@ -459,6 +474,8 @@ public:
     if(ok && albumArtist) ok=sqlite3_bind_text(s,8,albumArtist->c_str(),-1,SQLITE_TRANSIENT)==SQLITE_OK;
     if(ok && playlistId) ok=sqlite3_bind_int64(s,9,playlistId)==SQLITE_OK;
     if(ok && trackId) ok=sqlite3_bind_int64(s,10,trackId)==SQLITE_OK;
+    for(std::size_t i=0;i<trackIds.size()&&ok;++i)
+      ok=sqlite3_bind_int64(s,static_cast<int>(10+i),trackIds[i])==SQLITE_OK;
     int rc=SQLITE_ERROR;
     if(ok) while((rc=sqlite3_step(s))==SQLITE_ROW) {
       Track t; t.id=sqlite3_column_int64(s,0);
@@ -480,6 +497,9 @@ public:
     ok=ok && rc==SQLITE_DONE;
     if(!ok) { Fail(sqlite3_errmsg(db)); out.clear(); }
     sqlite3_finalize(s);
+    if(ok&&!trackIds.empty())std::sort(out.begin(),out.end(),[&](const Track &a,const Track &b) {
+      return std::find(trackIds.begin(),trackIds.end(),a.id)<std::find(trackIds.begin(),trackIds.end(),b.id);
+    });
     return ok;
   }
   // Albums are grouped by source and effective album artist to avoid

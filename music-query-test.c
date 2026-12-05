@@ -276,6 +276,25 @@ int main()
     direct.requestId=input.requestId; service.TakeDirect(direct); assert(direct.ready==2);
     input.kind=MP3_CATALOG_TRACK_AUDIO; input.limit=1; input.trackId=1;
     service.SubmitDirect(path,input); assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    MP3CatalogHistoryBatchV1 batch{};
+    batch.size=sizeof(batch);batch.count=3;batch.trackIds[0]=2;batch.trackIds[1]=999;batch.trackIds[2]=1;
+    service.SubmitHistoryDirect(path,batch);assert(batch.status==MP3_CATALOG_ACCEPTED&&batch.requestId);
+    direct.requestId=batch.requestId;
+    const auto batchDeadline=std::chrono::steady_clock::now()+timeout;
+    do {
+      assert(!service.Take(response,rows));
+      service.TakeDirect(direct);
+      if(!direct.ready)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }while(!direct.ready&&std::chrono::steady_clock::now()<batchDeadline);
+    assert(direct.ready==1&&direct.result.kind==MP3_CATALOG_TRACK_HISTORY_BATCH&&direct.result.status==MP3_CATALOG_ACCEPTED);
+    assert(direct.result.count==2&&directRows[0].id==2&&directRows[1].id==1);
+    for(unsigned i=0;i<direct.result.count;++i)
+      assert(!directRows[i].path[0]&&std::string(directRows[i].source)==localAlias&&
+        !(directRows[i].flags&MP3_CATALOG_LOCAL_SOURCE));
+    assert(!service.Busy());
+    batch.trackIds[1]=2;service.SubmitHistoryDirect(path,batch);
+    assert(batch.status==MP3_CATALOG_INVALID&&!batch.requestId);
+    std::puts("ordered batch history, missing identity and no native source disclosure passed");
     service.Stop();
     Query playback; playback.kind=Query::Kind::AlbumPlayback;
     playback.source=localAlias; playback.album="Sampler"; playback.albumArtist="Various Artists";

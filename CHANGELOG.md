@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-05: optional ordered metadata-only history batch (up to 12 track IDs, one SQLite query), sharing the existing catalog worker and direct take/cancel. No database schema, native playback or OSD change. Native regression added; CI and host latency acceptance pending.
+
 - 2026-12-05: restore original 512px Lanczos catalog cover quality at maintainer request; lossless PNG, no size/quality reduction as a performance workaround. Keep direct read transport and exact-byte render cache. Implementation 3f9bc891; validation pending.
 
 - 2026-12-05: external catalog artwork read submit/take/cancel uses the existing query/render workers without the three main-thread handoffs, preserving the old callback interface and configured non-mounting source roots. Native playback remains unchanged. Implementation f21825c8; regression and live timings pending.

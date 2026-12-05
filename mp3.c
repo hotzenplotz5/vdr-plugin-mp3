@@ -4387,7 +4387,7 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       if(data.size!=sizeof(data)) return false;
       data.flags=MP3_CAP_PLAYBACK_STATE|MP3_CAP_PLAYBACK_CONTROL|MP3_CAP_EVENTS;
 #ifdef HAVE_MUSIC_LIBRARY
-      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID|MP3_CAP_ALBUM_SOURCE_ALIAS|MP3_CAP_ALBUM_ALIAS_PLAY|MP3_CAP_QUEUE_PAGE|MP3_CAP_EXACT_TRACK_QUERY|MP3_CAP_TRACK_AUDIO_QUERY|MP3_CAP_GROUP_GENRE|MP3_CAP_RANDOM_ALBUMS|MP3_CAP_TRACK_HISTORY;
+      if(!libraryDb.empty() && !cCharSetConv::SystemCharacterTable()) data.flags|=MP3_CAP_LIBRARY_ENABLED|MP3_CAP_CATALOG_QUERY|MP3_CAP_CATALOG_PLAY|MP3_CAP_CATALOG_EDIT|MP3_CAP_ARTWORK|MP3_CAP_SCAN_CONTROL|MP3_CAP_FILTERED_ALBUMS|MP3_CAP_ALBUM_ARTWORK_ID|MP3_CAP_ALBUM_SOURCE_ALIAS|MP3_CAP_ALBUM_ALIAS_PLAY|MP3_CAP_QUEUE_PAGE|MP3_CAP_EXACT_TRACK_QUERY|MP3_CAP_TRACK_AUDIO_QUERY|MP3_CAP_GROUP_GENRE|MP3_CAP_RANDOM_ALBUMS|MP3_CAP_TRACK_HISTORY|MP3_CAP_TRACK_HISTORY_BATCH;
       if((data.flags&MP3_CAP_LIBRARY_ENABLED) && MP3Setup.LyricsEnabled) data.flags|=MP3_CAP_LYRICS_PAGE;
 #endif
     }
@@ -4492,6 +4492,17 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       data.requestId=0; data.status=MP3_CATALOG_DISABLED;
 #ifdef HAVE_MUSIC_LIBRARY
       if(!cCharSetConv::SystemCharacterTable()) serviceCatalog.SubmitDirect(libraryDb,data);
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-CatalogHistoryReadSubmit-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogHistoryBatchV1*>(Data);
+      if(data.size!=sizeof(data))return false;
+      data.requestId=0;data.status=MP3_CATALOG_DISABLED;
+#ifdef HAVE_MUSIC_LIBRARY
+      if(!cCharSetConv::SystemCharacterTable())serviceCatalog.SubmitHistoryDirect(libraryDb,data);
 #endif
     }
     return true;

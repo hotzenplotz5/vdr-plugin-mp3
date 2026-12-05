@@ -27,6 +27,7 @@ struct Query {
   bool traceTiming=false;
   int limit=101,offset=0;
   sqlite3_int64 playlistId=0,trackId=0;
+  std::vector<sqlite3_int64> trackIds;
 };
 struct QueryResult {
   std::uint64_t id=0;
@@ -87,7 +88,7 @@ class QueryWorker {
           if(source.empty()) { result.ok=true; break; }
         }
         result.ok=catalog.List(source,q.artist,q.album,q.genre,q.search,q.limit,q.offset,
-                               result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr,false,q.favoritesOnly,q.playlistId,q.trackId);
+                               result.tracks,q.exactAlbumArtist?&q.albumArtist:nullptr,false,q.favoritesOnly,q.playlistId,q.trackId,q.trackIds);
         break;
       }
       case Query::Kind::AlbumPlayback: {

@@ -947,3 +947,9 @@ Development native service: TRACK_HISTORY is an opt-in exact track metadata
 projection for external clients' own playback history. It returns the native
 album group alias and effective album artist where exact, never a source or
 relative file path. This query does not create, own or mutate playback history.
+
+The optional MP3-CatalogHistoryReadSubmit-v1 service accepts up to twelve
+ordered exact track IDs in one read-only SQLite query using the existing
+catalog worker. Missing/deleted IDs are omitted and no source paths are
+returned. It uses the existing MP3-CatalogReadTake-v1 and Cancel service;
+older clients can continue single-track history reads.

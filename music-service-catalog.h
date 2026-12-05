@@ -90,7 +90,8 @@ class ServiceCatalog {
     if(result.supportsFavorites) out.flags|=MP3_CATALOG_SUPPORTS_FAVORITES;
     if(result.supportsPlaylists) out.flags|=MP3_CATALOG_SUPPORTS_PLAYLISTS;
     Copy(out.error,result.error,out.flags);
-    const bool tracks=kind==MP3_CATALOG_TRACKS || kind==MP3_CATALOG_TRACK_BY_ID || kind==MP3_CATALOG_TRACK_AUDIO || kind==MP3_CATALOG_TRACK_HISTORY;
+    const bool historyKind=kind==MP3_CATALOG_TRACK_HISTORY || kind==MP3_CATALOG_TRACK_HISTORY_BATCH;
+    const bool tracks=kind==MP3_CATALOG_TRACKS || kind==MP3_CATALOG_TRACK_BY_ID || kind==MP3_CATALOG_TRACK_AUDIO || historyKind;
     const auto available=tracks?result.tracks.size():result.groups.size();
     if(available>limit) out.flags|=MP3_CATALOG_MORE;
     rows.clear(); rows.resize(std::min<std::size_t>(available,limit));
@@ -100,7 +101,7 @@ class ServiceCatalog {
         const auto &t=result.tracks[i];
         row.id=t.id; row.durationMs=t.durationMs; row.favorite=t.favorite;
         row.disc=t.disc; row.number=t.number; row.year=t.year;
-        if(kind!=MP3_CATALOG_TRACK_HISTORY) {
+        if(!historyKind) {
           Copy(row.source,t.source,row.flags); Copy(row.path,t.path,row.flags);
         }
         if(kind==MP3_CATALOG_TRACK_AUDIO) {
@@ -120,7 +121,7 @@ class ServiceCatalog {
         }
         Copy(row.title,t.title,row.flags); Copy(row.artist,t.artist,row.flags);
         Copy(row.album,t.album,row.flags);
-        if(kind==MP3_CATALOG_TRACK_HISTORY) {
+        if(historyKind) {
           const auto& effectiveArtist=t.albumArtist.empty()?t.artist:t.albumArtist;
           Copy(row.albumArtist,effectiveArtist,row.flags);
           // Identity comes from the same native group key as Albums. Do
@@ -174,6 +175,24 @@ public:
     if(!lock.owns_lock()) { in.status=MP3_CATALOG_BUSY; return; }
     SubmitLocked(db,in);
     if(in.requestId) direct=true;
+  }
+  void SubmitHistoryDirect(const std::string &db,MP3CatalogHistoryBatchV1 &in) {
+    in.requestId=0;in.status=MP3_CATALOG_INVALID;
+    if(!in.count||in.count>12)return;
+    Query q;q.limit=static_cast<int>(in.count);
+    for(unsigned i=0;i<in.count;++i) {
+      const auto id=in.trackIds[i];
+      if(id<=0||std::find(q.trackIds.begin(),q.trackIds.end(),id)!=q.trackIds.end())return;
+      q.trackIds.push_back(id);
+    }
+    std::unique_lock<std::mutex> lock(owner,std::try_to_lock);
+    if(!lock.owns_lock()||active){in.status=MP3_CATALOG_BUSY;return;}
+    if(db.empty()){in.status=MP3_CATALOG_DISABLED;return;}
+    active=reader.Submit(db,q);
+    if(!active){in.status=MP3_CATALOG_FAILED;return;}
+    direct=true;kind=MP3_CATALOG_TRACK_HISTORY_BATCH;limit=in.count;
+    albumArtworkIds=albumSourceAlias=false;
+    in.requestId=active;in.status=MP3_CATALOG_ACCEPTED;
   }
   void TakeDirect(MP3CatalogReadTakeV1 &out) {
     out.ready=0;

@@ -45,7 +45,7 @@ enum MP3CapabilityV1 {
   MP3_CAP_EVENTS=4, MP3_CAP_LIBRARY_ENABLED=8, MP3_CAP_CATALOG_QUERY=16, MP3_CAP_CATALOG_PLAY=32,
   MP3_CAP_CATALOG_EDIT=64, MP3_CAP_ARTWORK=128, MP3_CAP_SCAN_CONTROL=256,
   MP3_CAP_FILTERED_ALBUMS=512, MP3_CAP_ALBUM_ARTWORK_ID=1024, MP3_CAP_ALBUM_SOURCE_ALIAS=2048,
-  MP3_CAP_ALBUM_ALIAS_PLAY=4096, MP3_CAP_QUEUE_PAGE=8192, MP3_CAP_LYRICS_PAGE=16384, MP3_CAP_EXACT_TRACK_QUERY=32768, MP3_CAP_TRACK_AUDIO_QUERY=65536, MP3_CAP_GROUP_GENRE=131072, MP3_CAP_RANDOM_ALBUMS=262144, MP3_CAP_TRACK_HISTORY=524288
+  MP3_CAP_ALBUM_ALIAS_PLAY=4096, MP3_CAP_QUEUE_PAGE=8192, MP3_CAP_LYRICS_PAGE=16384, MP3_CAP_EXACT_TRACK_QUERY=32768, MP3_CAP_TRACK_AUDIO_QUERY=65536, MP3_CAP_GROUP_GENRE=131072, MP3_CAP_RANDOM_ALBUMS=262144, MP3_CAP_TRACK_HISTORY=524288, MP3_CAP_TRACK_HISTORY_BATCH=1048576
 };
 enum MP3PlaybackModeV1 {
   MP3_STATE_STOPPED=0, MP3_STATE_STARTING=1, MP3_STATE_PLAYING=2, MP3_STATE_PAUSED=3
@@ -167,7 +167,8 @@ enum MP3CatalogKindV1 {
   MP3_CATALOG_GENRES=4, MP3_CATALOG_PLAYLISTS=5,
   MP3_CATALOG_TRACK_BY_ID=6, // opt-in exact catalog read; no playback mutation
   MP3_CATALOG_TRACK_AUDIO=7, // exact source and ReplayGain, opt-in field semantics
-  MP3_CATALOG_TRACK_HISTORY=8 // exact metadata and opaque album identity
+  MP3_CATALOG_TRACK_HISTORY=8, // exact metadata and opaque album identity
+  MP3_CATALOG_TRACK_HISTORY_BATCH=9 // bounded ordered metadata-only history
 };
 enum MP3CatalogStatusV1 {
   MP3_CATALOG_ACCEPTED=0, MP3_CATALOG_DISABLED=1, MP3_CATALOG_INVALID=2,
@@ -210,6 +211,13 @@ struct MP3CatalogResultV1 {
 // Submit uses MP3CatalogQueryV1, limited to 12 metadata rows; Take writes
 // into the caller's row storage (ready: 0 pending, 1 complete, 2 invalid).
 // Cancel retires an exact outstanding request. No playback/source operation.
+// Ordered exact history IDs, no source path, same direct take/cancel owner.
+struct MP3CatalogHistoryBatchV1 {
+  uint32_t size,count;
+  int64_t trackIds[12];
+  uint64_t requestId;
+  uint32_t status;
+};
 struct MP3CatalogReadTakeV1 {
   uint32_t size, capacity, ready;
   uint64_t requestId;
