@@ -959,3 +959,11 @@ ordered exact track IDs in one read-only SQLite query using the existing
 catalog worker. Missing/deleted IDs are omitted and no source paths are
 returned. It uses the existing MP3-CatalogReadTake-v1 and Cancel service;
 older clients can continue single-track history reads.
+
+Optional native catalog source service (development candidate):
+  MP3-CatalogSourceReadSubmit-v1 accepts exact track kinds 6/7 (limit 1),
+  using the existing MP3-CatalogReadTake-v1 / MP3-CatalogReadCancel-v1.
+  Only configured non-mount local sources are resolved from the startup
+  source snapshot. No mounting or playback mutation; legacy services remain.
+  An updated optional consumer is needed for this direct path. Real playback
+  acceptance is pending.

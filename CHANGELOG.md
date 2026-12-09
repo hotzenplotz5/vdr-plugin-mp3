@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-09: MUSIC-PERF.5: optional direct exact audio-source/ReplayGain submit avoids MainThreadHook using existing catalog worker and configured local source snapshot. Legacy service and source-free metadata submit unchanged. Native regression extended; CI and hardware verification pending.
+
 - 2026-12-05: MUSIC-PERF.2/4: reuse the dedicated artwork reader and exact primary-key statement without holding a read transaction; revalidate database identity and reopen on replacement/removal. Existing worker and ABI unchanged. Source lifecycle regression added, CI pending.
 
 - 2026-12-05: MUSIC-PERF.4: resolve representative artwork only for selected random album groups on indexed schema v6. Keep exact grouping/filter/sample semantics and the legacy schema plan. Existing 100k performance fixture extended, isolated SQL comparison recorded; native CI pending.

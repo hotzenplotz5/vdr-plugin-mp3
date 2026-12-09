@@ -210,7 +210,10 @@ struct MP3CatalogResultV1 {
 // Optional read-only service pair, independent of VDR MainThreadHook.
 // Submit uses MP3CatalogQueryV1, limited to 12 metadata rows; Take writes
 // into the caller's row storage (ready: 0 pending, 1 complete, 2 invalid).
-// Cancel retires an exact outstanding request. No playback/source operation.
+// Cancel retires an exact outstanding request. Metadata submit has no playback/source operation.
+// MP3-CatalogSourceReadSubmit-v1 separately opts in to exact kinds 6/7,
+// limit 1, same Take/Cancel ABI. Only configured non-mount local roots
+// are returned; missing/unconfigured sources carry no path. No playback mutation.
 // Ordered exact history IDs, no source path, same direct take/cancel owner.
 struct MP3CatalogHistoryBatchV1 {
   uint32_t size,count;

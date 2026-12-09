@@ -7,6 +7,7 @@
 #include <cstring>
 #include <climits>
 #include <memory>
+#include <map>
 namespace mp3library {
 // Single catalog adapter shared by legacy main-thread broadcasts and direct
 // read-only consumers. Distinct from OSD QueryWorker; no SQL on either caller.
@@ -14,6 +15,8 @@ class ServiceCatalog {
   QueryWorker reader;
   mutable std::mutex owner;
   bool direct=false;
+  // Configuration-owned snapshot copied at Start; never access VDR source objects here.
+  std::map<std::string,std::string> sourceRoots;
   std::uint64_t active=0;
   unsigned kind=0,limit=0;
   bool albumArtworkIds=false,albumSourceAlias=false;
@@ -155,6 +158,10 @@ class ServiceCatalog {
     return true;
   }
 public:
+  void SetSources(std::map<std::string,std::string> roots) {
+    std::lock_guard<std::mutex> lock(owner);
+    sourceRoots=std::move(roots);
+  }
   bool Busy() const { std::lock_guard<std::mutex> lock(owner); return active!=0; }
   bool HasCompletion() const { return reader.HasCompletion(); }
   void Submit(const std::string &db,MP3CatalogQueryV1 &in) {
@@ -171,6 +178,15 @@ public:
     in.requestId=0; in.status=MP3_CATALOG_INVALID;
     if(in.limit>12 || !((in.kind>=MP3_CATALOG_TRACKS && in.kind<=MP3_CATALOG_PLAYLISTS) ||
                         in.kind==MP3_CATALOG_TRACK_HISTORY)) return;
+    std::unique_lock<std::mutex> lock(owner,std::try_to_lock);
+    if(!lock.owns_lock()) { in.status=MP3_CATALOG_BUSY; return; }
+    SubmitLocked(db,in);
+    if(in.requestId) direct=true;
+  }
+  // Separate opt-in service: the metadata-only direct submit remains unchanged.
+  void SubmitSourceDirect(const std::string &db,MP3CatalogQueryV1 &in) {
+    in.requestId=0; in.status=MP3_CATALOG_INVALID;
+    if(in.limit!=1 || (in.kind!=MP3_CATALOG_TRACK_BY_ID && in.kind!=MP3_CATALOG_TRACK_AUDIO)) return;
     std::unique_lock<std::mutex> lock(owner,std::try_to_lock);
     if(!lock.owns_lock()) { in.status=MP3_CATALOG_BUSY; return; }
     SubmitLocked(db,in);
@@ -204,6 +220,20 @@ public:
     std::vector<MP3CatalogRowV1> rows;
     if(!TakeLocked(out.result,rows)) return;
     direct=false;
+    if(out.result.kind==MP3_CATALOG_TRACK_BY_ID || out.result.kind==MP3_CATALOG_TRACK_AUDIO) {
+      for(auto &row:rows) {
+        const auto root=sourceRoots.find(row.source);
+        if(row.source[0] && row.path[0] && root!=sourceRoots.end() &&
+           !root->second.empty() && root->second.front()=='/' &&
+           root->second.size()<sizeof(row.source) && root->second.find('\0')==std::string::npos) {
+          std::memcpy(row.source,root->second.c_str(),root->second.size()+1);
+          row.flags|=MP3_CATALOG_LOCAL_SOURCE;
+          out.result.flags|=MP3_CATALOG_LOCAL_SOURCE;
+        } else {
+          row.source[0]=0; row.path[0]=0;
+        }
+      }
+    }
     if(rows.size()>out.capacity) { out.ready=2; return; }
     std::copy(rows.begin(),rows.end(),out.rows);
     out.result.rows=rows.empty()?nullptr:out.rows;

@@ -4026,6 +4026,7 @@ bool cPluginMp3::Start(void)
   for(cFileSource *src=MP3Sources.First();src;src=MP3Sources.Next(src))
     if(!src->NeedsMount() && src->BaseDir() && src->RealBaseDir())
       roots.emplace(src->BaseDir(),src->RealBaseDir());
+  serviceCatalog.SetSources(roots);
   serviceArtwork.SetSources(std::move(roots));
   // Reuse the configured native image-cache root; all I/O stays on the artwork worker.
   if(imagecache)serviceArtwork.ConfigurePreparedCache(imagecache);
@@ -4494,6 +4495,17 @@ bool cPluginMp3::Service(const char *Id, void *Data)
       data.requestId=0; data.status=MP3_CATALOG_DISABLED;
 #ifdef HAVE_MUSIC_LIBRARY
       if(!cCharSetConv::SystemCharacterTable()) serviceCatalog.SubmitDirect(libraryDb,data);
+#endif
+    }
+    return true;
+  }
+  if(!strcasecmp(Id,"MP3-CatalogSourceReadSubmit-v1")) {
+    if(Data) {
+      auto &data=*static_cast<MP3CatalogQueryV1*>(Data);
+      if(data.size!=sizeof(data)) return false;
+      data.requestId=0; data.status=MP3_CATALOG_DISABLED;
+#ifdef HAVE_MUSIC_LIBRARY
+      if(!cCharSetConv::SystemCharacterTable()) serviceCatalog.SubmitSourceDirect(libraryDb,data);
 #endif
     }
     return true;

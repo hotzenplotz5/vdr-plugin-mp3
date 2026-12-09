@@ -276,6 +276,34 @@ int main()
     direct.requestId=input.requestId; service.TakeDirect(direct); assert(direct.ready==2);
     input.kind=MP3_CATALOG_TRACK_AUDIO; input.limit=1; input.trackId=1;
     service.SubmitDirect(path,input); assert(input.status==MP3_CATALOG_INVALID && !input.requestId);
+    // Exact private source reads use a separate direct submit and configured roots.
+    service.SetSources({{"local","/srv/music"}});
+    auto sourceRead=[&](unsigned kind,int64_t trackId) {
+      input={};input.size=sizeof(input);input.kind=kind;input.limit=1;input.trackId=trackId;
+      service.SubmitSourceDirect(path,input);
+      assert(input.status==MP3_CATALOG_ACCEPTED && input.requestId);
+      direct.requestId=input.requestId;
+      const auto deadline=std::chrono::steady_clock::now()+timeout;
+      do {
+        assert(!service.Take(response,rows));
+        service.TakeDirect(direct);
+        if(!direct.ready)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }while(!direct.ready&&std::chrono::steady_clock::now()<deadline);
+      assert(direct.ready==1&&direct.result.status==MP3_CATALOG_ACCEPTED&&direct.result.kind==kind);
+    };
+    sourceRead(MP3_CATALOG_TRACK_BY_ID,1);
+    assert(direct.result.count==1&&directRows[0].id==1&&std::string(directRows[0].source)=="/srv/music"&&std::string(directRows[0].path)=="a.flac");
+    assert((directRows[0].flags&MP3_CATALOG_LOCAL_SOURCE)&&(direct.result.flags&MP3_CATALOG_LOCAL_SOURCE));
+    sourceRead(MP3_CATALOG_TRACK_AUDIO,1);
+    assert(direct.result.count==1&&(directRows[0].flags&MP3_CATALOG_LOCAL_SOURCE)&&directRows[0].disc==-6250&&directRows[0].durationMs==750000);
+    sourceRead(MP3_CATALOG_TRACK_BY_ID,3);
+    assert(direct.result.count==1&&!directRows[0].source[0]&&!directRows[0].path[0]&&!(directRows[0].flags&MP3_CATALOG_LOCAL_SOURCE));
+    sourceRead(MP3_CATALOG_TRACK_AUDIO,999);
+    assert(direct.result.count==0);
+    service.SubmitSourceDirect(path,input);assert(input.requestId);
+    service.CancelDirect(input.requestId);assert(!service.Busy());
+    direct.requestId=input.requestId;service.TakeDirect(direct);assert(direct.ready==2);
+    std::puts("direct exact source and ReplayGain, missing/unconfigured identity and cancellation passed");
     MP3CatalogHistoryBatchV1 batch{};
     batch.size=sizeof(batch);batch.count=3;batch.trackIds[0]=2;batch.trackIds[1]=999;batch.trackIds[2]=1;
     service.SubmitHistoryDirect(path,batch);assert(batch.status==MP3_CATALOG_ACCEPTED&&batch.requestId);
