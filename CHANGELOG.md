@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-09 real yaVDR acceptance: paired MP3 fb81421 and SuiteBridge e6875ea built/installed against VDR ABI 14, local SuiteBridge control-plane regression passed, VDR and daemon active. Exact track 4890: TrackSource 10.6 ms and TrackAudio 10.5 ms, both Result=0 Reply=900 CatalogStatus=0 Rows=1 LocalSource=True, versus previous DeadlineExpired at 1002.0/1002.3 ms. This confirms the tested native source lookup deadline is resolved, not full browser playback, actual ReplayGain tag presence, concurrent workload or full MUSIC-PERF acceptance. MP3 CI 48280583404 completed success; Suite exact-head hosted CI not observed. Browser playback and native playback continuity remain open.
+
 - 2026-12-09: MUSIC-PERF.5: optional direct exact audio-source/ReplayGain submit avoids MainThreadHook using existing catalog worker and configured local source snapshot. Legacy service and source-free metadata submit unchanged. Native regression extended; CI and hardware verification pending.
 
 - 2026-12-05: MUSIC-PERF.2/4: reuse the dedicated artwork reader and exact primary-key statement without holding a read transaction; revalidate database identity and reopen on replacement/removal. Existing worker and ABI unchanged. Source lifecycle regression added, CI pending.
