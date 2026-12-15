@@ -19,6 +19,8 @@
 #include <memory>
 #include <condition_variable>
 #include "../service.h"
+#include "../lpcm-output-service.h"
+#include <cassert>
 #include <vdr/status.h>
 #include <vdr/device.h>
 #include <vdr/plugin.h>
@@ -236,6 +238,45 @@ public:
     if(id==0xA0 && length>9) {
       const int offset=9+data[8]+7; // PES and DVD LPCM headers
       if(offset<length) {
+        if(getenv("MP3_TEST_LPCM24")) {
+          // Canonical chronological 24-bit sample bytes, independently
+          // unpacked from the actual PES received by VDR's device.
+          const int quant=(data[offset-2]>>6)&3;
+          const int payload=length-offset;
+          assert((data[offset-2]&7)==1);
+          assert(quant==2 || (quant==0 && payload==4));
+          assert(quant!=2 || payload%12==0);
+          std::vector<unsigned char> canonical;
+          if(quant==2) {
+            for(int i=offset;i<length;i+=12)
+              for(int j=0;j<4;++j) {
+                canonical.push_back(data[i+2*j]);
+                canonical.push_back(data[i+2*j+1]);
+                canonical.push_back(data[i+8+j]);
+              }
+          } else {
+            for(int i=offset;i<length;i+=2) {
+              canonical.push_back(data[i]);
+              canonical.push_back(data[i+1]);
+              canonical.push_back(0);
+            }
+          }
+          pcmBytes.fetch_add(canonical.size());
+          {
+            std::lock_guard<std::mutex> lock(captureMutex);
+            if(capturing) {
+              const auto now=std::chrono::steady_clock::now();
+              if(captureBytes==captureBoundary && captureBytes>0)
+                boundaryGapUs=std::chrono::duration_cast<std::chrono::microseconds>(now-lastPacket).count();
+              else if(captureBytes<captureBoundary && captureBytes+canonical.size()>captureBoundary)
+                boundaryGapUs=0;
+              for(auto byte:canonical) {captureHash^=byte;captureHash*=1099511628211ULL;}
+              captureBytes+=canonical.size(); lastPacket=now;
+            }
+          }
+          if(delayMs.load()) std::this_thread::sleep_for(std::chrono::milliseconds(delayMs.load()));
+          return length;
+        }
         pcmBytes.fetch_add(length-offset);
         unsigned long long nonzero=0;
         for(int i=offset;i<length;++i) if(data[i]) ++nonzero;
@@ -360,6 +401,15 @@ public:
     if(work) work();
   }
   bool Service(const char *id,void *data) override {
+    if(!strcmp(id,VDR_LPCM24_SERVICE)) {
+      if(!getenv("MP3_TEST_LPCM24")) return false;
+      if(data) {
+        auto &r=*static_cast<VdrLpcm24_v1_0*>(data);
+        if(r.size==sizeof(r))
+          r.accepted=r.device==cDevice::PrimaryDevice() && dynamic_cast<const cTestAudioDevice*>(r.device)!=nullptr;
+      }
+      return true;
+    }
     std::lock_guard<std::mutex> guard(eventMutex);
     if(!strcmp(id,"MP3-CatalogArtworkResult-v1")) {
       if(!data) return true;
