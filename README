@@ -683,8 +683,9 @@ active primary replay device. Legacy devices and BROKEN_PCM builds keep
 16-bit packet to preserve the exact duration, without padding or dropping.
 This is not a guarantee of physical HDMI precision. Decoder round-trip,
 native device and paired output acceptance remain to be verified.
-The Debian development package builds with libswresample-dev and libavutil-dev;
-direct source builds without the optional headers retain linear resampling.
+The Debian development package builds with libswresample-dev, libavutil-dev,
+libavformat-dev and libavcodec-dev. Direct source builds without the optional
+headers retain the existing decoder and linear resampling paths.
 
 Development local decoder: when libavformat/libavcodec >= 59 and
 libswresample >= 4 are available, the optional local fallback handles AAC

@@ -68,6 +68,13 @@ Goal: a standalone VDR music center combining the existing player with Muggle-in
   reproducible APE fixture available in this batch. WMA Pro/Lossless and
   APE remain source candidates, not verified support claims.
 
+- [5bb8d74](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5bb8d74b19fe58ba7ef594308ba5215877f678f4)
+  extends the local decoder candidates. Both Debian source templates now
+  include libavformat/libavcodec development headers; package verification
+  requires actual direct ELF and generated runtime dependencies on MP3
+  only. Existing package matrix and minimal build enforce the respective
+  optional paths. No PPA publication or install; CI pending.
+
 ## Packaging: Seahawk 2.8.4 ABI builds (2026-12-04)
 - `bc300f1` extends the existing Noble/Resolute package workflow with optional 2.8.4-ABI jobs while keeping 2.8.3 defaults. The added jobs build both MP3 and MPlayer from the current `master` and verify their generated VDR package dependencies in disposable containers.
 - CI for that exact head and availability in a correctly configured PPA remain NOT_VERIFIED; no live VDR upgrade or PPA publication performed.

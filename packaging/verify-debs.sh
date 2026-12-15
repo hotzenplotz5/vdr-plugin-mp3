@@ -26,18 +26,20 @@ mplayerso=("$v"/usr/lib/vdr/plugins/libvdr-mplayer.so.*)
 [[ "${mp3so[0]##*.so.}" == "${mplayerso[0]##*.so.}" ]]
 readelf -d "${mp3so[0]}" | tee "$tmp/mp3-needed"
 readelf -d "${mplayerso[0]}" | tee "$tmp/mplayer-needed"
-for lib in libsqlite3 libtag libutf8proc libcurl libjson-c libswresample; do
+for lib in libsqlite3 libtag libutf8proc libcurl libjson-c libswresample libavformat libavcodec; do
     grep -q "NEEDED.*$lib" "$tmp/mp3-needed"
     if grep -q "NEEDED.*$lib" "$tmp/mplayer-needed"; then
         echo "Unexpected catalog dependency on MPlayer: $lib" >&2
         exit 1
     fi
 done
-dpkg-deb -f "${mp3[0]}" Depends | grep -q libswresample
-if dpkg-deb -f "${mplayer[0]}" Depends | grep -q libswresample; then
-    echo "Unexpected direct resampler dependency on MPlayer" >&2
-    exit 1
-fi
+for lib in libswresample libavformat libavcodec; do
+    dpkg-deb -f "${mp3[0]}" Depends | grep -q "$lib"
+    if dpkg-deb -f "${mplayer[0]}" Depends | grep -q "$lib"; then
+        echo "Unexpected direct audio library dependency on MPlayer: $lib" >&2
+        exit 1
+    fi
+done
 test -x "$m/usr/share/vdr-plugin-mp3/mount"
 test -x "$m/usr/share/vdr-plugin-mp3/image_convert"
 test -f "$m/etc/vdr/plugins/mp3sources.conf"

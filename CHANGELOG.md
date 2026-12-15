@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-15: add libavformat/libavcodec to both Ubuntu development package templates, verify generated direct dependencies on MP3 only and preserve minimal/no-AV build. Format candidate [5bb8d74](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5bb8d74b19fe58ba7ef594308ba5215877f678f4); package CI pending.
+
 - 2026-12-15: extend optional local FFmpeg fallback/catalog to WMA and APE; generated raw AAC and WMA v1/v2 PCM comparison tests. WMA Pro/Lossless and APE independent fixture verification pending. AAC/ALAC reference tests passed on [d5f4333](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d5f4333f7dd64863cd1db30c93e6ca15aa72dc2f).
 
 - 2026-12-15: retain matching AVF cache metadata/normalization and exercise native sample-exact ALAC album transition through the existing catalog and output device; CI pending.

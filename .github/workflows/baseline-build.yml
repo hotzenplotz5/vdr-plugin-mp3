@@ -65,9 +65,11 @@ jobs:
           if [[ "$VARIANT" != mplayer-only ]]; then
             test -s libvdr-mp3.so
             if [[ "$VARIANT" == minimal ]]; then
-              ! readelf -d libvdr-mp3.so | grep -q 'NEEDED.*libswresample'
+              ! readelf -d libvdr-mp3.so | grep -qE 'NEEDED.*(libswresample|libavformat|libavcodec)'
             else
-              readelf -d libvdr-mp3.so | grep 'NEEDED.*libswresample'
+              for lib in libswresample libavformat libavcodec; do
+                readelf -d libvdr-mp3.so | grep "NEEDED.*$lib"
+              done
             fi
           fi
           if [[ "$VARIANT" != mp3-only && "$VARIANT" != music-library && "$VARIANT" != music-library-no-tags ]]; then test -s libvdr-mplayer.so; fi
@@ -248,6 +250,8 @@ jobs:
           grep -E 'NEEDED.*libutf8proc\.so' "$RUNNER_TEMP/mp3-needed.txt"
           grep -E 'NEEDED.*libcurl' "$RUNNER_TEMP/mp3-needed.txt"
           grep -E 'NEEDED.*libswresample' "$RUNNER_TEMP/mp3-needed.txt"
+          grep -E 'NEEDED.*libavformat' "$RUNNER_TEMP/mp3-needed.txt"
+          grep -E 'NEEDED.*libavcodec' "$RUNNER_TEMP/mp3-needed.txt"
           if grep -E 'NEEDED.*(libsqlite3|libtag\.so|libutf8proc\.so|libcurl|libswresample|libavformat|libavcodec)' "$RUNNER_TEMP/mplayer-needed.txt"; then exit 1; fi
 
       - name: Exercise native catalog and decoder playback with test output device
