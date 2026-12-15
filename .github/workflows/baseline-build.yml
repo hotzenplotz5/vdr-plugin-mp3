@@ -274,6 +274,7 @@ jobs:
           set -euo pipefail
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-gapless"
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-lpcm24" --wide-pcm
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-alac" --alac
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-mixed-rates" --mode mixed
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-peak-gain" --mode clip
           cc -shared -fPIC -Wall -Wextra -Werror tests/native-io-stall.c -ldl -lcurl -o "$RUNNER_TEMP/native-io-stall.so"

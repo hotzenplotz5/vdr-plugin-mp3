@@ -52,6 +52,8 @@ Goal: a standalone VDR music center combining the existing player with Muggle-in
   packaging, AAC seek/gapless and APE/WMA evaluation remain open; no
   support claim beyond tests actually passed.
 
+- [8152412](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/815241246a02077f82926765188580eca3dcc11b) local decoder candidate: cache lookup retains legacy per-decoder normalization and metadata only for matching file/rate/channel identity. Added native catalog ALAC split-track PCM hash fixture alongside existing 24-bit FLAC and legacy cases. Both new fixture families remain subject to exact CI evidence. The Ubuntu package template has not yet been changed to require the optional decoder headers.
+
 ## Packaging: Seahawk 2.8.4 ABI builds (2026-12-04)
 - `bc300f1` extends the existing Noble/Resolute package workflow with optional 2.8.4-ABI jobs while keeping 2.8.3 defaults. The added jobs build both MP3 and MPlayer from the current `master` and verify their generated VDR package dependencies in disposable containers.
 - CI for that exact head and availability in a correctly configured PPA remain NOT_VERIFIED; no live VDR upgrade or PPA publication performed.

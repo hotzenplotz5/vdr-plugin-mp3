@@ -7,6 +7,15 @@
 
 void cAvInfo::Read(mp3audio::LocalAvFile &file,cFileInfo &fi) {
   if(HasInfo()) return;
+  cCacheData *cached=InfoCache.Search(&fi);
+  if(cached) {
+    // Match the native cache policy: only reuse normalization and metadata
+    // owned by this decoder and this exact file identity.
+    if(cached->DecoderID==DEC_AV && cached->SampleFreq==file.rate && cached->Channels==file.channels) {
+      Set(cached);cached->Unlock();ConvertToSys();return;
+    }
+    cached->Unlock();
+  }
   Clear();
   auto tag=[&](const char *key)->char * {
     const char *value=file.Tag(key);

@@ -17,6 +17,7 @@ parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
 parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd","decoder-stall","mixed-soak","modern-info"),default="flac")
+parser.add_argument("--alac",action="store_true",help="local ALAC through the native decoder fallback")
 parser.add_argument("--wide-pcm",action="store_true",help="24-bit FLAC and device-negotiated native DVD LPCM")
 parser.add_argument("--cached-online-cover",action="store_true",help="preseed exact release cover; no live provider traffic")
 parser.add_argument("--cached-enriched-cover",action="store_true",help="preseed a verified untagged album assignment; no HTTP")
@@ -28,6 +29,7 @@ parser.add_argument("--modern-layout-only",action="store_true",help="additional 
 parser.add_argument("--modern-size",choices=("sd","hd","fhd"),default="fhd")
 args=parser.parse_args()
 assert not args.wide_pcm or args.mode=='flac'
+assert not args.alac or (args.mode=='flac' and not args.wide_pcm)
 assert not args.modern_layout_only or args.mode=="modern-info"
 assert args.modern_size=="fhd" or args.modern_layout_only
 modern_width,modern_height,modern_cover_mode,modern_cover_bottom={
@@ -83,7 +85,7 @@ for number,(rate,frame_count) in enumerate(zip(rates,counts),1):
         else:
             part.extend(struct.pack(">hh",left,right))
     parts.append(part)
-    ext="mp3" if args.mode=="mp3" else "flac"
+    ext="m4a" if args.alac else "mp3" if args.mode=="mp3" else "flac"
     tags=["-metadata","REPLAYGAIN_TRACK_GAIN=+12 dB","-metadata","REPLAYGAIN_TRACK_PEAK=0.95"] if args.mode=="clip" else []
     if args.cached_enriched_cover:
         tags += ["-metadata","disc=1"]
@@ -92,7 +94,7 @@ for number,(rate,frame_count) in enumerate(zip(rates,counts),1):
     subprocess.run(
         ["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
          "-f","s32be" if args.wide_pcm else "s16be","-ar",str(rate),"-ac","2","-i","pipe:0",
-         "-c:a","libmp3lame" if ext=="mp3" else "flac",
+         "-c:a","alac" if args.alac else "libmp3lame" if ext=="mp3" else "flac",
          "-metadata",f"title=Part {number}","-metadata","artist=CI",
          "-metadata","album=Continuous","-metadata",f"track={number}"]+tags+
         [str(audio/f"part{number}.{ext}")],input=part,check=True)
@@ -1413,6 +1415,7 @@ with log_path.open("w") as log:
                 assert count==expected_bytes,(args.mode,count,expected_bytes)
                 if args.mode=="flac": assert actual_hash==expected_hash,(actual_hash,expected_hash)
                 if args.wide_pcm: print("NATIVE_LPCM24_SAMPLE_EXACT=PASS",flush=True)
+                if args.alac: print("NATIVE_ALAC_SAMPLE_EXACT=PASS",flush=True)
                 if args.mode=="clip":
                     peak,clipped=map(int,ok("PLUG mp3testoutput PCMPEAK").split())
                     assert abs(peak-round(30000*0.999/0.95))<=2 and clipped==0,(peak,clipped)
