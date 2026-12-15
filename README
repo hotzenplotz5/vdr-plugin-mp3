@@ -667,6 +667,17 @@ a guarded last buffer at EOF; unrecognized or malformed tags retain the
 existing decoding path. Streams remain unchanged. Native dedicated MP3, mixed-rate and clipping regressions passed in run
 46232279728; final control delivery subsequently passed in 46235603093.
 Physical gapless delivery through hardware remains open.
+Development audio-quality path: when libswresample >= 4 and libavutil
+headers are available via pkg-config, the native player automatically uses
+band-limited resampling for existing supported rate conversions. Equal rates
+still bypass conversion, and WITHOUT_LIBSWRESAMPLE=1 retains the original
+linear interpolator (also used if initialization is unavailable). Decoder,
+ReplayGain, 16-bit DVB LPCM output, queue and catalog remain unchanged. The
+filtered path preserves exact output sample counts including very short tracks,
+with bounded EOF edge padding; a mid-stream conversion error is reported rather
+than dropping buffered filter history. Compiled/native CI and real hardware
+acceptance pending. Debian build dependencies are unchanged in this slice;
+a package built without the optional headers retains linear resampling.
 
 Native versioned services (experimental MP3-9):
 -----------------------------------------------

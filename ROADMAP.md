@@ -2,6 +2,31 @@
 
 Goal: a standalone VDR music center combining the existing player with Muggle-inspired library navigation. VDR-Suite remains an optional client.
 
+## VAAPI.6 native audio quality (2026-12-15)
+
+- Common maintainer-approved `work/playback-quality` branch, based on
+  master 4059a26. Existing decoder selection, ReplayGain/normalization,
+  native queue, output ring, sample counts and 16-bit LPCM unchanged.
+- [d27e7d1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d27e7d1c9a34612f24bc8eda585ce63aced87fd2)
+  optional libswresample S32 path in the existing resampler owner. Exact
+  ceil(input samples * output rate / input rate) duration; bounded edge
+  padding for short streams/EOF; initialization fallback to existing linear
+  implementation, no unsafe mid-stream backend switch.
+- [8bc63eb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8bc63ebc86891bca5b8b5a668619e0f8be82da18)
+  integrates both channels and existing seek/track resets, adds synthetic
+  spectral, exact-count, short-stream, block-invariance and forced-fallback
+  checks. Local direct libswresample.so.5 experiment using the same options
+  and edge algorithm: ten input rates 8–288 kHz converted to 48 kHz,
+  seven lengths 1–10007 samples, five block sizes, identical sample counts
+  and values across block sizes. This was a ctypes library experiment,
+  not a compiled plugin test.
+- Build auto-detects libswresample >= 4/libavutil if available, with
+  WITHOUT_LIBSWRESAMPLE=1 fallback. Existing baseline CI compiles both
+  variants, tests the filtered helper, and loads the native filtered plugin
+  including existing PCM, gapless/mixed-rate and ReplayGain fixtures.
+  Package build dependencies not changed yet; native CI and real HDMI
+  quality acceptance open. No new public contract, release or production install.
+
 ## Packaging: Seahawk 2.8.4 ABI builds (2026-12-04)
 - `bc300f1` extends the existing Noble/Resolute package workflow with optional 2.8.4-ABI jobs while keeping 2.8.3 defaults. The added jobs build both MP3 and MPlayer from the current `master` and verify their generated VDR package dependencies in disposable containers.
 - CI for that exact head and availability in a correctly configured PPA remain NOT_VERIFIED; no live VDR upgrade or PPA publication performed.
