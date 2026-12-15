@@ -103,7 +103,11 @@ class LocalAvFile {
     }
     pending.resize(static_cast<size_t>(frame->nb_samples)*channels);
     uint8_t *dest[]={reinterpret_cast<uint8_t *>(pending.data())};
-    const int count=swr_convert(swr,dest,frame->nb_samples,frame->extended_data,frame->nb_samples);
+    // libswresample's C signature requires const input planes; use a
+    // local pointer array rather than casting away pointer-level const.
+    const uint8_t *source[2]={frame->extended_data[0],nullptr};
+    if(av_sample_fmt_is_planar(fmt) && channels==2) source[1]=frame->extended_data[1];
+    const int count=swr_convert(swr,dest,frame->nb_samples,source,frame->nb_samples);
     if(count!=frame->nb_samples || swr_get_delay(swr,rate)!=0) return Fail();
     offset=0;
     if(seekTarget>=0) {
