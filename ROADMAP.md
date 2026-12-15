@@ -27,6 +27,9 @@ Goal: a standalone VDR music center combining the existing player with Muggle-in
   Package build dependencies not changed yet; native CI and real HDMI
   quality acceptance open. No new public contract, release or production install.
 
+- Exact source candidate [fefded0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fefded0f07c80d1e2192b6ce25583c3f989195cf), [CI 49623520588](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/49623520588): standalone compiled fallback and filtered tests PASS, -106.35 dB alias suppression, 0.00 dB treble and 1 kHz; native VDR 2.8.4 load, decoder/catalog playback, artwork and ReplayGain amplitudes PASS at latest inspection. Remaining native gapless/mixed-rate and full suite checks not yet complete.
+- Package candidate adds libswresample-dev and libavutil-dev to both Debian source templates, existing Ubuntu package workflow on the shared branch, and verifies actual MP3 ELF/runtime dependency without linking MPlayer. No new workflow or PPA upload, no production installation. Package build evidence pending.
+
 ## Packaging: Seahawk 2.8.4 ABI builds (2026-12-04)
 - `bc300f1` extends the existing Noble/Resolute package workflow with optional 2.8.4-ABI jobs while keeping 2.8.3 defaults. The added jobs build both MP3 and MPlayer from the current `master` and verify their generated VDR package dependencies in disposable containers.
 - CI for that exact head and availability in a correctly configured PPA remain NOT_VERIFIED; no live VDR upgrade or PPA publication performed.

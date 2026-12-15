@@ -676,8 +676,8 @@ ReplayGain, 16-bit DVB LPCM output, queue and catalog remain unchanged. The
 filtered path preserves exact output sample counts including very short tracks,
 with bounded EOF edge padding; a mid-stream conversion error is reported rather
 than dropping buffered filter history. Compiled/native CI and real hardware
-acceptance pending. Debian build dependencies are unchanged in this slice;
-a package built without the optional headers retains linear resampling.
+acceptance pending. The Debian development package builds with libswresample-dev and libavutil-dev;
+direct source builds without the optional headers retain linear resampling.
 
 Native versioned services (experimental MP3-9):
 -----------------------------------------------
