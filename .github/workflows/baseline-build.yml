@@ -111,7 +111,7 @@ jobs:
       - name: Install standalone catalog test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg libcurl4-openssl-dev libjson-c-dev libswresample-dev libavutil-dev
+          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg libcurl4-openssl-dev libjson-c-dev libswresample-dev libavutil-dev libavcodec-dev
           dpkg-query -W libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg
       - name: Build and run catalog tests without VDR
         run: |
@@ -171,6 +171,8 @@ jobs:
           "$RUNNER_TEMP/music-resample-test"
           g++ -O2 -std=c++11 -Wall -Wextra -Werror -pedantic -DHAVE_MUSIC_SWRESAMPLE music-resample-test.c $(pkg-config --cflags --libs libswresample libavutil) -o "$RUNNER_TEMP/music-resample-filtered-test"
           "$RUNNER_TEMP/music-resample-filtered-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-lpcm-test.c $(pkg-config --cflags --libs libavcodec libavutil) -o "$RUNNER_TEMP/music-lpcm-test"
+          "$RUNNER_TEMP/music-lpcm-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-events-test.c -o "$RUNNER_TEMP/music-events-test"
           "$RUNNER_TEMP/music-events-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-lyrics-test.c -o "$RUNNER_TEMP/music-lyrics-test"

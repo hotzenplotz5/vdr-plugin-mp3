@@ -676,7 +676,14 @@ ReplayGain, 16-bit DVB LPCM output, queue and catalog remain unchanged. The
 filtered path preserves exact output sample counts including very short tracks,
 with bounded EOF edge padding; a mid-stream conversion error is reported rather
 than dropping buffered filter history. Compiled/native CI and real hardware
-acceptance pending. The Debian development package builds with libswresample-dev and libavutil-dev;
+acceptance pending. Development LPCM precision: the optional VDR-Lpcm24-v1.0 device query
+allows 24-bit DVD LPCM stereo groups only on an explicitly compatible
+active primary replay device. Legacy devices and BROKEN_PCM builds keep
+16-bit output. A remaining unpaired sample frame is sent as an ordinary
+16-bit packet to preserve the exact duration, without padding or dropping.
+This is not a guarantee of physical HDMI precision. Decoder round-trip,
+native device and paired output acceptance remain to be verified.
+The Debian development package builds with libswresample-dev and libavutil-dev;
 direct source builds without the optional headers retain linear resampling.
 
 Native versioned services (experimental MP3-9):

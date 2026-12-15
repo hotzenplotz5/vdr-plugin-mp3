@@ -31,6 +31,7 @@
 #include <id3tag.h>
 
 #include <vdr/player.h>
+#include <vdr/plugin.h>
 #include <vdr/ringbuffer.h>
 #include <vdr/thread.h>
 #include <vdr/tools.h>
@@ -54,6 +55,8 @@ void ConfigureReplayAssignments(const std::string &catalog,const std::string &as
 #endif
 #endif
 #include "music-resample.h"
+#include "music-lpcm.h"
+#include "lpcm-output-service.h"
 #include "music-events.h"
 mp3audio::EventBus mp3audio::playbackEvents;
 #include "common.h"
@@ -458,11 +461,13 @@ private:
   //
   inline mad_fixed_t Clip(mad_fixed_t sample, bool stats=true);
   inline unsigned long Prng(unsigned long state);
-  signed long LinearRound(mad_fixed_t sample);
-  signed long LinearDither(mad_fixed_t sample, struct dither *dither);
+  signed long LinearRound(mad_fixed_t sample, unsigned bits=OUT_BITS);
+  signed long LinearDither(mad_fixed_t sample, struct dither *dither, unsigned bits=OUT_BITS);
 public:
   void Init(void);
   void Stats(void);
+  void ResetDither(void) { memset(&leftD,0,sizeof(leftD)); memset(&rightD,0,sizeof(rightD)); }
+  unsigned int ScaleBlock24(unsigned char *data,unsigned int size,unsigned int &nsamples,const mad_fixed_t * &left,const mad_fixed_t * &right,bool dithered);
   unsigned int ScaleBlock(unsigned char *data, unsigned int size, unsigned int &nsamples, const mad_fixed_t * &left, const mad_fixed_t * &right, eAudioMode mode);
   };
 
@@ -519,14 +524,14 @@ mad_fixed_t cScale::Clip(mad_fixed_t sample, bool stats)
 }
 
 // generic linear sample quantize routine
-signed long cScale::LinearRound(mad_fixed_t sample)
+signed long cScale::LinearRound(mad_fixed_t sample, unsigned bits)
 {
   // round
-  sample += (1L << (MAD_F_FRACBITS - OUT_BITS));
+  sample += (1L << (MAD_F_FRACBITS - bits));
   // clip
   sample=Clip(sample);
   // quantize and scale
-  return sample >> (MAD_F_FRACBITS + 1 - OUT_BITS);
+  return sample >> (MAD_F_FRACBITS + 1 - bits);
 }
 
 // 32-bit pseudo-random number generator
@@ -536,15 +541,15 @@ unsigned long cScale::Prng(unsigned long state)
 }
 
 // generic linear sample quantize and dither routine
-signed long cScale::LinearDither(mad_fixed_t sample, struct dither *dither)
+signed long cScale::LinearDither(mad_fixed_t sample, struct dither *dither, unsigned bits)
 {
   // noise shape
   sample += dither->error[0] - dither->error[1] + dither->error[2];
   dither->error[2] = dither->error[1];
   dither->error[1] = dither->error[0] / 2;
   // bias
-  mad_fixed_t output = sample + (1L << (MAD_F_FRACBITS + 1 - OUT_BITS - 1));
-  const int scalebits = MAD_F_FRACBITS + 1 - OUT_BITS;
+  mad_fixed_t output = sample + (1L << (MAD_F_FRACBITS + 1 - bits - 1));
+  const int scalebits = MAD_F_FRACBITS + 1 - bits;
   const mad_fixed_t mask = (1L << scalebits) - 1;
   // dither
   const mad_fixed_t random = Prng(dither->random);
@@ -605,6 +610,27 @@ unsigned int cScale::ScaleBlock(unsigned char *data, unsigned int size, unsigned
       break;
     }
  return size;
+}
+
+// Pack only complete DVD LPCM groups; leave an odd frame for the
+// existing S16 packet path. Never append a synthetic sample or drop one.
+unsigned int cScale::ScaleBlock24(unsigned char *data,unsigned int size,unsigned int &nsamples,
+                                  const mad_fixed_t * &left,const mad_fixed_t * &right,bool dithered)
+{
+  const unsigned frames=mp3audio::Lpcm24Frames(nsamples,size);
+  nsamples-=frames;
+  for(unsigned i=0;i<frames;i+=2) {
+    std::int32_t pair[4];
+    for(unsigned frame=0;frame<2;++frame) {
+      const auto l=dithered?LinearDither(*left++,&leftD,24):LinearRound(*left++,24);
+      const auto r=right?(dithered?LinearDither(*right++,&rightD,24):LinearRound(*right++,24)):l;
+      pair[2*frame]=static_cast<std::int32_t>(l);
+      pair[2*frame+1]=static_cast<std::int32_t>(r);
+    }
+    mp3audio::PackLpcm24Pair(data,pair);
+    data+=12;
+  }
+  return frames*6;
 }
 
 // --- cShuffle ----------------------------------------------------------------
@@ -1328,6 +1354,9 @@ private:
   cPoller poll;
   unsigned int outSr;
   bool only48khz;
+  bool lpcm24=false;
+  unsigned lastBits=16;
+  const cDevice *precisionDevice=nullptr;
 public:
   cOutputDvb(cMP3Player *Player);
   virtual unsigned int SampleRate(unsigned int PcmSampleRate);
@@ -1343,6 +1372,13 @@ cOutputDvb::cOutputDvb(cMP3Player *Player)
 {
   only48khz=MP3Setup.Only48kHz;
   outSr=0;
+  precisionDevice=cDevice::PrimaryDevice();
+#ifndef BROKEN_PCM
+  // Action() creates the output before taking its playback lock. A
+  // device-specific capability, not a plugin name or version guess.
+  VdrLpcm24_v1_0 request{sizeof(request),precisionDevice,false};
+  lpcm24=precisionDevice && cPluginManager::CallFirstService(VDR_LPCM24_SERVICE,&request) && request.accepted;
+#endif
   cDevice::PrimaryDevice()->SetCurrentAudioTrack(ttAudio);
   d(printf("mp3-dvb: using DVB output\n"))
 }
@@ -1408,11 +1444,17 @@ cFrame *cOutputDvb::MakeFrame(unsigned int & Samples, const mad_fixed_t **Data, 
       case 32000: srMode=3<<4; break;
       }
     buff[14+FHS]|=srMode;
-    unsigned int outlen=scale.ScaleBlock(buff+sizeof(header)+FHS,FRAMESIZE-sizeof(header)-FHS,Samples,Data[0],Data[1],MP3Setup.AudioMode?amDitherBE:amRoundBE);
+    const bool wide=lpcm24 && precisionDevice==cDevice::PrimaryDevice() && Samples>=2;
+    const unsigned bits=wide?24:16;
+    if(bits!=lastBits) { scale.ResetDither(); lastBits=bits; }
+    if(wide) buff[14+FHS]|=0x80; // DVD LPCM quantization code 2
+    unsigned int outlen=wide?
+      scale.ScaleBlock24(buff+sizeof(header)+FHS,FRAMESIZE-sizeof(header)-FHS,Samples,Data[0],Data[1],MP3Setup.AudioMode!=0):
+      scale.ScaleBlock(buff+sizeof(header)+FHS,FRAMESIZE-sizeof(header)-FHS,Samples,Data[0],Data[1],MP3Setup.AudioMode?amDitherBE:amRoundBE);
     if(outlen) { 
       // lPCM has 600 fps which is 80 samples at 48kHz per channel
       // Frame size = (sample_rate * quantization * channels)/4800
-      buff[10+FHS]=outlen*(4800/16/2)/sr;
+      buff[10+FHS]=static_cast<unsigned char>((outlen/(bits/8*2))*600/sr);
       outlen+=(sizeof(header)-6);
       buff[4+FHS]=outlen>>8;
       buff[5+FHS]=outlen;

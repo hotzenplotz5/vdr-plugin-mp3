@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-15: VAAPI.6 opt-in-by-device 24-bit DVD LPCM producer; exact paired-sample packing, legacy S16 fallback and single-frame S16 odd remainder. FFmpeg decoder regression added; paired/native and hardware verification pending.
+
 - 2026-12-15: VAAPI.6 package the filtered audio path in the existing Ubuntu/yaVDR development builds; add libswresample-dev/libavutil-dev and verify ELF and generated runtime dependencies on MP3 only. Compiled resampler tests passed at [fefded0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fefded0f07c80d1e2192b6ce25583c3f989195cf); package CI pending, no publication.
 
 - 2026-12-15: VAAPI.6 optional band-limited native resampling ([d27e7d1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d27e7d1c9a34612f24bc8eda585ce63aced87fd2), [8bc63eb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8bc63ebc86891bca5b8b5a668619e0f8be82da18)). Auto-detect libswresample >= 4 and libavutil at build time; keep equal-rate bypass and linear fallback, existing PCM precision, decoder, ReplayGain and gapless owner. Exact-count/short-stream/spectral and existing native CI coverage extended. Package dependencies unchanged, compiled CI and hardware pending.
