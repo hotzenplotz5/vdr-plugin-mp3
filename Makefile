@@ -34,6 +34,9 @@
 ### optional filtered resampling (auto-detected libswresample >= 4)
 #WITHOUT_LIBSWRESAMPLE=1
 
+### optional local AAC/ALAC decoder
+#WITHOUT_LIBAVDECODER=1
+
 ### opt in to the experimental native SQLite music library (libsqlite3-dev)
 #WITH_MUSIC_LIBRARY=1
 
@@ -128,6 +131,17 @@ ifndef WITHOUT_MP3
       DEFINES += -DHAVE_MUSIC_SWRESAMPLE
       INCLUDES += $(shell pkg-config --cflags libswresample libavutil)
       LIBS += $(shell pkg-config --libs libswresample libavutil)
+    endif
+  endif
+endif
+
+ifndef WITHOUT_MP3
+  ifndef WITHOUT_LIBAVDECODER
+    ifeq ($(shell pkg-config --atleast-version=59 libavcodec && pkg-config --atleast-version=59 libavformat && pkg-config --atleast-version=4 libswresample && pkg-config --exists libavutil && echo 1),1)
+      DEFINES += -DHAVE_MUSIC_AVDECODER
+      OBJS += decoder-av.o
+      INCLUDES += $(shell pkg-config --cflags libavformat libavcodec libswresample libavutil)
+      LIBS += $(shell pkg-config --libs libavformat libavcodec libswresample libavutil)
     endif
   endif
 endif

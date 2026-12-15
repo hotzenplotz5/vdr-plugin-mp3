@@ -3860,7 +3860,11 @@ static mp3library::ProbeResult LibraryProbe(cFileSource *source, const std::stri
   std::string name=slash==std::string::npos ? relative : relative.substr(slash+1);
   if(name.empty() || name[0]=='.') return ProbeResult::Skip;
   const char *ext=strrchr(name.c_str(),'.');
-  static const char *extensions[]={".mp3",".mp2",".ogg",".oga",".opus",".flac",".wav",".aif",".aiff",".au",0};
+  static const char *extensions[]={".mp3",".mp2",".ogg",".oga",".opus",".flac",".wav",".aif",".aiff",".au",
+#ifdef HAVE_MUSIC_AVDECODER
+    ".m4a",".aac",".alac",
+#endif
+    0};
   bool known=false;
   for(const char **e=extensions; ext && *e; ++e)
     if(!strcasecmp(ext,*e)) { known=true; break; }
@@ -3925,6 +3929,9 @@ bool cPluginMp3::StartLibraryScan(bool force)
 #endif
 #ifdef HAVE_VORBISFILE
       revision+=";vorbis";
+#endif
+#ifdef HAVE_MUSIC_AVDECODER
+      revision+=";av-local-aac-alac-1";
 #endif
       for(const char * const *pattern=src->Include(); pattern && *pattern; ++pattern)
         revision+=";"+std::to_string(strlen(*pattern))+":"+*pattern;

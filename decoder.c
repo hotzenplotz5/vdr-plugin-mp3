@@ -39,6 +39,7 @@
 #include "decoder-snd.h"
 #include "decoder-ogg.h"
 #include "decoder-ogg-stream.h"
+#include "decoder-av.h"
 
 #define CACHEFILENAME     "id3info.cache"
 #define CACHESAVETIMEOUT  120 // secs
@@ -272,6 +273,9 @@ cDecoder *cDecoders::FindDecoder(cFileObj *Obj, bool LocalOnly)
         case DEC_OGG:  decoder=new cOggDecoder(full); break;
         case DEC_OGGS: if(!LocalOnly) decoder=new cOggStreamDecoder(full); break;
 #endif
+#ifdef HAVE_MUSIC_AVDECODER
+        case DEC_AV: if(local && mp3audio::AvMusicExtension(full)) decoder=new cAvDecoder(full); break;
+#endif
         default:       esyslog("ERROR: bad DecoderID '%s' from info cache: %s",cDecoders::ID2Str(dat->DecoderID),full); break;
         }
       }
@@ -307,6 +311,12 @@ cDecoder *cDecoders::FindDecoder(cFileObj *Obj, bool LocalOnly)
       decoder=new cMP3Decoder(full);
       if(!decoder || !decoder->Valid()) { delete decoder; decoder=0; }
       }
+#ifdef HAVE_MUSIC_AVDECODER
+    if(!decoder && local && mp3audio::AvMusicExtension(full)) {
+      decoder=new cAvDecoder(full);
+      if(!decoder->Valid()) {delete decoder;decoder=0;}
+    }
+#endif
     if(!decoder) esyslog("ERROR: no decoder found for %s",Obj->Name());
     }
   return decoder;
@@ -320,6 +330,7 @@ const char *cDecoders::ID2Str(int id)
     case DEC_SND:  return DEC_SND_STR;
     case DEC_OGG:  return DEC_OGG_STR;
     case DEC_OGGS: return DEC_OGGS_STR;
+    case DEC_AV: return DEC_AV_STR;
     }
   return 0;
 }
@@ -331,6 +342,7 @@ int cDecoders::Str2ID(const char *str)
   else if(!strcmp(str,DEC_SND_STR )) return DEC_SND;
   else if(!strcmp(str,DEC_OGG_STR )) return DEC_OGG;
   else if(!strcmp(str,DEC_OGGS_STR)) return DEC_OGGS;
+  else if(!strcmp(str,DEC_AV_STR)) return DEC_AV;
   return 0;
 }
 

@@ -686,6 +686,15 @@ native device and paired output acceptance remain to be verified.
 The Debian development package builds with libswresample-dev and libavutil-dev;
 direct source builds without the optional headers retain linear resampling.
 
+Development local decoder: when libavformat/libavcodec >= 59 and
+libswresample >= 4 are available, AAC and ALAC in local .m4a/.aac/.alac
+files have an optional fallback after the existing decoders. No remote
+FFmpeg URLs, video files or multichannel downmix are added. The local
+decoder retains the existing Q28 player, catalog/cache and prefetch
+interfaces and uses a separate reader thread with one PCM block.
+WITHOUT_LIBAVDECODER=1 disables it. Compiled and native acceptance pending;
+package dependency changes and additional formats are not yet included.
+
 Native versioned services (experimental MP3-9):
 -----------------------------------------------
 The public ABI is declared in service.h, without SQLite, TagLib or Suite

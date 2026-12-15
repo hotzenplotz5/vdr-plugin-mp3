@@ -42,6 +42,16 @@ Goal: a standalone VDR music center combining the existing player with Muggle-in
 
 - [a4cf3cf](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a4cf3cf0b95d8abcc115cd06c0745dae45d9df6b) producer candidate paired with vaapivideo's read-only service. Existing native VDR fixture now additionally advertises the capability only for an explicitly selected test run, generates actual 24-bit FLAC with nonzero low bytes and independently reconstructs canonical sample bytes from the delivered PES. Requires exact sample count/hash over split tracks including the intentionally S16-representable odd remainder. Physical output still not established; CI pending.
 
+- VAAPI.6 format slice: optional local-only libavformat/libavcodec AAC/ALAC
+  fallback, existing decoder order and cached IDs retained. Dedicated AVF
+  cache ID and catalog probe revision; existing tag enrichment, prefetch,
+  native PCM/ReplayGain and output owners remain. Custom regular-file
+  AVIO rejects secondary opens; narrow demux/codec allowlist, mono/stereo,
+  one reader block, independent candidate seek. CI compares real FFmpeg
+  decoded S32 fixtures and sample-exact ALAC seek. Native VDR integration,
+  packaging, AAC seek/gapless and APE/WMA evaluation remain open; no
+  support claim beyond tests actually passed.
+
 ## Packaging: Seahawk 2.8.4 ABI builds (2026-12-04)
 - `bc300f1` extends the existing Noble/Resolute package workflow with optional 2.8.4-ABI jobs while keeping 2.8.3 defaults. The added jobs build both MP3 and MPlayer from the current `master` and verify their generated VDR package dependencies in disposable containers.
 - CI for that exact head and availability in a correctly configured PPA remain NOT_VERIFIED; no live VDR upgrade or PPA publication performed.
