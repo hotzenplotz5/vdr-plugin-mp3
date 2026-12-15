@@ -106,7 +106,7 @@ mp3audio::EventBus mp3audio::playbackEvents;
 // The resample code has been adapted from the madplay project
 // (resample.c) found in the libmad distribution
    
-using cResample = mp3audio::LinearResampler<mad_fixed_t,MAX_NSAMPLES>;
+using cResample = mp3audio::QualityResampler<mad_fixed_t,MAX_NSAMPLES>;
 
 // --- cLevel ----------------------------------------------------------------
 
@@ -2043,6 +2043,10 @@ void cMP3Player::Action(void)
                 }
               // Complete the final fractional input interval before EOF.
               nsamples[0]=resample[0].Finish(); nsamples[1]=resample[1].Finish();
+              if(resample[0].Failed() || resample[1].Failed()) {
+                esyslog("ERROR: mp3: resampler EOF failed");
+                state=msError; break;
+              }
               if(nsamples[0]) {
                 data[0]=resample[0].Resampled();
                 data[1]=resampleStereo && nsamples[1]==nsamples[0]?resample[1].Resampled():nullptr;
@@ -2090,14 +2094,28 @@ void cMP3Player::Action(void)
 
           dvbSampleRate=output->SampleRate(pcm->samplerate);
           resampleStereo=data[1]!=nullptr;
-          if(resample[0].SetInputRate(pcm->samplerate,dvbSampleRate)) {
-            nsamples[0]=resample[0].ResampleBlock(nsamples[0],data[0]);
-            data[0]=resample[0].Resampled();
+          {
+            const bool left=resample[0].SetInputRate(pcm->samplerate,dvbSampleRate);
+            const bool right=data[1] && resample[1].SetInputRate(pcm->samplerate,dvbSampleRate);
+            if(left && right && resample[0].Filtered()!=resample[1].Filtered()) {
+              if(!resample[0].UseLinear() || !resample[1].UseLinear()) {
+                esyslog("ERROR: mp3: incompatible resampler channels");
+                state=msError; break;
+              }
+            }
+            if(left) {
+              nsamples[0]=resample[0].ResampleBlock(nsamples[0],data[0]);
+              data[0]=resample[0].Resampled();
+            }
+            if(right) {
+              nsamples[1]=resample[1].ResampleBlock(nsamples[1],data[1]);
+              data[1]=nsamples[1]==nsamples[0]?resample[1].Resampled():nullptr;
+            } else if(!data[1]) resample[1].Reset();
+            if(resample[0].Failed() || resample[1].Failed()) {
+              esyslog("ERROR: mp3: resampler conversion failed");
+              state=msError; break;
+            }
           }
-          if(data[1] && resample[1].SetInputRate(pcm->samplerate,dvbSampleRate)) {
-            nsamples[1]=resample[1].ResampleBlock(nsamples[1],data[1]);
-            data[1]=nsamples[1]==nsamples[0]?resample[1].Resampled():nullptr;
-          } else if(!data[1]) resample[1].Reset();
           state=msOutput;
           break;
         case msOutput:
