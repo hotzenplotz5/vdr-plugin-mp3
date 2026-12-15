@@ -26,7 +26,8 @@ namespace mp3audio {
 inline bool AvMusicExtension(const char *path) {
   const char *ext=path?strrchr(path,'.'):nullptr;
   return ext && (!strcasecmp(ext,".m4a") || !strcasecmp(ext,".aac") ||
-                 !strcasecmp(ext,".alac"));
+                 !strcasecmp(ext,".alac") || !strcasecmp(ext,".wma") ||
+                 !strcasecmp(ext,".ape"));
 }
 class LocalAvFile {
   int fd=-1, stream=-1;
@@ -158,7 +159,7 @@ public:
     format->probesize=1024*1024;
     format->max_analyze_duration=2*AV_TIME_BASE;
     AVDictionary *options=nullptr;
-    av_dict_set(&options,"format_whitelist","mov,aac",0);
+    av_dict_set(&options,"format_whitelist","mov,aac,asf,ape",0);
     const int opened=avformat_open_input(&format,nullptr,nullptr,&options);
     av_dict_free(&options);
     if(opened<0 || avformat_find_stream_info(format,nullptr)<0){Close();return false;}
@@ -170,7 +171,10 @@ public:
     }
     const AVCodec *decoder=nullptr;
     stream=av_find_best_stream(format,AVMEDIA_TYPE_AUDIO,-1,-1,&decoder,0);
-    if(stream<0 || !decoder || (decoder->id!=AV_CODEC_ID_AAC && decoder->id!=AV_CODEC_ID_ALAC)) {
+    if(stream<0 || !decoder || (decoder->id!=AV_CODEC_ID_AAC && decoder->id!=AV_CODEC_ID_ALAC &&
+       decoder->id!=AV_CODEC_ID_WMAV1 && decoder->id!=AV_CODEC_ID_WMAV2 &&
+       decoder->id!=AV_CODEC_ID_WMAPRO && decoder->id!=AV_CODEC_ID_WMALOSSLESS &&
+       decoder->id!=AV_CODEC_ID_APE)) {
       Close();return false;
     }
     const auto *s=format->streams[stream];

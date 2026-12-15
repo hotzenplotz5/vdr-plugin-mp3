@@ -54,6 +54,20 @@ Goal: a standalone VDR music center combining the existing player with Muggle-in
 
 - [8152412](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/815241246a02077f82926765188580eca3dcc11b) local decoder candidate: cache lookup retains legacy per-decoder normalization and metadata only for matching file/rate/channel identity. Added native catalog ALAC split-track PCM hash fixture alongside existing 24-bit FLAC and legacy cases. Both new fixture families remain subject to exact CI evidence. The Ubuntu package template has not yet been changed to require the optional decoder headers.
 
+- [d5f4333](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d5f4333f7dd64863cd1db30c93e6ca15aa72dc2f)
+  fixes const input planes; [49633429212](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/49633429212)
+  compiled AAC/ALAC exact FFmpeg CLI PCM and ALAC seek PASS. 13/15 jobs
+  successful when checked, one unrelated Microsoft apt HTTP 403, native
+  job running. [49631021714](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/49631021714)
+  15/15 PASS including NATIVE_LPCM24_SAMPLE_EXACT=PASS, 1,153,038
+  canonical PCM bytes, 5,205 us synthetic packet boundary interval.
+- Extend the same local-only AVF fallback and catalog scanner to WMA v1/v2,
+  WMA Pro/Lossless and APE, retaining mono/stereo and no secondary opens.
+  Generated WMA v1/v2 and raw ADTS AAC fixtures compare every decoded
+  sample to FFmpeg CLI. APE has no native FFmpeg encoder; no independent
+  reproducible APE fixture available in this batch. WMA Pro/Lossless and
+  APE remain source candidates, not verified support claims.
+
 ## Packaging: Seahawk 2.8.4 ABI builds (2026-12-04)
 - `bc300f1` extends the existing Noble/Resolute package workflow with optional 2.8.4-ABI jobs while keeping 2.8.3 defaults. The added jobs build both MP3 and MPlayer from the current `master` and verify their generated VDR package dependencies in disposable containers.
 - CI for that exact head and availability in a correctly configured PPA remain NOT_VERIFIED; no live VDR upgrade or PPA publication performed.

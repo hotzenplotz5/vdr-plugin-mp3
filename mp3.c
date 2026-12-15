@@ -3862,7 +3862,7 @@ static mp3library::ProbeResult LibraryProbe(cFileSource *source, const std::stri
   const char *ext=strrchr(name.c_str(),'.');
   static const char *extensions[]={".mp3",".mp2",".ogg",".oga",".opus",".flac",".wav",".aif",".aiff",".au",
 #ifdef HAVE_MUSIC_AVDECODER
-    ".m4a",".aac",".alac",
+    ".m4a",".aac",".alac",".wma",".ape",
 #endif
     0};
   bool known=false;
@@ -3931,7 +3931,7 @@ bool cPluginMp3::StartLibraryScan(bool force)
       revision+=";vorbis";
 #endif
 #ifdef HAVE_MUSIC_AVDECODER
-      revision+=";av-local-aac-alac-1";
+      revision+=";av-local-aac-alac-wma-ape-2";
 #endif
       for(const char * const *pattern=src->Include(); pattern && *pattern; ++pattern)
         revision+=";"+std::to_string(strlen(*pattern))+":"+*pattern;

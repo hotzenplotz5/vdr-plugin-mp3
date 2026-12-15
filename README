@@ -687,13 +687,15 @@ The Debian development package builds with libswresample-dev and libavutil-dev;
 direct source builds without the optional headers retain linear resampling.
 
 Development local decoder: when libavformat/libavcodec >= 59 and
-libswresample >= 4 are available, AAC and ALAC in local .m4a/.aac/.alac
-files have an optional fallback after the existing decoders. No remote
+libswresample >= 4 are available, the optional local fallback handles AAC
+and ALAC (.m4a/.aac/.alac) and adds WMA (.wma) and APE (.ape) candidates.
+Existing decoders retain priority. WMA v1/v2 have generated reference
+fixtures; WMA Pro/Lossless and APE are not yet independently verified. No remote
 FFmpeg URLs, video files or multichannel downmix are added. The local
 decoder retains the existing Q28 player, catalog/cache and prefetch
 interfaces and uses a separate reader thread with one PCM block.
-WITHOUT_LIBAVDECODER=1 disables it. Compiled and native acceptance pending;
-package dependency changes and additional formats are not yet included.
+WITHOUT_LIBAVDECODER=1 disables it. AAC/ALAC M4A reference decode and
+ALAC seek passed on d5f4333; native and expanded-format CI pending.
 
 Native versioned services (experimental MP3-9):
 -----------------------------------------------

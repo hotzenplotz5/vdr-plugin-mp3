@@ -4,6 +4,8 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-15: extend optional local FFmpeg fallback/catalog to WMA and APE; generated raw AAC and WMA v1/v2 PCM comparison tests. WMA Pro/Lossless and APE independent fixture verification pending. AAC/ALAC reference tests passed on [d5f4333](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d5f4333f7dd64863cd1db30c93e6ca15aa72dc2f).
+
 - 2026-12-15: retain matching AVF cache metadata/normalization and exercise native sample-exact ALAC album transition through the existing catalog and output device; CI pending.
 
 - 2026-12-15: optional local AAC/ALAC fallback via libavformat/libavcodec, distinct decoder cache ID, catalog extension and worker reader; preserve existing decoder preference and native PCM path. Compiled CLI PCM comparison and ALAC seek regression added; CI/native/package verification pending.

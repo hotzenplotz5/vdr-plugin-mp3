@@ -7,7 +7,8 @@ int main(int argc,char **argv) {
   mp3audio::LocalAvFile file;
   assert(file.Open(argv[1]));
   assert(file.rate==48000 && file.channels==2);
-  assert(file.Tag("title") && !strcmp(file.Tag("title"),"AV fixture"));
+  // Raw ADTS has no portable container title tag.
+  if(strcmp(argv[3],"adts")) assert(file.Tag("title") && !strcmp(file.Tag("title"),"AV fixture"));
   std::vector<int32_t> expected;
   FILE *in=fopen(argv[2],"rb");assert(in);
   int32_t sample;
@@ -27,5 +28,5 @@ int main(int argc,char **argv) {
     assert(got==0 && decoded==std::vector<int32_t>(expected.begin()+2*73111,expected.end()));
   }
   assert(!file.Open("https://example.invalid/audio.m4a"));
-  std::puts("LOCAL_AV_DECODE=PASS");
+  std::printf("LOCAL_AV_DECODE=PASS codec=%s frames=%zu\n",argv[3],decoded.size()/2);
 }
