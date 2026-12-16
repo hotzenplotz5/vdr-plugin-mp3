@@ -667,6 +667,36 @@ a guarded last buffer at EOF; unrecognized or malformed tags retain the
 existing decoding path. Streams remain unchanged. Native dedicated MP3, mixed-rate and clipping regressions passed in run
 46232279728; final control delivery subsequently passed in 46235603093.
 Physical gapless delivery through hardware remains open.
+Development audio-quality path: when libswresample >= 4 and libavutil
+headers are available via pkg-config, the native player automatically uses
+band-limited resampling for existing supported rate conversions. Equal rates
+still bypass conversion, and WITHOUT_LIBSWRESAMPLE=1 retains the original
+linear interpolator (also used if initialization is unavailable). Decoder,
+ReplayGain, 16-bit DVB LPCM output, queue and catalog remain unchanged. The
+filtered path preserves exact output sample counts including very short tracks,
+with bounded EOF edge padding; a mid-stream conversion error is reported rather
+than dropping buffered filter history. Compiled/native CI and real hardware
+acceptance pending. Development LPCM precision: the optional VDR-Lpcm24-v1.0 device query
+allows 24-bit DVD LPCM stereo groups only on an explicitly compatible
+active primary replay device. Legacy devices and BROKEN_PCM builds keep
+16-bit output. A remaining unpaired sample frame is sent as an ordinary
+16-bit packet to preserve the exact duration, without padding or dropping.
+This is not a guarantee of physical HDMI precision. Decoder round-trip,
+native device and paired output acceptance remain to be verified.
+The Debian development package builds with libswresample-dev, libavutil-dev,
+libavformat-dev and libavcodec-dev. Direct source builds without the optional
+headers retain the existing decoder and linear resampling paths.
+
+Development local decoder: when libavformat/libavcodec >= 59 and
+libswresample >= 4 are available, the optional local fallback handles AAC
+and ALAC (.m4a/.aac/.alac) and adds WMA (.wma) and APE (.ape) candidates.
+Existing decoders retain priority. WMA v1/v2 have generated reference
+fixtures; WMA Pro/Lossless and APE are not yet independently verified. No remote
+FFmpeg URLs, video files or multichannel downmix are added. The local
+decoder retains the existing Q28 player, catalog/cache and prefetch
+interfaces and uses a separate reader thread with one PCM block.
+WITHOUT_LIBAVDECODER=1 disables it. AAC/ALAC M4A reference decode and
+ALAC seek passed on d5f4333; native and expanded-format CI pending.
 
 Native versioned services (experimental MP3-9):
 -----------------------------------------------

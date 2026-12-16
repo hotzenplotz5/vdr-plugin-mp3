@@ -31,6 +31,12 @@
 ### uncomment the following line, if you don't have libvorbisfile installed
 #WITHOUT_LIBVORBISFILE=1
 
+### optional filtered resampling (auto-detected libswresample >= 4)
+#WITHOUT_LIBSWRESAMPLE=1
+
+### optional local AAC/ALAC decoder
+#WITHOUT_LIBAVDECODER=1
+
 ### opt in to the experimental native SQLite music library (libsqlite3-dev)
 #WITH_MUSIC_LIBRARY=1
 
@@ -116,6 +122,29 @@ OBJS     = $(PLUGIN).o $(COM_OBJS)\
             decoder.o decoder-mp3.o decoder-mp3-stream.o decoder-snd.o \
             decoder-ogg.o decoder-ogg-stream.o compat.o
 LIBS     = -lmad -lid3tag -pthread
+
+# MP3 only, optional on all build variants. Keep the existing linear path
+# when the development library is unavailable or explicitly disabled.
+ifndef WITHOUT_MP3
+  ifndef WITHOUT_LIBSWRESAMPLE
+    ifeq ($(shell pkg-config --atleast-version=4 libswresample && pkg-config --exists libavutil && echo 1),1)
+      DEFINES += -DHAVE_MUSIC_SWRESAMPLE
+      INCLUDES += $(shell pkg-config --cflags libswresample libavutil)
+      LIBS += $(shell pkg-config --libs libswresample libavutil)
+    endif
+  endif
+endif
+
+ifndef WITHOUT_MP3
+  ifndef WITHOUT_LIBAVDECODER
+    ifeq ($(shell pkg-config --atleast-version=59 libavcodec && pkg-config --atleast-version=59 libavformat && pkg-config --atleast-version=4 libswresample && pkg-config --exists libavutil && echo 1),1)
+      DEFINES += -DHAVE_MUSIC_AVDECODER
+      OBJS += decoder-av.o
+      INCLUDES += $(shell pkg-config --cflags libavformat libavcodec libswresample libavutil)
+      LIBS += $(shell pkg-config --libs libavformat libavcodec libswresample libavutil)
+    endif
+  endif
+endif
 
 ifeq ($(WITH_MUSIC_LIBRARY),1)
   ifndef WITHOUT_MP3

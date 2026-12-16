@@ -2,6 +2,79 @@
 
 Goal: a standalone VDR music center combining the existing player with Muggle-inspired library navigation. VDR-Suite remains an optional client.
 
+## VAAPI.6 native audio quality (2026-12-15)
+
+- Common maintainer-approved `work/playback-quality` branch, based on
+  master 4059a26. Existing decoder selection, ReplayGain/normalization,
+  native queue, output ring, sample counts and 16-bit LPCM unchanged.
+- [d27e7d1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d27e7d1c9a34612f24bc8eda585ce63aced87fd2)
+  optional libswresample S32 path in the existing resampler owner. Exact
+  ceil(input samples * output rate / input rate) duration; bounded edge
+  padding for short streams/EOF; initialization fallback to existing linear
+  implementation, no unsafe mid-stream backend switch.
+- [8bc63eb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8bc63ebc86891bca5b8b5a668619e0f8be82da18)
+  integrates both channels and existing seek/track resets, adds synthetic
+  spectral, exact-count, short-stream, block-invariance and forced-fallback
+  checks. Local direct libswresample.so.5 experiment using the same options
+  and edge algorithm: ten input rates 8–288 kHz converted to 48 kHz,
+  seven lengths 1–10007 samples, five block sizes, identical sample counts
+  and values across block sizes. This was a ctypes library experiment,
+  not a compiled plugin test.
+- Build auto-detects libswresample >= 4/libavutil if available, with
+  WITHOUT_LIBSWRESAMPLE=1 fallback. Existing baseline CI compiles both
+  variants, tests the filtered helper, and loads the native filtered plugin
+  including existing PCM, gapless/mixed-rate and ReplayGain fixtures.
+  Package build dependencies not changed yet; native CI and real HDMI
+  quality acceptance open. No new public contract, release or production install.
+
+- Exact source candidate [fefded0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fefded0f07c80d1e2192b6ce25583c3f989195cf), [CI 49623520588](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/49623520588): standalone compiled fallback and filtered tests PASS, -106.35 dB alias suppression, 0.00 dB treble and 1 kHz; native VDR 2.8.4 load, decoder/catalog playback, artwork and ReplayGain amplitudes PASS at latest inspection. Remaining native gapless/mixed-rate and full suite checks not yet complete.
+- Package candidate adds libswresample-dev and libavutil-dev to both Debian source templates, existing Ubuntu package workflow on the shared branch, and verifies actual MP3 ELF/runtime dependency without linking MPlayer. No new workflow or PPA upload, no production installation. Package build evidence pending.
+
+- VAAPI.6 producer precision candidate: optional read-only `VDR-Lpcm24-v1.0`
+  query bound to the active primary replay device, complete stereo DVD
+  LPCM 24-bit groups (high words then low bytes), existing rounding/dither
+  at selected width and exact PES lengths. Unknown/legacy devices retain
+  S16; odd remainder is one S16 sample frame, without invented padding
+  or lost duration. Device support is decode compatibility, not physical
+  HDMI acceptance. FFmpeg decoder round-trip fixture across all four
+  existing rate codes, including alternating S24/S16 groups, in baseline
+  CI. Paired consumer, native wide fixture and hardware acceptance pending.
+
+- [a4cf3cf](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a4cf3cf0b95d8abcc115cd06c0745dae45d9df6b) producer candidate paired with vaapivideo's read-only service. Existing native VDR fixture now additionally advertises the capability only for an explicitly selected test run, generates actual 24-bit FLAC with nonzero low bytes and independently reconstructs canonical sample bytes from the delivered PES. Requires exact sample count/hash over split tracks including the intentionally S16-representable odd remainder. Physical output still not established; CI pending.
+
+- VAAPI.6 format slice: optional local-only libavformat/libavcodec AAC/ALAC
+  fallback, existing decoder order and cached IDs retained. Dedicated AVF
+  cache ID and catalog probe revision; existing tag enrichment, prefetch,
+  native PCM/ReplayGain and output owners remain. Custom regular-file
+  AVIO rejects secondary opens; narrow demux/codec allowlist, mono/stereo,
+  one reader block, independent candidate seek. CI compares real FFmpeg
+  decoded S32 fixtures and sample-exact ALAC seek. Native VDR integration,
+  packaging, AAC seek/gapless and APE/WMA evaluation remain open; no
+  support claim beyond tests actually passed.
+
+- [8152412](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/815241246a02077f82926765188580eca3dcc11b) local decoder candidate: cache lookup retains legacy per-decoder normalization and metadata only for matching file/rate/channel identity. Added native catalog ALAC split-track PCM hash fixture alongside existing 24-bit FLAC and legacy cases. Both new fixture families remain subject to exact CI evidence. The Ubuntu package template has not yet been changed to require the optional decoder headers.
+
+- [d5f4333](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d5f4333f7dd64863cd1db30c93e6ca15aa72dc2f)
+  fixes const input planes; [49633429212](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/49633429212)
+  compiled AAC/ALAC exact FFmpeg CLI PCM and ALAC seek PASS. 13/15 jobs
+  successful when checked, one unrelated Microsoft apt HTTP 403, native
+  job running. [49631021714](https://github.com/hotzenplotz5/vdr-plugin-mp3/actions/runs/49631021714)
+  15/15 PASS including NATIVE_LPCM24_SAMPLE_EXACT=PASS, 1,153,038
+  canonical PCM bytes, 5,205 us synthetic packet boundary interval.
+- Extend the same local-only AVF fallback and catalog scanner to WMA v1/v2,
+  WMA Pro/Lossless and APE, retaining mono/stereo and no secondary opens.
+  Generated WMA v1/v2 and raw ADTS AAC fixtures compare every decoded
+  sample to FFmpeg CLI. APE has no native FFmpeg encoder; no independent
+  reproducible APE fixture available in this batch. WMA Pro/Lossless and
+  APE remain source candidates, not verified support claims.
+
+- [5bb8d74](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5bb8d74b19fe58ba7ef594308ba5215877f678f4)
+  extends the local decoder candidates. Both Debian source templates now
+  include libavformat/libavcodec development headers; package verification
+  requires actual direct ELF and generated runtime dependencies on MP3
+  only. Existing package matrix and minimal build enforce the respective
+  optional paths. No PPA publication or install; CI pending.
+
 ## Packaging: Seahawk 2.8.4 ABI builds (2026-12-04)
 - `bc300f1` extends the existing Noble/Resolute package workflow with optional 2.8.4-ABI jobs while keeping 2.8.3 defaults. The added jobs build both MP3 and MPlayer from the current `master` and verify their generated VDR package dependencies in disposable containers.
 - CI for that exact head and availability in a correctly configured PPA remain NOT_VERIFIED; no live VDR upgrade or PPA publication performed.

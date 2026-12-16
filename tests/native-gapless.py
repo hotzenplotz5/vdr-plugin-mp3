@@ -17,6 +17,8 @@ parser.add_argument("vdr",type=Path)
 parser.add_argument("plugins",type=Path)
 parser.add_argument("work",type=Path)
 parser.add_argument("--mode",choices=("flac","mp3","mixed","clip","controls","services","disabled","large-osd","decoder-stall","mixed-soak","modern-info"),default="flac")
+parser.add_argument("--alac",action="store_true",help="local ALAC through the native decoder fallback")
+parser.add_argument("--wide-pcm",action="store_true",help="24-bit FLAC and device-negotiated native DVD LPCM")
 parser.add_argument("--cached-online-cover",action="store_true",help="preseed exact release cover; no live provider traffic")
 parser.add_argument("--cached-enriched-cover",action="store_true",help="preseed a verified untagged album assignment; no HTTP")
 parser.add_argument("--io-stall-shim",type=Path,help="test-only preload for one scanner syscall stall (services mode)")
@@ -26,6 +28,8 @@ parser.add_argument("--soak-cycles",type=int,default=6,help="combined native wor
 parser.add_argument("--modern-layout-only",action="store_true",help="additional native geometry and disabled-lyrics focus acceptance")
 parser.add_argument("--modern-size",choices=("sd","hd","fhd"),default="fhd")
 args=parser.parse_args()
+assert not args.wide_pcm or args.mode=='flac'
+assert not args.alac or (args.mode=='flac' and not args.wide_pcm)
 assert not args.modern_layout_only or args.mode=="modern-info"
 assert args.modern_size=="fhd" or args.modern_layout_only
 modern_width,modern_height,modern_cover_mode,modern_cover_bottom={
@@ -63,15 +67,25 @@ split, frames=(1440037,2880173) if args.mode=="modern-info" else (480037,960173)
 rates=(44100,32000) if args.mode=="mixed" else (48000,48000)
 counts=(split,frames-split)
 parts=[]
+wide_expected=bytearray()
 for number,(rate,frame_count) in enumerate(zip(rates,counts),1):
     part=bytearray()
     for i in range(frame_count):
         t=(i+(split if number==2 and rates[0]==rates[1] else 0))/rate
         left=round((30000 if args.mode=="clip" else 12000)*math.sin(2*math.pi*431*t))
         right=round(9000*math.cos(2*math.pi*617*t))
-        part.extend(struct.pack(">hh",left,right))
+        if args.wide_pcm:
+            # Exercise real low bytes, not a 16-bit signal in a wider container.
+            # The last odd frame is intentionally representable in S16.
+            vals=[left*256+(i%251 if i+1<frame_count else 0),
+                  right*256+((i*3)%253 if i+1<frame_count else 0)]
+            part.extend(struct.pack(">ii",*(v*256 for v in vals)))
+            for value in vals:
+                wide_expected.extend(value.to_bytes(3,"big",signed=True))
+        else:
+            part.extend(struct.pack(">hh",left,right))
     parts.append(part)
-    ext="mp3" if args.mode=="mp3" else "flac"
+    ext="m4a" if args.alac else "mp3" if args.mode=="mp3" else "flac"
     tags=["-metadata","REPLAYGAIN_TRACK_GAIN=+12 dB","-metadata","REPLAYGAIN_TRACK_PEAK=0.95"] if args.mode=="clip" else []
     if args.cached_enriched_cover:
         tags += ["-metadata","disc=1"]
@@ -79,8 +93,8 @@ for number,(rate,frame_count) in enumerate(zip(rates,counts),1):
         tags += ["-metadata","MUSICBRAINZ_ALBUMID=76df3287-6cda-33eb-8e9a-044b5e15ffdd"]
     subprocess.run(
         ["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
-         "-f","s16be","-ar",str(rate),"-ac","2","-i","pipe:0",
-         "-c:a","libmp3lame" if ext=="mp3" else "flac",
+         "-f","s32be" if args.wide_pcm else "s16be","-ar",str(rate),"-ac","2","-i","pipe:0",
+         "-c:a","alac" if args.alac else "libmp3lame" if ext=="mp3" else "flac",
          "-metadata",f"title=Part {number}","-metadata","artist=CI",
          "-metadata","album=Continuous","-metadata",f"track={number}"]+tags+
         [str(audio/f"part{number}.{ext}")],input=part,check=True)
@@ -94,9 +108,10 @@ if args.mode=="modern-info":
     (audio/"part2.txt").write_text("".join(f"Plain fixture line {n:02d}\n" for n in range(1,31)))
 if args.mode=="services":
     (audio/"part1.lrc").write_text("[00:00.00]First fixture\n[00:01.00]Second fixture\n")
-pcm=b"".join(parts)
+pcm=bytes(wide_expected) if args.wide_pcm else b"".join(parts)
 output_counts=[(n*48000+r-1)//r for n,r in zip(counts,rates)]
-expected_bytes=sum(output_counts)*4
+sample_frame_bytes=6 if args.wide_pcm else 4
+expected_bytes=sum(output_counts)*sample_frame_bytes
 expected_hash=14695981039346656037
 for byte in pcm:
     expected_hash=((expected_hash^byte)*1099511628211)&((1<<64)-1)
@@ -154,6 +169,7 @@ if brainz_fixture:
 with log_path.open("w") as log:
     process=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
                              env={**os.environ,**stall_env,"LC_ALL":"C.UTF-8",
+                                  **({"MP3_TEST_LPCM24":"1"} if args.wide_pcm else {}),
                                   "VDR_MP3_TEST_OSD_TIMING":("baseline" if args.osd_baseline else "fast") if args.mode=="large-osd" else ""})
     def command(line):
         with socket.create_connection(("127.0.0.1",port),timeout=3) as sock:
@@ -195,7 +211,7 @@ with log_path.open("w") as log:
             else: ok("PLUG mp3 LIBSCAN")
             wait("scan",lambda:"2 indexed" in ok("PLUG mp3 LIBSTATUS"))
         ok("PLUG mp3testoutput DELAY 5")
-        ok(f"PLUG mp3testoutput PCMCAPTURE {output_counts[0]*4}")
+        ok(f"PLUG mp3testoutput PCMCAPTURE {output_counts[0]*sample_frame_bytes}")
         if args.mode=="disabled":
             assert ok("PLUG mp3testoutput MP3CAP")=="7"
             for request in ("MP3QUERY 1 10 0 0 0", "MP3CATPLAY 1 1 0",
@@ -1398,6 +1414,8 @@ with log_path.open("w") as log:
                 count,actual_hash,gap=capture()
                 assert count==expected_bytes,(args.mode,count,expected_bytes)
                 if args.mode=="flac": assert actual_hash==expected_hash,(actual_hash,expected_hash)
+                if args.wide_pcm: print("NATIVE_LPCM24_SAMPLE_EXACT=PASS",flush=True)
+                if args.alac: print("NATIVE_ALAC_SAMPLE_EXACT=PASS",flush=True)
                 if args.mode=="clip":
                     peak,clipped=map(int,ok("PLUG mp3testoutput PCMPEAK").split())
                     assert abs(peak-round(30000*0.999/0.95))<=2 and clipped==0,(peak,clipped)

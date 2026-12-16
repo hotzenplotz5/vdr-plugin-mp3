@@ -29,7 +29,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev
+          sudo apt-get install -y build-essential pkg-config gettext vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev libswresample-dev libavutil-dev libavformat-dev libavcodec-dev
           dpkg-query -W vdr-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev
           grep -E 'define (VDRVERSION|APIVERSION)' /usr/include/vdr/config.h
       - name: Prepare pinned VDR 2.8.4 source
@@ -51,7 +51,7 @@ jobs:
           args=()
           case "$VARIANT" in
             default) ;;
-            minimal) args+=(WITHOUT_LIBSNDFILE=1 WITHOUT_LIBVORBISFILE=1) ;;
+            minimal) args+=(WITHOUT_LIBSNDFILE=1 WITHOUT_LIBVORBISFILE=1 WITHOUT_LIBSWRESAMPLE=1 WITHOUT_LIBAVDECODER=1) ;;
             mp3-only) args+=(WITHOUT_MPLAYER=1) ;;
             mplayer-only) args+=(WITHOUT_MP3=1) ;;
             music-library) args+=(WITH_MUSIC_LIBRARY=1 WITH_MUSIC_TAGLIB=1 WITHOUT_MPLAYER=1) ;;
@@ -62,7 +62,16 @@ jobs:
           if [[ "$VDR_TARGET" == 2.8.4 ]]; then vdrdir="$RUNNER_TEMP/vdr-2.8.4"; fi
           test "$(awk '/^#define VDRVERSION / {gsub(/"/, "", $3); print $3}' "$vdrdir/include/vdr/config.h")" = "$VDR_TARGET"
           make -j2 all VDRDIR="$vdrdir" LIBDIR="$RUNNER_TEMP/plugin-lib" LOCALEDIR="$RUNNER_TEMP/plugin-locale" "${args[@]}"
-          if [[ "$VARIANT" != mplayer-only ]]; then test -s libvdr-mp3.so; fi
+          if [[ "$VARIANT" != mplayer-only ]]; then
+            test -s libvdr-mp3.so
+            if [[ "$VARIANT" == minimal ]]; then
+              ! readelf -d libvdr-mp3.so | grep -qE 'NEEDED.*(libswresample|libavformat|libavcodec)'
+            else
+              for lib in libswresample libavformat libavcodec; do
+                readelf -d libvdr-mp3.so | grep "NEEDED.*$lib"
+              done
+            fi
+          fi
           if [[ "$VARIANT" != mp3-only && "$VARIANT" != music-library && "$VARIANT" != music-library-no-tags ]]; then test -s libvdr-mplayer.so; fi
           ls -l "$RUNNER_TEMP/plugin-lib"
 
@@ -104,7 +113,7 @@ jobs:
       - name: Install standalone catalog test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg libcurl4-openssl-dev libjson-c-dev
+          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg libcurl4-openssl-dev libjson-c-dev libswresample-dev libavutil-dev libavformat-dev libavcodec-dev
           dpkg-query -W libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg
       - name: Build and run catalog tests without VDR
         run: |
@@ -162,6 +171,12 @@ jobs:
           "$RUNNER_TEMP/music-prefetch-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-resample-test.c -o "$RUNNER_TEMP/music-resample-test"
           "$RUNNER_TEMP/music-resample-test"
+          g++ -O2 -std=c++11 -Wall -Wextra -Werror -pedantic -DHAVE_MUSIC_SWRESAMPLE music-resample-test.c $(pkg-config --cflags --libs libswresample libavutil) -o "$RUNNER_TEMP/music-resample-filtered-test"
+          "$RUNNER_TEMP/music-resample-filtered-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-lpcm-test.c $(pkg-config --cflags --libs libavcodec libavutil) -o "$RUNNER_TEMP/music-lpcm-test"
+          "$RUNNER_TEMP/music-lpcm-test"
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-avfile-test.c $(pkg-config --cflags --libs libavformat libavcodec libswresample libavutil) -o "$RUNNER_TEMP/music-avfile-test"
+          python3 tests/avfile-fixtures.py "$RUNNER_TEMP/music-avfile-test" "$RUNNER_TEMP/avfile-fixtures"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic -pthread music-events-test.c -o "$RUNNER_TEMP/music-events-test"
           "$RUNNER_TEMP/music-events-test"
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic music-lyrics-test.c -o "$RUNNER_TEMP/music-lyrics-test"
@@ -209,7 +224,7 @@ jobs:
       - name: Install VDR and plugin build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg python3 libcurl4-openssl-dev libjson-c-dev
+          sudo apt-get install -y build-essential pkg-config gettext libjpeg-dev libcap-dev libfreetype6-dev libfontconfig1-dev libmad0-dev libid3tag0-dev libsndfile1-dev libvorbis-dev libsqlite3-dev libtag1-dev libutf8proc-dev ffmpeg python3 libcurl4-openssl-dev libjson-c-dev libswresample-dev libavutil-dev libavformat-dev libavcodec-dev
       - name: Build pinned VDR executable and both plugins
         run: |
           set -euo pipefail
@@ -234,7 +249,10 @@ jobs:
           grep -E 'NEEDED.*libtag\.so' "$RUNNER_TEMP/mp3-needed.txt"
           grep -E 'NEEDED.*libutf8proc\.so' "$RUNNER_TEMP/mp3-needed.txt"
           grep -E 'NEEDED.*libcurl' "$RUNNER_TEMP/mp3-needed.txt"
-          if grep -E 'NEEDED.*(libsqlite3|libtag\.so|libutf8proc\.so|libcurl)' "$RUNNER_TEMP/mplayer-needed.txt"; then exit 1; fi
+          grep -E 'NEEDED.*libswresample' "$RUNNER_TEMP/mp3-needed.txt"
+          grep -E 'NEEDED.*libavformat' "$RUNNER_TEMP/mp3-needed.txt"
+          grep -E 'NEEDED.*libavcodec' "$RUNNER_TEMP/mp3-needed.txt"
+          if grep -E 'NEEDED.*(libsqlite3|libtag\.so|libutf8proc\.so|libcurl|libswresample|libavformat|libavcodec)' "$RUNNER_TEMP/mplayer-needed.txt"; then exit 1; fi
 
       - name: Exercise native catalog and decoder playback with test output device
         run: |
@@ -259,6 +277,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-gapless"
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-lpcm24" --wide-pcm
+          python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-alac" --alac
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-mixed-rates" --mode mixed
           python3 tests/native-gapless.py "$RUNNER_TEMP/vdr-2.8.4" "$RUNNER_TEMP/plugin-lib" "$RUNNER_TEMP/native-peak-gain" --mode clip
           cc -shared -fPIC -Wall -Wextra -Werror tests/native-io-stall.c -ldl -lcurl -o "$RUNNER_TEMP/native-io-stall.so"

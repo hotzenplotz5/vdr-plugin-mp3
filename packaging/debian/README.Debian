@@ -42,7 +42,12 @@ paths for these databases. Setup -> Plugins -> mp3 -> Online music services
 can disable configured online services at runtime. Back up these databases
 too before an upgrade.
 
-FFmpeg is recommended, not required for audio playback. Native Skin
+The packaged MP3 plugin links libswresample for band-limited sample-rate
+conversion. Equal-rate PCM bypasses it. Runtime library dependencies are
+resolved by dh_shlibdeps. The local AAC/ALAC decoder fallback also uses
+libavformat/libavcodec; WMA/APE candidates share this path. MPlayer does
+not directly link any of these new libraries.
+The FFmpeg command-line executable remains recommended, not required for audio playback. Native Skin
 Designer support is not enabled in the baseline binary package until its
 matching development library is available and output acceptance is complete.
 The optional example templates and versioned service header are included.

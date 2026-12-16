@@ -4,6 +4,22 @@ Chronological development history of this fork, newest changes first. Times are 
 
 ## Unreleased — since upstream 0.10.5
 
+- 2026-12-15: add libavformat/libavcodec to both Ubuntu development package templates, verify generated direct dependencies on MP3 only and preserve minimal/no-AV build. Format candidate [5bb8d74](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/5bb8d74b19fe58ba7ef594308ba5215877f678f4); package CI pending.
+
+- 2026-12-15: extend optional local FFmpeg fallback/catalog to WMA and APE; generated raw AAC and WMA v1/v2 PCM comparison tests. WMA Pro/Lossless and APE independent fixture verification pending. AAC/ALAC reference tests passed on [d5f4333](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d5f4333f7dd64863cd1db30c93e6ca15aa72dc2f).
+
+- 2026-12-15: retain matching AVF cache metadata/normalization and exercise native sample-exact ALAC album transition through the existing catalog and output device; CI pending.
+
+- 2026-12-15: optional local AAC/ALAC fallback via libavformat/libavcodec, distinct decoder cache ID, catalog extension and worker reader; preserve existing decoder preference and native PCM path. Compiled CLI PCM comparison and ALAC seek regression added; CI/native/package verification pending.
+
+- 2026-12-15: add real native VDR 24-bit FLAC/PES byte-hash and exact-duration regression for the device-negotiated LPCM candidate ([a4cf3cf](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/a4cf3cf0b95d8abcc115cd06c0745dae45d9df6b)). CI pending.
+
+- 2026-12-15: VAAPI.6 opt-in-by-device 24-bit DVD LPCM producer; exact paired-sample packing, legacy S16 fallback and single-frame S16 odd remainder. FFmpeg decoder regression added; paired/native and hardware verification pending.
+
+- 2026-12-15: VAAPI.6 package the filtered audio path in the existing Ubuntu/yaVDR development builds; add libswresample-dev/libavutil-dev and verify ELF and generated runtime dependencies on MP3 only. Compiled resampler tests passed at [fefded0](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/fefded0f07c80d1e2192b6ce25583c3f989195cf); package CI pending, no publication.
+
+- 2026-12-15: VAAPI.6 optional band-limited native resampling ([d27e7d1](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/d27e7d1c9a34612f24bc8eda585ce63aced87fd2), [8bc63eb](https://github.com/hotzenplotz5/vdr-plugin-mp3/commit/8bc63ebc86891bca5b8b5a668619e0f8be82da18)). Auto-detect libswresample >= 4 and libavutil at build time; keep equal-rate bypass and linear fallback, existing PCM precision, decoder, ReplayGain and gapless owner. Exact-count/short-stream/spectral and existing native CI coverage extended. Package dependencies unchanged, compiled CI and hardware pending.
+
 - 2026-12-09 real yaVDR acceptance: paired MP3 fb81421 and SuiteBridge e6875ea built/installed against VDR ABI 14, local SuiteBridge control-plane regression passed, VDR and daemon active. Exact track 4890: TrackSource 10.6 ms and TrackAudio 10.5 ms, both Result=0 Reply=900 CatalogStatus=0 Rows=1 LocalSource=True, versus previous DeadlineExpired at 1002.0/1002.3 ms. This confirms the tested native source lookup deadline is resolved, not full browser playback, actual ReplayGain tag presence, concurrent workload or full MUSIC-PERF acceptance. MP3 CI 48280583404 completed success; Suite exact-head hosted CI not observed. Browser playback and native playback continuity remain open.
 
 - 2026-12-09: MUSIC-PERF.5: optional direct exact audio-source/ReplayGain submit avoids MainThreadHook using existing catalog worker and configured local source snapshot. Legacy service and source-free metadata submit unchanged. Native regression extended; CI and hardware verification pending.
